@@ -214,11 +214,11 @@ export function DocumentDetailModal({
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {doc.fields.map((field, idx) => (
                 <div
                   key={`${field.key}-${idx}`}
-                  className="flex items-center justify-between gap-2 text-xs"
+                  className="flex items-center justify-between gap-2 text-sm"
                 >
                   <span className="text-[#6B7482] shrink-0">{field.label}</span>
                   <button
@@ -280,9 +280,9 @@ export function DocumentDetailModal({
           </div>
 
           {/* Safe Share Options */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <h3 className="text-sm font-semibold">Safe Share Options</h3>
-            <label className="flex items-center gap-2.5 text-xs cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
               <input
                 type="checkbox"
                 checked={maskSensitive}
@@ -291,7 +291,7 @@ export function DocumentDetailModal({
               />
               <span>Mask sensitive digits when sharing</span>
             </label>
-            <label className="flex items-center gap-2.5 text-xs cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
               <input
                 type="checkbox"
                 checked={combinePdf}
@@ -300,7 +300,7 @@ export function DocumentDetailModal({
               />
               <span>Combine Front + Back into 1 PDF</span>
             </label>
-            <label className="flex items-center gap-2.5 text-xs cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
               <input
                 type="checkbox"
                 checked={addWatermark}
@@ -314,7 +314,7 @@ export function DocumentDetailModal({
                 type="text"
                 value={watermarkText}
                 onChange={(e) => setWatermarkText(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-full bg-[#F3F5FA] text-xs font-medium"
+                className="w-full px-3.5 py-2.5 rounded-full bg-[#F3F5FA] text-base font-medium"
                 placeholder="e.g., For Hotel Check-in"
               />
             )}

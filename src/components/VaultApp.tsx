@@ -325,7 +325,7 @@ export function VaultApp() {
               {initials}
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight truncate">
+              <div className="text-base font-semibold leading-tight truncate">
                 {primaryProfile?.name || "DocVault"}
               </div>
               <div className="text-xs text-[#6B7482] flex items-center gap-1.5 mt-0.5">
@@ -375,7 +375,7 @@ export function VaultApp() {
 
         {/* Hero Title */}
         <div className="flex items-end justify-between gap-2">
-          <h1 className="text-[26px] leading-[1.15] tracking-tight">
+          <h1 className="text-[30px] leading-[1.12] tracking-tight">
             <span className="font-light text-[#4B5563]">Your digital</span>
             <br />
             <span className="font-semibold text-[#0C1419]">ID wallet</span>
@@ -383,7 +383,7 @@ export function VaultApp() {
           <button
             type="button"
             onClick={() => setRevealAllNumbers((r) => !r)}
-            className="text-xs font-semibold text-[#326AFD] pb-1"
+            className="text-sm font-semibold text-[#326AFD] pb-1"
           >
             {revealAllNumbers ? "Mask #" : "Show #"}
           </button>
@@ -391,20 +391,20 @@ export function VaultApp() {
 
         {/* Search Input */}
         <div className="relative">
-          <Search className="w-4 h-4 text-[#7D8796] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#7D8796] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search Passport, Aadhaar, PAN, KA01..."
-            className="w-full pl-10 pr-14 py-2.5 rounded-full bg-[#F3F5FA] text-sm text-[#0C1419] placeholder:text-[#7D8796] focus:outline-none focus:ring-2 focus:ring-[#326AFD]/40"
+            className="w-full pl-10 pr-16 py-3 rounded-full bg-[#F3F5FA] text-base text-[#0C1419] placeholder:text-[#7D8796] focus:outline-none focus:ring-2 focus:ring-[#326AFD]/40"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#326AFD]"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#326AFD]"
             >
               Clear
             </button>
@@ -412,11 +412,11 @@ export function VaultApp() {
         </div>
 
         {/* Family Profile Switcher */}
-        <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap no-scrollbar">
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar">
           <button
             type="button"
             onClick={() => setActiveProfileId("all")}
-            className={`px-3 py-1 rounded-full text-xs font-semibold ${
+            className={`px-3.5 py-1.5 rounded-full text-sm font-semibold ${
               activeProfileId === "all"
                 ? "bg-[#326AFD] text-[#FFFFFF]"
                 : "bg-[#F3F5FA] text-[#4B5563]"
@@ -429,7 +429,7 @@ export function VaultApp() {
               key={p.id}
               type="button"
               onClick={() => setActiveProfileId(p.id)}
-              className={`px-3 py-1 rounded-full text-xs font-semibold ${
+              className={`px-3.5 py-1.5 rounded-full text-sm font-semibold ${
                 activeProfileId === p.id
                   ? "bg-[#326AFD] text-[#FFFFFF]"
                   : "bg-[#F3F5FA] text-[#4B5563]"
@@ -441,9 +441,9 @@ export function VaultApp() {
           <button
             type="button"
             onClick={() => setFamilyModalTab("family")}
-            className="px-3 py-1 rounded-full text-xs font-semibold bg-[#F3F5FA] text-[#0C1419] flex items-center gap-1"
+            className="px-3.5 py-1.5 rounded-full text-sm font-semibold bg-[#F3F5FA] text-[#0C1419] flex items-center gap-1"
           >
-            <Users className="w-3 h-3" /> + Family
+            <Users className="w-3.5 h-3.5" /> + Family
           </button>
         </div>
 
@@ -461,7 +461,7 @@ export function VaultApp() {
               key={cat}
               type="button"
               onClick={() => setActiveCategory(cat)}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium ${
+              className={`px-4 py-2 rounded-full text-sm font-medium ${
                 activeCategory === cat
                   ? "bg-[#0C1419] text-[#FFFFFF]"
                   : "bg-[#F3F5FA] text-[#0C1419]"
@@ -625,33 +625,33 @@ export function VaultApp() {
       </main>
 
       {/* Floating Midnight Navy Pill Bottom Nav */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2.5rem)] max-w-[408px] z-30">
+      <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[408px] z-30">
         <nav className="rounded-full bg-[#0C1419] p-1.5 flex items-center justify-between shadow-xl">
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className="flex-1 py-2.5 rounded-full bg-[#FFFFFF] text-[#0C1419] text-xs font-semibold"
+            className="flex-1 py-2.5 rounded-full bg-[#FFFFFF] text-[#0C1419] text-sm font-semibold"
           >
             Wallet
           </button>
           <button
             type="button"
             onClick={() => searchInputRef.current?.focus()}
-            className="flex-1 py-2.5 rounded-full text-[#FFFFFF]/80 text-xs font-medium hover:text-[#FFFFFF]"
+            className="flex-1 py-2.5 rounded-full text-[#FFFFFF]/80 text-sm font-medium hover:text-[#FFFFFF]"
           >
             Search
           </button>
           <button
             type="button"
             onClick={() => setFamilyModalTab("family")}
-            className="flex-1 py-2.5 rounded-full text-[#FFFFFF]/80 text-xs font-medium hover:text-[#FFFFFF]"
+            className="flex-1 py-2.5 rounded-full text-[#FFFFFF]/80 text-sm font-medium hover:text-[#FFFFFF]"
           >
             Family
           </button>
           <button
             type="button"
             onClick={() => setFamilyModalTab("drive")}
-            className="flex-1 py-2.5 rounded-full text-[#FFFFFF]/80 text-xs font-medium hover:text-[#FFFFFF]"
+            className="flex-1 py-2.5 rounded-full text-[#FFFFFF]/80 text-sm font-medium hover:text-[#FFFFFF]"
           >
             Drive
           </button>

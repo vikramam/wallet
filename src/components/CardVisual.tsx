@@ -227,14 +227,14 @@ export function CardVisual({
             {doc.issuer}
           </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
-            <h2 className="text-base font-bold leading-tight">{doc.title}</h2>
+            <h2 className="text-lg font-bold leading-tight">{doc.title}</h2>
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${theme.pillClass}`}
             >
               {doc.badge}
             </span>
           </div>
-          <p className={`text-xs mt-1.5 ${theme.subColor}`}>
+          <p className={`text-sm mt-1.5 ${theme.subColor}`}>
             {profileName ? `${profileName} • ` : ""}
             {doc.holderName} •{" "}
             <span className="font-mono font-bold">{displayedNum}</span>
@@ -291,7 +291,7 @@ export function CardVisual({
                   e.stopPropagation();
                   onCopy?.();
                 }}
-                className={`flex-1 py-2 rounded-full text-xs font-semibold ${theme.btnSoft}`}
+                className={`flex-1 py-2.5 rounded-full text-sm font-semibold ${theme.btnSoft}`}
               >
                 Copy #
               </button>
@@ -301,7 +301,7 @@ export function CardVisual({
                   e.stopPropagation();
                   onDetails?.();
                 }}
-                className={`flex-1 py-2 rounded-full text-xs font-semibold ${theme.btnDark}`}
+                className={`flex-1 py-2.5 rounded-full text-sm font-semibold ${theme.btnDark}`}
               >
                 Details &amp; Share
               </button>

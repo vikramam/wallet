@@ -89,7 +89,7 @@ export function LockGate({
 
           {!initialized && (
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#4B5563] block">
+              <label className="text-sm font-semibold text-[#4B5563] block">
                 Your Profile Name
               </label>
               <input
@@ -97,13 +97,13 @@ export function LockGate({
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
                 placeholder="e.g., Vikram"
-                className="w-full px-4 py-2.5 rounded-full bg-[#F3F5FA] text-sm text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
+                className="w-full px-4 py-3 rounded-full bg-[#F3F5FA] text-base text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
               />
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-[#4B5563] block">
+            <label className="text-sm font-semibold text-[#4B5563] block">
               {initialized ? "Vault PIN or Passphrase" : "Set Vault PIN or Passphrase"}
             </label>
             <input
@@ -112,13 +112,13 @@ export function LockGate({
               onChange={(e) => setPassphrase(e.target.value)}
               placeholder="Min 4 characters (PIN or password)"
               autoFocus
-              className="w-full px-4 py-2.5 rounded-full bg-[#F3F5FA] text-sm text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
+              className="w-full px-4 py-3 rounded-full bg-[#F3F5FA] text-base text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
             />
           </div>
 
           {!initialized && (
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#4B5563] block">
+              <label className="text-sm font-semibold text-[#4B5563] block">
                 Confirm PIN or Passphrase
               </label>
               <input
@@ -126,7 +126,7 @@ export function LockGate({
                 value={confirmPassphrase}
                 onChange={(e) => setConfirmPassphrase(e.target.value)}
                 placeholder="Re-enter PIN or password"
-                className="w-full px-4 py-2.5 rounded-full bg-[#F3F5FA] text-sm text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
+                className="w-full px-4 py-3 rounded-full bg-[#F3F5FA] text-base text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
               />
             </div>
           )}

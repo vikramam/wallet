@@ -334,10 +334,10 @@ export function FamilyBackupModal({
                   {profiles.map((p) => {
                     const count = documents.filter((d) => d.profileId === p.id).length;
                     return (
-                      <div
-                        key={p.id}
-                        className="rounded-2xl bg-[#FFFFFF] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
-                      >
+                    <div
+                      key={p.id}
+                      className="rounded-2xl bg-[#FFFFFF] px-3.5 py-3 flex items-center justify-between gap-2 text-sm"
+                    >
                         <div>
                           <span className="font-semibold">{p.name}</span>
                           <span className="text-[#6B7482] ml-2">
@@ -365,12 +365,12 @@ export function FamilyBackupModal({
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="Add member (e.g., Ananya)"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-full bg-[#FFFFFF] text-xs"
+                    className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-base"
                   />
                   <select
                     value={newRelation}
                     onChange={(e) => setNewRelation(e.target.value as ProfileRelation)}
-                    className="px-2.5 py-2 rounded-full bg-[#FFFFFF] text-xs font-medium"
+                    className="px-3 py-2.5 rounded-full bg-[#FFFFFF] text-sm font-medium"
                   >
                     <option value="Spouse">Spouse</option>
                     <option value="Parent">Parent</option>
@@ -482,12 +482,12 @@ export function FamilyBackupModal({
                         onChange={(e) => setImportPass(e.target.value)}
                         placeholder="Enter sender's PIN / password"
                         autoFocus
-                        className="flex-1 px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-xs font-medium"
+                        className="flex-1 px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-base font-medium"
                       />
                       <button
                         type="submit"
                         disabled={importBusy}
-                        className="tap-press px-4 py-2.5 rounded-full bg-[#326AFD] text-[#FFFFFF] text-xs font-semibold"
+                        className="tap-press px-4 py-2.5 rounded-full bg-[#326AFD] text-[#FFFFFF] text-sm font-semibold"
                       >
                         {importBusy ? "..." : "Decrypt"}
                       </button>
@@ -599,7 +599,7 @@ export function FamilyBackupModal({
                       value={driveVaultPass}
                       onChange={(e) => setDriveVaultPass(e.target.value)}
                       placeholder="Confirm Vault PIN/Passphrase to encrypt/decrypt"
-                      className="w-full px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-xs font-medium"
+                      className="w-full px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-base font-medium"
                     />
 
                     {driveErr && (

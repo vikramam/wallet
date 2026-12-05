@@ -328,7 +328,7 @@ export function ScannerModal({
 
               {/* Capture Actions */}
               <div className="grid grid-cols-2 gap-2.5">
-                <label className="tap-press cursor-pointer py-3 px-3 rounded-full bg-[#326AFD] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-2">
+                <label className="tap-press cursor-pointer py-3.5 px-3 rounded-full bg-[#326AFD] text-[#FFFFFF] text-sm font-semibold flex items-center justify-center gap-2">
                   <Camera className="w-4 h-4" />
                   <span>Native Camera</span>
                   <input
@@ -345,7 +345,7 @@ export function ScannerModal({
                   />
                 </label>
 
-                <label className="tap-press cursor-pointer py-3 px-3 rounded-full bg-[#0C1419] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-2">
+                <label className="tap-press cursor-pointer py-3.5 px-3 rounded-full bg-[#0C1419] text-[#FFFFFF] text-sm font-semibold flex items-center justify-center gap-2">
                   <ImagePlus className="w-4 h-4" />
                   <span>Gallery / File</span>
                   <input
@@ -508,7 +508,7 @@ export function ScannerModal({
                         onChange={(e) =>
                           setDraft({ ...draft, title: e.target.value })
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#FFFFFF] text-xs font-semibold"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] text-sm font-semibold"
                       />
                     </div>
                     <div>
@@ -521,7 +521,7 @@ export function ScannerModal({
                         onChange={(e) =>
                           setDraft({ ...draft, holderName: e.target.value })
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#FFFFFF] text-xs font-semibold"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] text-sm font-semibold"
                       />
                     </div>
                   </div>
@@ -540,7 +540,7 @@ export function ScannerModal({
                           maskedNumber: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 rounded-xl bg-[#FFFFFF] font-mono text-xs font-bold"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] font-mono text-base font-bold"
                     />
                   </div>
 
@@ -570,7 +570,7 @@ export function ScannerModal({
                           next[idx] = { ...field, value: e.target.value };
                           setDraft({ ...draft, fields: next });
                         }}
-                        className="w-full px-3 py-2 rounded-xl bg-[#FFFFFF] text-xs font-medium"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] text-sm font-medium"
                       />
                     </div>
                   ))}
