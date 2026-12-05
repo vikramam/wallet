@@ -48,6 +48,8 @@ export function ScannerModal({
   const [scanning, setScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState("");
   const [scanError, setScanError] = useState("");
+  const [rawOcrLines, setRawOcrLines] = useState<string[]>([]);
+  const [showRawOcr, setShowRawOcr] = useState(false);
   const [draft, setDraft] = useState<ParsedDocumentDraft | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -137,10 +139,12 @@ export function ScannerModal({
 
     setScanning(true);
     setScanStatus("Running local QR & PP-OCR...");
+    setRawOcrLines([]);
     try {
       const result = await runLocalDocumentScan(compressed, (stage) =>
         setScanStatus(stage)
       );
+      setRawOcrLines(result.lines);
       const parsed = classifyAndExtractDocument(
         result.lines,
         result.qrText,
@@ -379,6 +383,11 @@ export function ScannerModal({
           ) : (
             draft && (
               <form onSubmit={handleSaveDocument} className="space-y-4">
+                {scanError && (
+                  <div className="rounded-2xl bg-[#FEF2F2] text-[#B91C1C] px-3.5 py-2.5 text-xs font-medium">
+                    {scanError}
+                  </div>
+                )}
                 {/* Profile Assign */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-[#4B5563]">
@@ -457,19 +466,36 @@ export function ScannerModal({
 
                 {/* Editable Core Info */}
                 <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wide text-[#4B5563]">
                       {draft.ocrSource === "qr" ? "QR Decoded" : "OCR Extracted"} •{" "}
                       {draft.statusLabel}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setStep("capture")}
-                      className="text-xs font-semibold text-[#326AFD] flex items-center gap-1"
-                    >
-                      <RotateCcw className="w-3 h-3" /> Rescan
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {rawOcrLines.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowRawOcr((v) => !v)}
+                          className="text-xs font-semibold text-[#6B7482]"
+                        >
+                          {showRawOcr ? "Hide OCR" : `OCR (${rawOcrLines.length})`}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setStep("capture")}
+                        className="text-xs font-semibold text-[#326AFD] flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Rescan
+                      </button>
+                    </div>
                   </div>
+
+                  {showRawOcr && rawOcrLines.length > 0 && (
+                    <pre className="rounded-xl bg-[#FFFFFF] p-2.5 text-xs font-mono text-[#4B5563] whitespace-pre-wrap max-h-32 overflow-y-auto">
+                      {rawOcrLines.join("\n")}
+                    </pre>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>

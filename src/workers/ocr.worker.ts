@@ -1,4 +1,4 @@
-import * as ort from "onnxruntime-web";
+import * as ort from "onnxruntime-web/wasm";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 
 export interface OcrWorkerRequest {
@@ -24,12 +24,20 @@ let detSession: ort.InferenceSession | null = null;
 let recSession: ort.InferenceSession | null = null;
 let charDict: string[] = [];
 
+function getOriginPrefix(): string {
+  const origin = self.location?.origin;
+  return origin && origin !== "null" ? origin : "";
+}
+
 async function ensureZXing() {
   if (zxingReady) return;
+  const base = getOriginPrefix();
   await prepareZXingModule({
     overrides: {
       locateFile: (path: string) =>
-        path.endsWith(".wasm") ? "/wasm/zxing_reader.wasm" : `/wasm/${path}`,
+        path.endsWith(".wasm")
+          ? `${base}/wasm/zxing_reader.wasm`
+          : `${base}/wasm/${path}`,
     },
     fireImmediately: true,
   });
@@ -39,21 +47,23 @@ async function ensureZXing() {
 async function ensureOcrModels() {
   if (detSession && recSession && charDict.length > 0) return;
 
-  ort.env.wasm.wasmPaths = "/wasm/";
+  const base = getOriginPrefix();
+  ort.env.wasm.wasmPaths = `${base}/wasm/`;
   ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = false;
   ort.env.wasm.simd = true;
 
   const [detRes, recRes, dictRes] = await Promise.all([
-    fetch("/models/det.onnx").then((r) => {
-      if (!r.ok) throw new Error("Failed to load det.onnx");
+    fetch(`${base}/models/det.onnx`).then((r) => {
+      if (!r.ok) throw new Error(`Failed to load det.onnx (${r.status})`);
       return r.arrayBuffer();
     }),
-    fetch("/models/rec.onnx").then((r) => {
-      if (!r.ok) throw new Error("Failed to load rec.onnx");
+    fetch(`${base}/models/rec.onnx`).then((r) => {
+      if (!r.ok) throw new Error(`Failed to load rec.onnx (${r.status})`);
       return r.arrayBuffer();
     }),
-    fetch("/models/dict.txt").then((r) => {
-      if (!r.ok) throw new Error("Failed to load dict.txt");
+    fetch(`${base}/models/dict.txt`).then((r) => {
+      if (!r.ok) throw new Error(`Failed to load dict.txt (${r.status})`);
       return r.text();
     }),
   ]);
@@ -186,9 +196,9 @@ function extractBoxesFromProbMap(
       const bh = maxY - minY + 1;
       if (count < 8 || bw < 4 || bh < 3) continue;
 
-      // DBNet unclip expansion (~35% height padding around box)
-      const padY = Math.max(2, Math.round(bh * 0.4));
-      const padX = Math.max(3, Math.round(bh * 0.45));
+      // DBNet unclip expansion (~22% vertical, ~30% horizontal padding around box)
+      const padY = Math.max(1, Math.round(bh * 0.22));
+      const padX = Math.max(2, Math.round(bh * 0.3));
 
       const x0 = Math.max(0, Math.floor((minX - padX) * scaleX));
       const y0 = Math.max(0, Math.floor((minY - padY) * scaleY));
@@ -229,6 +239,27 @@ function cropRgba(
   return { crop, w, h };
 }
 
+function rotateRgba90CW(
+  src: Uint8ClampedArray,
+  w: number,
+  h: number
+): { crop: Uint8ClampedArray; w: number; h: number } {
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const srcIdx = (y * w + x) * 4;
+      const nx = h - 1 - y;
+      const ny = x;
+      const dstIdx = (ny * h + nx) * 4;
+      out[dstIdx] = src[srcIdx];
+      out[dstIdx + 1] = src[srcIdx + 1];
+      out[dstIdx + 2] = src[srcIdx + 2];
+      out[dstIdx + 3] = src[srcIdx + 3];
+    }
+  }
+  return { crop: out, w: h, h: w };
+}
+
 function decodeCtc(logits: Float32Array, seqLen: number, numClasses: number): string {
   let result = "";
   let prevIdx = 0;
@@ -261,7 +292,7 @@ async function runPpOcr(
   if (!detSession || !recSession) return [];
 
   // Stage 1: Detection
-  const maxSide = 736;
+  const maxSide = 960;
   const ratio = Math.min(1, maxSide / Math.max(origW, origH));
   const validW = Math.max(32, Math.round(origW * ratio));
   const validH = Math.max(32, Math.round(origH * ratio));
@@ -300,29 +331,31 @@ async function runPpOcr(
     origH
   );
 
-  // Stage 2: Recognition per box
-  const lines: string[] = [];
+  // Stage 2: Recognition per box + row grouping so split words / MRZ stay on one line
+  const recognized: Array<{ box: TextBox; text: string }> = [];
   const recH = 48;
 
   for (const box of boxes) {
-    const { crop, w, h } = cropRgba(rgba, origW, box);
-    const targetW = Math.min(640, Math.max(32, Math.round((w / h) * recH)));
-    const alignedW = Math.ceil(targetW / 8) * 8;
+    let { crop, w, h } = cropRgba(rgba, origW, box);
+    if (h > w * 1.4) {
+      ({ crop, w, h } = rotateRgba90CW(crop, w, h));
+    }
+    const targetW = Math.min(640, Math.max(24, Math.round((w / h) * recH)));
     const resized = resizeRgbaBilinear(crop, w, h, targetW, recH);
 
-    const recFloat = new Float32Array(3 * recH * alignedW);
-    const recPlane = recH * alignedW;
+    const recFloat = new Float32Array(3 * recH * targetW);
+    const recPlane = recH * targetW;
     for (let y = 0; y < recH; y++) {
       for (let x = 0; x < targetW; x++) {
         const p = (y * targetW + x) * 4;
-        const dst = y * alignedW + x;
+        const dst = y * targetW + x;
         recFloat[dst] = (resized[p + 2] / 255 - 0.5) / 0.5;
         recFloat[recPlane + dst] = (resized[p + 1] / 255 - 0.5) / 0.5;
         recFloat[2 * recPlane + dst] = (resized[p] / 255 - 0.5) / 0.5;
       }
     }
 
-    const recInput = new ort.Tensor("float32", recFloat, [1, 3, recH, alignedW]);
+    const recInput = new ort.Tensor("float32", recFloat, [1, 3, recH, targetW]);
     const recOut = await recSession.run({ [recSession.inputNames[0]]: recInput });
     const outTensor = recOut[recSession.outputNames[0]];
     const dims = outTensor.dims;
@@ -331,10 +364,36 @@ async function runPpOcr(
       Number(dims[1]),
       Number(dims[2])
     );
-    if (text) lines.push(text);
+    if (text) recognized.push({ box, text });
   }
 
-  return lines;
+  // Merge words that lie on the same horizontal line (crucial for Passport MRZ & full names)
+  const mergedLines: string[] = [];
+  let currentGroup: Array<{ box: TextBox; text: string }> = [];
+
+  for (const item of recognized) {
+    if (currentGroup.length === 0) {
+      currentGroup.push(item);
+      continue;
+    }
+    const prev = currentGroup[currentGroup.length - 1];
+    const prevCy = (prev.box.y0 + prev.box.y1) / 2;
+    const currCy = (item.box.y0 + item.box.y1) / 2;
+    const minH = Math.min(prev.box.y1 - prev.box.y0, item.box.y1 - item.box.y0);
+    if (Math.abs(currCy - prevCy) <= minH * 0.6) {
+      currentGroup.push(item);
+    } else {
+      currentGroup.sort((a, b) => a.box.x0 - b.box.x0);
+      mergedLines.push(currentGroup.map((g) => g.text).join(" "));
+      currentGroup = [item];
+    }
+  }
+  if (currentGroup.length > 0) {
+    currentGroup.sort((a, b) => a.box.x0 - b.box.x0);
+    mergedLines.push(currentGroup.map((g) => g.text).join(" "));
+  }
+
+  return mergedLines;
 }
 
 self.onmessage = async (event: MessageEvent<OcrWorkerRequest>) => {

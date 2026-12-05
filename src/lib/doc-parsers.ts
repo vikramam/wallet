@@ -46,6 +46,32 @@ function detectCardNetwork(digits: string): string {
   return "Card";
 }
 
+function normalizePanToken(token: string): string | null {
+  const clean = token.replace(/[^A-Z0-9]/g, "");
+  if (clean.length !== 10) return null;
+  const toLetter = (c: string) =>
+    ({ "0": "O", "1": "I", "5": "S", "8": "B", "2": "Z", "6": "G" }[c] ?? c);
+  const toDigit = (c: string) =>
+    ({ O: "0", Q: "0", D: "0", I: "1", L: "1", Z: "2", S: "5", G: "6", B: "8" }[c] ?? c);
+
+  const chars = clean.split("");
+  for (const idx of [0, 1, 2, 3, 4, 9]) chars[idx] = toLetter(chars[idx]);
+  for (const idx of [5, 6, 7, 8]) chars[idx] = toDigit(chars[idx]);
+  const candidate = chars.join("");
+  return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(candidate) ? candidate : null;
+}
+
+function findPanNumber(upperText: string): string {
+  const direct = upperText.match(/\b[A-Z]{5}[0-9]{4}[A-Z]\b/)?.[0];
+  if (direct) return direct;
+  const tokens = upperText.split(/\s+/);
+  for (const tok of tokens) {
+    const fixed = normalizePanToken(tok);
+    if (fixed) return fixed;
+  }
+  return "";
+}
+
 function pickBestLineAfterKeyword(lines: string[], regex: RegExp): string {
   for (let i = 0; i < lines.length; i++) {
     if (regex.test(lines[i])) {
@@ -148,9 +174,9 @@ export function classifyAndExtractDocument(
   }
 
   // 3. PAN Card check
-  const panMatch = upper.match(/\b[A-Z]{5}[0-9]{4}[A-Z]\b/);
-  if (panMatch || preferredType === "pan" || /INCOME TAX|PERMANENT ACCOUNT/.test(upper)) {
-    const pan = panMatch?.[0] || "";
+  const panFound = findPanNumber(upper);
+  if (panFound || preferredType === "pan" || /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT/.test(upper)) {
+    const pan = panFound;
     const dob = fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] || "";
     const name =
       pickBestLineAfterKeyword(lines, /NAME(?!.*FATHER)/i) ||
