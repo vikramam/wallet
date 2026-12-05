@@ -36,7 +36,8 @@ export function generateSalt(length = 16): Uint8Array {
 export async function deriveAesKey(
   passphrase: string,
   salt: Uint8Array,
-  iterations = DEFAULT_KDF_ITERATIONS
+  iterations = DEFAULT_KDF_ITERATIONS,
+  extractable = true
 ): Promise<CryptoKey> {
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey(
@@ -55,7 +56,7 @@ export async function deriveAesKey(
     },
     baseKey,
     { name: "AES-GCM", length: 256 },
-    false,
+    extractable,
     ["encrypt", "decrypt"]
   );
 }

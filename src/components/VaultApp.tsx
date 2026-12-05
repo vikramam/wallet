@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Lock, Plus, Search, Smartphone, Sparkles, Upload, Users } from "lucide-react";
+import { Fingerprint, Lock, Plus, Search, Smartphone, Sparkles, Upload, Users } from "lucide-react";
 import type {
   DocCategory,
   FamilyProfile,
@@ -11,6 +11,9 @@ import type {
 import {
   deleteDocument,
   deleteProfile,
+  disableBiometricUnlock,
+  enableBiometricUnlock,
+  hasBiometricUnlock,
   initializeVault,
   isVaultInitialized,
   loadDocumentImage,
@@ -20,7 +23,9 @@ import {
   saveDocument,
   saveProfile,
   unlockVault,
+  unlockVaultWithBiometrics,
 } from "@/lib/vault-db";
+import { isWebAuthnSupported } from "@/lib/biometrics";
 import { createSampleDocuments } from "@/lib/sample-data";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 import { CardVisual } from "@/components/CardVisual";
@@ -37,6 +42,9 @@ interface BeforeInstallPromptEvent extends Event {
 export function VaultApp() {
   const [booting, setBooting] = useState(true);
   const [initialized, setInitialized] = useState(false);
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [dismissBioPrompt, setDismissBioPrompt] = useState(false);
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
 
   const [profiles, setProfiles] = useState<FamilyProfile[]>([]);
@@ -74,10 +82,14 @@ export function VaultApp() {
 
   // Boot check, SW registration, offline detection, install prompt
   useEffect(() => {
-    isVaultInitialized().then((init) => {
-      setInitialized(init);
-      setBooting(false);
-    });
+    setBiometricSupported(isWebAuthnSupported());
+    Promise.all([isVaultInitialized(), hasBiometricUnlock()]).then(
+      ([init, bio]) => {
+        setInitialized(init);
+        setBiometricEnabled(bio);
+        setBooting(false);
+      }
+    );
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
@@ -165,6 +177,26 @@ export function VaultApp() {
     const key = await unlockVault(passphrase);
     setVaultKey(key);
     await refreshVault(key);
+  }
+
+  async function handleUnlockBiometrics() {
+    const key = await unlockVaultWithBiometrics();
+    setVaultKey(key);
+    await refreshVault(key);
+    notify("Unlocked with Face ID / Fingerprint");
+  }
+
+  async function handleToggleBiometrics(enable: boolean) {
+    if (!vaultKey) return;
+    if (enable) {
+      await enableBiometricUnlock(vaultKey);
+      setBiometricEnabled(true);
+      notify("Face ID / Fingerprint unlock enabled!");
+    } else {
+      await disableBiometricUnlock();
+      setBiometricEnabled(false);
+      notify("Biometric unlock disabled");
+    }
   }
 
   async function handleRestoreDriveOnboarding() {
@@ -290,8 +322,10 @@ export function VaultApp() {
       <>
         <LockGate
           initialized={initialized}
+          biometricEnabled={biometricEnabled && biometricSupported}
           onCreateVault={handleCreateVault}
           onUnlockVault={handleUnlockVault}
+          onUnlockBiometrics={handleUnlockBiometrics}
           onImportBackupFile={(file) => {
             notify("Create a quick local PIN first, then import the family file.");
             setPendingImportFile(file);
@@ -475,6 +509,44 @@ export function VaultApp() {
 
       {/* Main Content */}
       <main className="flex-1 px-5 pt-2 pb-28 space-y-4">
+        {/* Face ID / Fingerprint Quick Setup Banner */}
+        {biometricSupported && !biometricEnabled && !dismissBioPrompt && (
+          <div className="rounded-[20px] bg-[#F3F5FA] px-4 py-3 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Fingerprint className="w-5 h-5 text-[#326AFD] shrink-0" />
+              <span className="text-[#0C1419] text-sm font-medium">
+                Enable Face ID / Fingerprint unlock?
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await handleToggleBiometrics(true);
+                  } catch (err) {
+                    notify(
+                      err instanceof Error
+                        ? err.message
+                        : "Biometric setup unavailable"
+                    );
+                  }
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#326AFD] text-[#FFFFFF] font-semibold"
+              >
+                Enable
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissBioPrompt(true)}
+                className="px-2 py-1.5 text-[#6B7482] font-semibold"
+              >
+                Later
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* PWA Install Tip (iOS & Android) */}
         {showInstallTip && (
           <div className="rounded-[20px] bg-[#F3F5FA] px-4 py-3 flex items-center justify-between gap-2 text-xs">
@@ -713,6 +785,9 @@ export function VaultApp() {
           profiles={profiles}
           documents={documents}
           pendingImportFile={pendingImportFile}
+          biometricSupported={biometricSupported}
+          biometricEnabled={biometricEnabled}
+          onToggleBiometrics={handleToggleBiometrics}
           onAddProfile={async (name, relation: ProfileRelation) => {
             await saveProfile(vaultKey, {
               id: `profile-${crypto.randomUUID().slice(0, 8)}`,

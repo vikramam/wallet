@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   Cloud,
   Download,
+  Fingerprint,
   KeyRound,
   LogIn,
   LogOut,
@@ -44,6 +45,9 @@ interface FamilyBackupModalProps {
   profiles: FamilyProfile[];
   documents: VaultDocument[];
   pendingImportFile?: File | null;
+  biometricSupported: boolean;
+  biometricEnabled: boolean;
+  onToggleBiometrics: (enable: boolean) => Promise<void>;
   onAddProfile: (name: string, relation: ProfileRelation) => Promise<void>;
   onDeleteProfile: (profileId: string) => Promise<void>;
   onRefreshVault: () => Promise<void>;
@@ -64,6 +68,9 @@ export function FamilyBackupModal({
   profiles,
   documents,
   pendingImportFile,
+  biometricSupported,
+  biometricEnabled,
+  onToggleBiometrics,
   onAddProfile,
   onDeleteProfile,
   onRefreshVault,
@@ -71,6 +78,8 @@ export function FamilyBackupModal({
   onNotify,
 }: FamilyBackupModalProps) {
   const [tab, setTab] = useState<"family" | "drive">(initialTab);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioErr, setBioErr] = useState("");
 
   // Add Family Member
   const [newName, setNewName] = useState("");
@@ -319,7 +328,7 @@ export function FamilyBackupModal({
                   : "text-[#6B7482]"
               }`}
             >
-              <Cloud className="w-3.5 h-3.5" /> Google Drive
+              <Cloud className="w-3.5 h-3.5" /> Security &amp; Drive
             </button>
           </div>
         </div>
@@ -539,8 +548,66 @@ export function FamilyBackupModal({
               </div>
             </>
           ) : (
-            /* Google Drive Backup Tab */
+            /* Security & Google Drive Backup Tab */
             <div className="space-y-4">
+              {/* Biometric Face ID / Fingerprint Card */}
+              <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-[#326AFD] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                      <Fingerprint className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold">
+                        Face ID / Fingerprint Unlock
+                      </div>
+                      <div className="text-xs text-[#6B7482]">
+                        {biometricEnabled
+                          ? "Active on this device (PIN remains backup)"
+                          : biometricSupported
+                          ? "Uses WebAuthn Passkey PRF to unwrap AES key"
+                          : "WebAuthn unavailable in this browser"}
+                      </div>
+                    </div>
+                  </div>
+                  {biometricSupported && (
+                    <button
+                      type="button"
+                      disabled={bioBusy}
+                      onClick={async () => {
+                        setBioErr("");
+                        setBioBusy(true);
+                        try {
+                          await onToggleBiometrics(!biometricEnabled);
+                        } catch (err) {
+                          setBioErr(
+                            err instanceof Error
+                              ? err.message
+                              : "Could not configure biometrics"
+                          );
+                        } finally {
+                          setBioBusy(false);
+                        }
+                      }}
+                      className={`tap-press px-3.5 py-2 rounded-full text-xs font-semibold shrink-0 ${
+                        biometricEnabled
+                          ? "bg-[#FFFFFF] text-[#B91C1C]"
+                          : "bg-[#0C1419] text-[#FFFFFF]"
+                      }`}
+                    >
+                      {bioBusy
+                        ? "..."
+                        : biometricEnabled
+                        ? "Disable"
+                        : "Enable"}
+                    </button>
+                  )}
+                </div>
+                {bioErr && (
+                  <p className="text-xs text-[#B91C1C] font-medium">{bioErr}</p>
+                )}
+              </div>
+
               <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>

@@ -1,20 +1,24 @@
 "use client";
 
 import React, { useState } from "react";
-import { Lock, ShieldCheck, Upload, CloudDownload } from "lucide-react";
+import { CloudDownload, Fingerprint, Lock, ShieldCheck, Upload } from "lucide-react";
 
 interface LockGateProps {
   initialized: boolean;
+  biometricEnabled?: boolean;
   onCreateVault: (passphrase: string, ownerName: string) => Promise<void>;
   onUnlockVault: (passphrase: string) => Promise<void>;
+  onUnlockBiometrics?: () => Promise<void>;
   onImportBackupFile?: (file: File) => void;
   onRestoreFromDrive?: () => void;
 }
 
 export function LockGate({
   initialized,
+  biometricEnabled = false,
   onCreateVault,
   onUnlockVault,
+  onUnlockBiometrics,
   onImportBackupFile,
   onRestoreFromDrive,
 }: LockGateProps) {
@@ -86,6 +90,37 @@ export function LockGate({
               </p>
             </div>
           </div>
+
+          {initialized && biometricEnabled && onUnlockBiometrics && (
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setError("");
+                  setBusy(true);
+                  try {
+                    await onUnlockBiometrics();
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : "Biometric unlock failed. Use PIN below."
+                    );
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="tap-press w-full py-3.5 rounded-full bg-[#326AFD] text-[#FFFFFF] text-base font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+              >
+                <Fingerprint className="w-5 h-5" />
+                <span>Unlock with Face ID / Fingerprint</span>
+              </button>
+              <div className="text-xs text-center text-[#6B7482]">
+                or unlock with Vault PIN / Passphrase
+              </div>
+            </div>
+          )}
 
           {!initialized && (
             <div className="space-y-1.5">

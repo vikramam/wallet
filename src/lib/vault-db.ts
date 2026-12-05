@@ -21,6 +21,12 @@ import {
   verifyKeyCheck,
 } from "@/lib/crypto";
 
+import {
+  enrollBiometricKey,
+  unwrapBiometricVaultKey,
+  type BiometricUnlockRecord,
+} from "@/lib/biometrics";
+
 interface VaultHeaderRecord {
   id: "vault_header";
   salt: string;
@@ -44,7 +50,7 @@ interface EncryptedImageRecord {
 interface DocVaultDB extends DBSchema {
   meta: {
     key: string;
-    value: VaultHeaderRecord;
+    value: VaultHeaderRecord | BiometricUnlockRecord;
   };
   profiles: {
     key: string;
@@ -101,7 +107,42 @@ export async function requestPersistentStorage(): Promise<boolean> {
 export async function isVaultInitialized(): Promise<boolean> {
   const db = await getDB();
   const header = await db.get("meta", "vault_header");
-  return Boolean(header);
+  return Boolean(header && header.id === "vault_header");
+}
+
+export async function hasBiometricUnlock(): Promise<boolean> {
+  const db = await getDB();
+  const bio = await db.get("meta", "biometric_unlock");
+  return Boolean(bio && bio.id === "biometric_unlock");
+}
+
+export async function enableBiometricUnlock(key: CryptoKey): Promise<void> {
+  const db = await getDB();
+  const record = await enrollBiometricKey(key);
+  await db.put("meta", record);
+}
+
+export async function disableBiometricUnlock(): Promise<void> {
+  const db = await getDB();
+  await db.delete("meta", "biometric_unlock");
+}
+
+export async function unlockVaultWithBiometrics(): Promise<CryptoKey> {
+  const db = await getDB();
+  const header = await db.get("meta", "vault_header");
+  const bio = await db.get("meta", "biometric_unlock");
+  if (!header || header.id !== "vault_header") {
+    throw new Error("Vault is not initialized.");
+  }
+  if (!bio || bio.id !== "biometric_unlock") {
+    throw new Error("Face ID / Fingerprint unlock is not enabled yet.");
+  }
+  const key = await unwrapBiometricVaultKey(bio);
+  const ok = await verifyKeyCheck(key, header.check);
+  if (!ok) {
+    throw new Error("Biometric key mismatch. Please unlock with your Vault PIN.");
+  }
+  return key;
 }
 
 export async function initializeVault(
@@ -137,7 +178,7 @@ export async function initializeVault(
 export async function unlockVault(passphrase: string): Promise<CryptoKey> {
   const db = await getDB();
   const header = await db.get("meta", "vault_header");
-  if (!header) {
+  if (!header || header.id !== "vault_header") {
     throw new Error("Vault is not initialized yet.");
   }
 
