@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    background-color: #ffffff;
+    color: #0c1419;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.stack-ease {
+  transition: all 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tap-press:active {
+  transform: scale(0.97);
+}
+
+.card-gloss::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.03) 38%,
+    rgba(0, 0, 0, 0.04) 100%
+  );
+  border-radius: inherit;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

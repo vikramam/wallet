@@ -1,0 +1,79 @@
+export type DocType =
+  | "aadhaar"
+  | "passport"
+  | "pan"
+  | "dl"
+  | "rc"
+  | "card"
+  | "other";
+
+export type DocCategory = "identity" | "vehicle" | "finance" | "other";
+
+export type ProfileRelation =
+  | "Self"
+  | "Spouse"
+  | "Parent"
+  | "Child"
+  | "Vehicle"
+  | "Other";
+
+export interface FamilyProfile {
+  id: string;
+  name: string;
+  relation: ProfileRelation;
+  createdAt: number;
+}
+
+export interface ExtractedField {
+  key: string;
+  label: string;
+  value: string;
+  maskedValue?: string;
+  sensitive?: boolean;
+  confidence?: "verified" | "checksum_ok" | "review";
+}
+
+export interface VaultDocument {
+  id: string;
+  profileId: string;
+  type: DocType;
+  category: DocCategory;
+  title: string;
+  issuer: string;
+  holderName: string;
+  primaryNumber: string;
+  maskedNumber: string;
+  expiryDate?: string;
+  badge: string;
+  statusLabel: string;
+  fields: ExtractedField[];
+  hasFrontImage: boolean;
+  hasBackImage: boolean;
+  ocrSource: "qr" | "ocr" | "manual";
+  createdAt: number;
+  updatedAt: number;
+  orderIndex: number;
+}
+
+export interface EncryptedBlobRecord {
+  iv: string;
+  data: string;
+}
+
+export interface PortableVaultEnvelope {
+  magic: "DOCVAULT_V1";
+  version: 1;
+  kdf: "PBKDF2-SHA256";
+  iterations: number;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+}
+
+export interface PortableBundlePayload {
+  exportedAt: number;
+  kind: "family_transfer" | "full_backup";
+  profiles: FamilyProfile[];
+  documents: VaultDocument[];
+  images: Record<string, { mimeType: string; base64: string }>;
+}

@@ -1,0 +1,478 @@
+import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import type {
+  EncryptedBlobRecord,
+  FamilyProfile,
+  PortableBundlePayload,
+  VaultDocument,
+} from "@/types/vault";
+import {
+  base64ToBytes,
+  bytesToBase64,
+  createKeyCheck,
+  DEFAULT_KDF_ITERATIONS,
+  decryptBytes,
+  decryptJson,
+  deriveAesKey,
+  encryptBytes,
+  encryptJson,
+  generateSalt,
+  openPortableEnvelope,
+  sealPortableEnvelope,
+  verifyKeyCheck,
+} from "@/lib/crypto";
+
+interface VaultHeaderRecord {
+  id: "vault_header";
+  salt: string;
+  iterations: number;
+  check: EncryptedBlobRecord;
+  createdAt: number;
+}
+
+interface EncryptedItemRecord {
+  id: string;
+  payload: EncryptedBlobRecord;
+  updatedAt: number;
+}
+
+interface EncryptedImageRecord {
+  id: string; // `${docId}:front` | `${docId}:back`
+  mimeType: string;
+  payload: EncryptedBlobRecord;
+}
+
+interface DocVaultDB extends DBSchema {
+  meta: {
+    key: string;
+    value: VaultHeaderRecord;
+  };
+  profiles: {
+    key: string;
+    value: EncryptedItemRecord;
+  };
+  documents: {
+    key: string;
+    value: EncryptedItemRecord;
+  };
+  images: {
+    key: string;
+    value: EncryptedImageRecord;
+  };
+}
+
+const DB_NAME = "docvault-encrypted-db";
+const DB_VERSION = 1;
+
+let dbPromise: Promise<IDBPDatabase<DocVaultDB>> | null = null;
+
+function getDB(): Promise<IDBPDatabase<DocVaultDB>> {
+  if (!dbPromise) {
+    dbPromise = openDB<DocVaultDB>(DB_NAME, DB_VERSION, {
+      upgrade(db) {
+        if (!db.objectStoreNames.contains("meta")) {
+          db.createObjectStore("meta", { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains("profiles")) {
+          db.createObjectStore("profiles", { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains("documents")) {
+          db.createObjectStore("documents", { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains("images")) {
+          db.createObjectStore("images", { keyPath: "id" });
+        }
+      },
+    });
+  }
+  return dbPromise;
+}
+
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.storage?.persist) {
+    try {
+      return await navigator.storage.persist();
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function isVaultInitialized(): Promise<boolean> {
+  const db = await getDB();
+  const header = await db.get("meta", "vault_header");
+  return Boolean(header);
+}
+
+export async function initializeVault(
+  passphrase: string,
+  ownerName = "Me"
+): Promise<CryptoKey> {
+  const db = await getDB();
+  const salt = generateSalt(16);
+  const key = await deriveAesKey(passphrase, salt, DEFAULT_KDF_ITERATIONS);
+  const check = await createKeyCheck(key);
+
+  const header: VaultHeaderRecord = {
+    id: "vault_header",
+    salt: bytesToBase64(salt),
+    iterations: DEFAULT_KDF_ITERATIONS,
+    check,
+    createdAt: Date.now(),
+  };
+
+  await db.put("meta", header);
+
+  const defaultProfile: FamilyProfile = {
+    id: "profile-self",
+    name: ownerName.trim() || "Me",
+    relation: "Self",
+    createdAt: Date.now(),
+  };
+  await saveProfile(key, defaultProfile);
+  await requestPersistentStorage();
+  return key;
+}
+
+export async function unlockVault(passphrase: string): Promise<CryptoKey> {
+  const db = await getDB();
+  const header = await db.get("meta", "vault_header");
+  if (!header) {
+    throw new Error("Vault is not initialized yet.");
+  }
+
+  const salt = base64ToBytes(header.salt);
+  const key = await deriveAesKey(passphrase, salt, header.iterations);
+  const ok = await verifyKeyCheck(key, header.check);
+  if (!ok) {
+    throw new Error("Incorrect PIN or passphrase.");
+  }
+  return key;
+}
+
+export async function loadVaultData(key: CryptoKey): Promise<{
+  profiles: FamilyProfile[];
+  documents: VaultDocument[];
+}> {
+  const db = await getDB();
+  const rawProfiles = await db.getAll("profiles");
+  const rawDocs = await db.getAll("documents");
+
+  const profiles = await Promise.all(
+    rawProfiles.map((r) => decryptJson<FamilyProfile>(key, r.payload))
+  );
+  const documents = await Promise.all(
+    rawDocs.map((r) => decryptJson<VaultDocument>(key, r.payload))
+  );
+
+  profiles.sort((a, b) => a.createdAt - b.createdAt);
+  documents.sort((a, b) => a.orderIndex - b.orderIndex || b.updatedAt - a.updatedAt);
+
+  return { profiles, documents };
+}
+
+export async function saveProfile(
+  key: CryptoKey,
+  profile: FamilyProfile
+): Promise<void> {
+  const db = await getDB();
+  const payload = await encryptJson(key, profile);
+  await db.put("profiles", {
+    id: profile.id,
+    payload,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function deleteProfile(
+  key: CryptoKey,
+  profileId: string
+): Promise<void> {
+  const db = await getDB();
+  const { documents } = await loadVaultData(key);
+  for (const doc of documents) {
+    if (doc.profileId === profileId) {
+      await deleteDocument(doc.id);
+    }
+  }
+  await db.delete("profiles", profileId);
+}
+
+export async function saveDocument(
+  key: CryptoKey,
+  doc: VaultDocument,
+  frontBlob?: Blob | null,
+  backBlob?: Blob | null
+): Promise<void> {
+  const db = await getDB();
+  const payload = await encryptJson(key, doc);
+  await db.put("documents", {
+    id: doc.id,
+    payload,
+    updatedAt: doc.updatedAt,
+  });
+
+  if (frontBlob) {
+    const bytes = new Uint8Array(await frontBlob.arrayBuffer());
+    const enc = await encryptBytes(key, bytes);
+    await db.put("images", {
+      id: `${doc.id}:front`,
+      mimeType: frontBlob.type || "image/jpeg",
+      payload: enc,
+    });
+  }
+
+  if (backBlob) {
+    const bytes = new Uint8Array(await backBlob.arrayBuffer());
+    const enc = await encryptBytes(key, bytes);
+    await db.put("images", {
+      id: `${doc.id}:back`,
+      mimeType: backBlob.type || "image/jpeg",
+      payload: enc,
+    });
+  }
+}
+
+export async function reorderDocuments(
+  key: CryptoKey,
+  docs: VaultDocument[]
+): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction("documents", "readwrite");
+  for (let i = 0; i < docs.length; i++) {
+    const updated = { ...docs[i], orderIndex: i };
+    const payload = await encryptJson(key, updated);
+    await tx.store.put({
+      id: updated.id,
+      payload,
+      updatedAt: updated.updatedAt,
+    });
+  }
+  await tx.done;
+}
+
+export async function deleteDocument(docId: string): Promise<void> {
+  const db = await getDB();
+  await db.delete("documents", docId);
+  await db.delete("images", `${docId}:front`);
+  await db.delete("images", `${docId}:back`);
+}
+
+export async function loadDocumentImage(
+  key: CryptoKey,
+  docId: string,
+  side: "front" | "back"
+): Promise<Blob | null> {
+  const db = await getDB();
+  const rec = await db.get("images", `${docId}:${side}`);
+  if (!rec) return null;
+  const plain = await decryptBytes(key, rec.payload);
+  const copy = new Uint8Array(plain.length);
+  copy.set(plain);
+  return new Blob([copy.buffer], { type: rec.mimeType || "image/jpeg" });
+}
+
+export async function exportEncryptedBundle(
+  key: CryptoKey,
+  transferPassphrase: string,
+  options?: {
+    profileId?: string;
+    docIds?: string[];
+    kind?: "family_transfer" | "full_backup";
+  }
+): Promise<Uint8Array> {
+  const { profiles, documents } = await loadVaultData(key);
+  const db = await getDB();
+
+  let selectedDocs = documents;
+  if (options?.docIds && options.docIds.length > 0) {
+    const idSet = new Set(options.docIds);
+    selectedDocs = documents.filter((d) => idSet.has(d.id));
+  } else if (options?.profileId && options.profileId !== "all") {
+    selectedDocs = documents.filter((d) => d.profileId === options.profileId);
+  }
+
+  const usedProfileIds = new Set(selectedDocs.map((d) => d.profileId));
+  if (options?.profileId && options.profileId !== "all") {
+    usedProfileIds.add(options.profileId);
+  }
+  const selectedProfiles =
+    options?.kind === "full_backup"
+      ? profiles
+      : profiles.filter((p) => usedProfileIds.has(p.id));
+
+  const images: Record<string, { mimeType: string; base64: string }> = {};
+  for (const doc of selectedDocs) {
+    for (const side of ["front", "back"] as const) {
+      const imgKey = `${doc.id}:${side}`;
+      const rec = await db.get("images", imgKey);
+      if (rec) {
+        const plain = await decryptBytes(key, rec.payload);
+        images[imgKey] = {
+          mimeType: rec.mimeType || "image/jpeg",
+          base64: bytesToBase64(plain),
+        };
+      }
+    }
+  }
+
+  const payload: PortableBundlePayload = {
+    exportedAt: Date.now(),
+    kind: options?.kind ?? "family_transfer",
+    profiles: selectedProfiles,
+    documents: selectedDocs,
+    images,
+  };
+
+  return sealPortableEnvelope(transferPassphrase, payload);
+}
+
+export async function previewEncryptedBundle(
+  fileBytes: Uint8Array,
+  transferPassphrase: string
+): Promise<{
+  payload: PortableBundlePayload;
+  imageCount: number;
+}> {
+  const payload = await openPortableEnvelope<PortableBundlePayload>(
+    fileBytes,
+    transferPassphrase
+  );
+  if (!Array.isArray(payload.documents) || !Array.isArray(payload.profiles)) {
+    throw new Error("Backup payload is missing document records.");
+  }
+  return {
+    payload,
+    imageCount: Object.keys(payload.images || {}).length,
+  };
+}
+
+export async function importEncryptedBundle(
+  vaultKey: CryptoKey,
+  payload: PortableBundlePayload,
+  options: {
+    targetProfileName?: string;
+    replaceAll?: boolean;
+  }
+): Promise<{ importedDocs: number; importedProfiles: number }> {
+  const db = await getDB();
+
+  if (options.replaceAll) {
+    await db.clear("profiles");
+    await db.clear("documents");
+    await db.clear("images");
+  }
+
+  const existing = await loadVaultData(vaultKey);
+  const existingProfileByName = new Map(
+    existing.profiles.map((p) => [p.name.toLowerCase(), p])
+  );
+  const profileIdMap = new Map<string, string>();
+  let importedProfiles = 0;
+
+  if (options.targetProfileName?.trim()) {
+    const cleanName = options.targetProfileName.trim();
+    const matched = existingProfileByName.get(cleanName.toLowerCase());
+    let targetId: string;
+    if (matched) {
+      targetId = matched.id;
+    } else {
+      targetId = `profile-${crypto.randomUUID().slice(0, 8)}`;
+      await saveProfile(vaultKey, {
+        id: targetId,
+        name: cleanName,
+        relation: "Spouse",
+        createdAt: Date.now(),
+      });
+      importedProfiles++;
+    }
+    for (const p of payload.profiles) {
+      profileIdMap.set(p.id, targetId);
+    }
+  } else {
+    for (const p of payload.profiles) {
+      const existingSameId = existing.profiles.find((ep) => ep.id === p.id);
+      const existingSameName = existingProfileByName.get(p.name.toLowerCase());
+      if (existingSameId) {
+        profileIdMap.set(p.id, existingSameId.id);
+      } else if (existingSameName) {
+        profileIdMap.set(p.id, existingSameName.id);
+      } else {
+        const newId = options.replaceAll
+          ? p.id
+          : `profile-${crypto.randomUUID().slice(0, 8)}`;
+        await saveProfile(vaultKey, { ...p, id: newId });
+        profileIdMap.set(p.id, newId);
+        importedProfiles++;
+      }
+    }
+  }
+
+  const existingDocIds = new Set(existing.documents.map((d) => d.id));
+  let baseOrder = existing.documents.length;
+  let importedDocs = 0;
+
+  for (const doc of payload.documents) {
+    const newDocId =
+      options.replaceAll || !existingDocIds.has(doc.id)
+        ? doc.id
+        : `doc-${crypto.randomUUID().slice(0, 8)}`;
+
+    const mappedProfileId =
+      profileIdMap.get(doc.profileId) ||
+      existing.profiles[0]?.id ||
+      "profile-self";
+
+    const frontEntry = payload.images?.[`${doc.id}:front`];
+    const backEntry = payload.images?.[`${doc.id}:back`];
+
+    const frontBlob = frontEntry
+      ? new Blob([base64ToBytes(frontEntry.base64).buffer as ArrayBuffer], {
+          type: frontEntry.mimeType || "image/jpeg",
+        })
+      : null;
+    const backBlob = backEntry
+      ? new Blob([base64ToBytes(backEntry.base64).buffer as ArrayBuffer], {
+          type: backEntry.mimeType || "image/jpeg",
+        })
+      : null;
+
+    await saveDocument(
+      vaultKey,
+      {
+        ...doc,
+        id: newDocId,
+        profileId: mappedProfileId,
+        orderIndex: options.replaceAll ? doc.orderIndex : baseOrder++,
+        updatedAt: Date.now(),
+      },
+      frontBlob,
+      backBlob
+    );
+    importedDocs++;
+  }
+
+  return { importedDocs, importedProfiles };
+}
+
+export async function restoreVaultFromDriveEnvelope(
+  fileBytes: Uint8Array,
+  passphrase: string
+): Promise<{ key: CryptoKey; importedDocs: number; importedProfiles: number }> {
+  const { payload } = await previewEncryptedBundle(fileBytes, passphrase);
+  const initialized = await isVaultInitialized();
+  const key = initialized
+    ? await unlockVault(passphrase).catch(() => initializeVault(passphrase))
+    : await initializeVault(passphrase, payload.profiles[0]?.name || "Me");
+
+  const res = await importEncryptedBundle(key, payload, { replaceAll: true });
+  return { key, ...res };
+}
+
+export async function clearEntireVault(): Promise<void> {
+  const db = await getDB();
+  await db.clear("meta");
+  await db.clear("profiles");
+  await db.clear("documents");
+  await db.clear("images");
+}

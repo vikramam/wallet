@@ -1,0 +1,342 @@
+import type { DocCategory, DocType, ExtractedField } from "@/types/vault";
+import { parseAadhaarQr } from "@/lib/aadhaar-qr";
+import { luhnValidate, parsePassportMrz, verhoeffValidate } from "@/lib/checksums";
+
+export interface ParsedDocumentDraft {
+  type: DocType;
+  category: DocCategory;
+  title: string;
+  issuer: string;
+  holderName: string;
+  primaryNumber: string;
+  maskedNumber: string;
+  expiryDate?: string;
+  badge: string;
+  statusLabel: string;
+  ocrSource: "qr" | "ocr" | "manual";
+  fields: ExtractedField[];
+}
+
+function maskKeepLast4(val: string, prefixChar = "X"): string {
+  const clean = val.replace(/\s+/g, "");
+  if (clean.length <= 4) return clean;
+  const tail = clean.slice(-4);
+  if (clean.length === 12 && /^\d+$/.test(clean)) {
+    return `${prefixChar.repeat(4)} ${prefixChar.repeat(4)} ${tail}`;
+  }
+  return `${"•".repeat(Math.max(4, clean.length - 4))}${tail}`;
+}
+
+function maskCard(digits: string): string {
+  const clean = digits.replace(/\D/g, "");
+  if (clean.length < 8) return clean;
+  return `•••• •••• •••• ${clean.slice(-4)}`;
+}
+
+function maskPan(pan: string): string {
+  if (pan.length !== 10) return pan;
+  return `${pan.slice(0, 4)}••••${pan.slice(-2)}`;
+}
+
+function detectCardNetwork(digits: string): string {
+  if (/^4/.test(digits)) return "Visa";
+  if (/^(5[1-5]|2[2-7])/.test(digits)) return "Mastercard";
+  if (/^3[47]/.test(digits)) return "Amex";
+  if (/^(60|65|81|82|508)/.test(digits)) return "RuPay";
+  return "Card";
+}
+
+function pickBestLineAfterKeyword(lines: string[], regex: RegExp): string {
+  for (let i = 0; i < lines.length; i++) {
+    if (regex.test(lines[i])) {
+      const inline = lines[i].replace(regex, "").replace(/^[:\-\s]+/, "").trim();
+      if (inline.length >= 3) return inline;
+      if (i + 1 < lines.length) return lines[i + 1].trim();
+    }
+  }
+  return "";
+}
+
+export function classifyAndExtractDocument(
+  ocrLines: string[],
+  qrText?: string | null,
+  preferredType?: DocType
+): ParsedDocumentDraft {
+  // 1. Aadhaar Secure QR or XML QR (100% deterministic)
+  if (qrText) {
+    const aadhaarQr = parseAadhaarQr(qrText);
+    if (aadhaarQr) {
+      const masked = aadhaarQr.uid
+        ? maskKeepLast4(aadhaarQr.uid, "X")
+        : `XXXX XXXX ${aadhaarQr.lastFourDigits || "••••"}`;
+      const primary = aadhaarQr.uid || masked;
+
+      const rawFields: ExtractedField[] = [
+        {
+          key: "aadhaar_no",
+          label: "Aadhaar Number",
+          value: primary,
+          maskedValue: masked,
+          sensitive: true,
+          confidence: "verified",
+        },
+        { key: "name", label: "Full Name", value: aadhaarQr.name, confidence: "verified" },
+        { key: "dob", label: "Date of Birth", value: aadhaarQr.dob, confidence: "verified" },
+        { key: "gender", label: "Gender", value: aadhaarQr.gender, confidence: "verified" },
+        { key: "address", label: "Address", value: aadhaarQr.address, confidence: "verified" },
+      ];
+
+      return {
+        type: "aadhaar",
+        category: "identity",
+        title: "Aadhaar Card",
+        issuer: "UIDAI • Government of India",
+        holderName: aadhaarQr.name || "Cardholder",
+        primaryNumber: primary,
+        maskedNumber: masked,
+        badge: "Secure QR",
+        statusLabel: "QR Verified",
+        ocrSource: "qr",
+        fields: rawFields.filter((f) => Boolean(f.value)),
+      };
+    }
+  }
+
+  const lines = ocrLines.map((l) => l.trim()).filter(Boolean);
+  const fullText = lines.join("\n");
+  const upper = fullText.toUpperCase();
+
+  // 2. Passport MRZ check
+  const mrz = parsePassportMrz(lines);
+  if (mrz || preferredType === "passport" || /PASSPORT|REPUBLIC OF INDIA/.test(upper)) {
+    const fullName = mrz
+      ? `${mrz.givenNames} ${mrz.surname}`.trim()
+      : pickBestLineAfterKeyword(lines, /GIVEN NAME|NAME|SURNAME/i) || "Passport Holder";
+    const passNo =
+      mrz?.passportNumber ||
+      (upper.match(/\b[A-Z]\d{7}\b/)?.[0] ?? "");
+    const dob = mrz?.dateOfBirth || (fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] ?? "");
+    const exp = mrz?.expiryDate || "";
+
+    return {
+      type: "passport",
+      category: "identity",
+      title: "Passport",
+      issuer: mrz?.issuingCountry === "IND" || /INDIA/.test(upper) ? "REPUBLIC OF INDIA • PASSPORT" : "PASSPORT",
+      holderName: fullName,
+      primaryNumber: passNo,
+      maskedNumber: passNo ? `${passNo[0]}••••${passNo.slice(-4)}` : "••••",
+      expiryDate: exp || undefined,
+      badge: mrz?.checksumValid ? "MRZ Valid" : "Passport",
+      statusLabel: mrz?.checksumValid ? "MRZ Checksum OK" : "Review Fields",
+      ocrSource: "ocr",
+      fields: [
+        {
+          key: "passport_no",
+          label: "Passport Number",
+          value: passNo,
+          maskedValue: passNo ? `${passNo[0]}••••${passNo.slice(-4)}` : "",
+          sensitive: true,
+          confidence: mrz?.checksumValid ? "checksum_ok" : "review",
+        },
+        { key: "name", label: "Full Name", value: fullName, confidence: mrz ? "checksum_ok" : "review" },
+        { key: "dob", label: "Date of Birth", value: dob, confidence: mrz?.checksumValid ? "checksum_ok" : "review" },
+        { key: "expiry", label: "Expiry Date", value: exp, confidence: mrz?.checksumValid ? "checksum_ok" : "review" },
+        { key: "nationality", label: "Nationality", value: mrz?.nationality || "IND", confidence: mrz ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
+  // 3. PAN Card check
+  const panMatch = upper.match(/\b[A-Z]{5}[0-9]{4}[A-Z]\b/);
+  if (panMatch || preferredType === "pan" || /INCOME TAX|PERMANENT ACCOUNT/.test(upper)) {
+    const pan = panMatch?.[0] || "";
+    const dob = fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] || "";
+    const name =
+      pickBestLineAfterKeyword(lines, /NAME(?!.*FATHER)/i) ||
+      lines.find((l) => /^[A-Z\s]{5,}$/.test(l) && !/INCOME|TAX|INDIA|GOVT|PERMANENT|ACCOUNT/.test(l)) ||
+      "";
+    const father = pickBestLineAfterKeyword(lines, /FATHER/i);
+
+    return {
+      type: "pan",
+      category: "identity",
+      title: "PAN Card",
+      issuer: "INCOME TAX DEPARTMENT • GOVT OF INDIA",
+      holderName: name || "PAN Holder",
+      primaryNumber: pan,
+      maskedNumber: maskPan(pan),
+      badge: "Tax ID",
+      statusLabel: pan ? "Format OK" : "Review Fields",
+      ocrSource: "ocr",
+      fields: [
+        {
+          key: "pan_no",
+          label: "PAN Number",
+          value: pan,
+          maskedValue: maskPan(pan),
+          sensitive: true,
+          confidence: pan ? "checksum_ok" : "review",
+        },
+        { key: "name", label: "Name", value: name, confidence: name ? "checksum_ok" : "review" },
+        { key: "father_name", label: "Father's Name", value: father, confidence: father ? "checksum_ok" : "review" },
+        { key: "dob", label: "Date of Birth", value: dob, confidence: dob ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
+  // 4. Driving Licence check
+  const dlMatch = upper.match(/\b[A-Z]{2}[-\s]?\d{2}[-\s]?(?:19|20)\d{2}\d{7}\b/);
+  if (dlMatch || preferredType === "dl" || /DRIVING LICEN|SARATHI|LMV|MCWG/.test(upper)) {
+    const dlNo = dlMatch?.[0] || "";
+    const dates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
+    const name = pickBestLineAfterKeyword(lines, /^NAME\b/i);
+    const blood = upper.match(/\b(A|B|AB|O)[+-]\b/)?.[0] || "";
+
+    return {
+      type: "dl",
+      category: "vehicle",
+      title: "Driving Licence",
+      issuer: "RTO • SARATHI",
+      holderName: name || "Licence Holder",
+      primaryNumber: dlNo,
+      maskedNumber: dlNo ? maskKeepLast4(dlNo, "•") : "",
+      expiryDate: dates[dates.length - 1],
+      badge: "LMV / MCWG",
+      statusLabel: dlNo ? "Format OK" : "Review Fields",
+      ocrSource: "ocr",
+      fields: [
+        { key: "dl_no", label: "DL Number", value: dlNo, sensitive: true, confidence: dlNo ? "checksum_ok" : "review" },
+        { key: "name", label: "Holder Name", value: name, confidence: name ? "checksum_ok" : "review" },
+        { key: "valid_till", label: "Valid Till", value: dates[dates.length - 1] || "", confidence: dates.length ? "checksum_ok" : "review" },
+        { key: "blood_group", label: "Blood Group", value: blood, confidence: blood ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
+  // 5. Vehicle RC check
+  const regMatch = upper.match(/\b[A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4}\b/);
+  if (
+    preferredType === "rc" ||
+    /REGISTRATION CERTIFICATE|CHASSIS|ENGINE NO|PARIVAHAN|FUEL/.test(upper) ||
+    (regMatch && !/DRIVING/.test(upper))
+  ) {
+    const regNo = regMatch?.[0]?.replace(/\s+/g, "") || "";
+    const chassis = upper.match(/\b[A-HJ-NPR-Z0-9]{17}\b/)?.[0] || pickBestLineAfterKeyword(lines, /CHASSIS/i);
+    const engine = pickBestLineAfterKeyword(lines, /ENGINE/i);
+    const owner = pickBestLineAfterKeyword(lines, /OWNER|NAME/i);
+
+    return {
+      type: "rc",
+      category: "vehicle",
+      title: "Vehicle RC",
+      issuer: "PARIVAHAN • REGISTRATION CERTIFICATE",
+      holderName: owner || "Vehicle Owner",
+      primaryNumber: regNo,
+      maskedNumber: regNo,
+      badge: "RTO Smart",
+      statusLabel: regNo ? "Format OK" : "Review Fields",
+      ocrSource: "ocr",
+      fields: [
+        { key: "reg_no", label: "Registration No", value: regNo, confidence: regNo ? "checksum_ok" : "review" },
+        { key: "owner", label: "Owner Name", value: owner, confidence: owner ? "checksum_ok" : "review" },
+        { key: "chassis", label: "Chassis No", value: chassis, confidence: chassis ? "checksum_ok" : "review" },
+        { key: "engine", label: "Engine No", value: engine, confidence: engine ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
+  // 6. Aadhaar OCR fallback (no QR read)
+  const aadhaarMatch = fullText.match(/\b\d{4}\s?\d{4}\s?\d{4}\b/);
+  if (aadhaarMatch || preferredType === "aadhaar" || /AADHAAR|UNIQUE IDENTIFICATION|UIDAI/.test(upper)) {
+    const rawNum = aadhaarMatch?.[0]?.replace(/\s+/g, "") || "";
+    const valid = rawNum ? verhoeffValidate(rawNum) : false;
+    const formatted = rawNum ? rawNum.replace(/(\d{4})(\d{4})(\d{4})/, "$1 $2 $3") : "";
+    const dob = fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] || "";
+    const gender = /FEMALE/i.test(fullText) ? "Female" : /MALE/i.test(fullText) ? "Male" : "";
+
+    return {
+      type: "aadhaar",
+      category: "identity",
+      title: "Aadhaar Card",
+      issuer: "UIDAI • Government of India",
+      holderName:
+        lines.find((l) => /^[A-Za-z\s]{4,}$/.test(l) && !/GOVERNMENT|INDIA|AADHAAR|MALE|FEMALE|DOB/i.test(l)) ||
+        "Cardholder",
+      primaryNumber: formatted,
+      maskedNumber: formatted ? maskKeepLast4(formatted, "X") : "XXXX XXXX ••••",
+      badge: valid ? "Verhoeff OK" : "Aadhaar",
+      statusLabel: valid ? "Checksum OK" : "Review Digits",
+      ocrSource: "ocr",
+      fields: [
+        {
+          key: "aadhaar_no",
+          label: "Aadhaar Number",
+          value: formatted,
+          maskedValue: formatted ? maskKeepLast4(formatted, "X") : "",
+          sensitive: true,
+          confidence: valid ? "checksum_ok" : "review",
+        },
+        { key: "dob", label: "DOB", value: dob, confidence: dob ? "checksum_ok" : "review" },
+        { key: "gender", label: "Gender", value: gender, confidence: gender ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
+  // 7. Credit / Debit Card check
+  const cardDigitsMatch = fullText.replace(/[- ]/g, "").match(/\b\d{13,19}\b/);
+  if (cardDigitsMatch || preferredType === "card" || /\b(0[1-9]|1[0-2])\/\d{2}\b/.test(fullText)) {
+    const digits = cardDigitsMatch?.[0] || "";
+    const luhnOk = digits ? luhnValidate(digits) : false;
+    const expiry = fullText.match(/\b(0[1-9]|1[0-2])\/(\d{2})\b/)?.[0] || "";
+    const network = digits ? detectCardNetwork(digits) : "Card";
+    const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ").trim();
+
+    return {
+      type: "card",
+      category: "finance",
+      title: `${network} Card`,
+      issuer: "BANK CARD • CONTACTLESS",
+      holderName:
+        lines.find((l) => /^[A-Z\s]{4,28}$/.test(l) && !/VISA|MASTERCARD|RUPAY|VALID|THRU|DEBIT|CREDIT/.test(l)) ||
+        "Cardholder",
+      primaryNumber: formatted,
+      maskedNumber: digits ? maskCard(digits) : "•••• •••• •••• ••••",
+      expiryDate: expiry || undefined,
+      badge: network.toUpperCase(),
+      statusLabel: luhnOk ? "Luhn OK" : "Review Digits",
+      ocrSource: "ocr",
+      fields: [
+        {
+          key: "card_no",
+          label: "Card Number",
+          value: formatted,
+          maskedValue: digits ? maskCard(digits) : "",
+          sensitive: true,
+          confidence: luhnOk ? "checksum_ok" : "review",
+        },
+        { key: "expiry", label: "Expiry (MM/YY)", value: expiry, confidence: expiry ? "checksum_ok" : "review" },
+        { key: "network", label: "Network", value: network, confidence: "checksum_ok" },
+      ],
+    };
+  }
+
+  // 8. Generic Document Fallback
+  return {
+    type: preferredType || "other",
+    category: "other",
+    title: "Scanned Document",
+    issuer: "LOCAL OCR EXTRACTION",
+    holderName: lines[0] || "Document",
+    primaryNumber: lines[1] || "",
+    maskedNumber: lines[1] || "Saved locally",
+    badge: "OCR",
+    statusLabel: "Review Fields",
+    ocrSource: "ocr",
+    fields: [
+      { key: "title", label: "Title / Line 1", value: lines[0] || "", confidence: "review" },
+      { key: "number", label: "ID / Reference", value: lines[1] || "", confidence: "review" },
+      { key: "notes", label: "Extracted Text", value: fullText.slice(0, 320), confidence: "review" },
+    ],
+  };
+}
