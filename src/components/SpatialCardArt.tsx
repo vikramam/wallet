@@ -196,7 +196,7 @@ export function SpatialCardArt({
 
   return (
     <div
-      className="w-full h-full rounded-[20px] px-4 pt-2.5 pb-3.5 flex flex-col justify-between relative overflow-hidden"
+      className="w-full h-full rounded-[22px] px-4 pt-2.5 pb-3.5 flex flex-col justify-between relative overflow-hidden"
       style={{
         background: bg,
         color,
