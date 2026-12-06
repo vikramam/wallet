@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronsDownUp,
+  ChevronsUpDown,
   Eye,
   EyeOff,
   FileText,
@@ -16,6 +18,7 @@ import {
   Upload,
 } from "lucide-react";
 import type {
+  DocType,
   FamilyProfile,
   ProfileRelation,
   VaultDocument,
@@ -50,6 +53,26 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+type HomeCategoryId = "all" | "identity" | "travel" | "vehicle" | "cards";
+
+const HOME_CATEGORIES: Array<{
+  id: HomeCategoryId;
+  label: string;
+  dot: string;
+  matchTypes?: DocType[];
+}> = [
+  { id: "all", label: "All", dot: "#0F1115" },
+  {
+    id: "identity",
+    label: "Identity",
+    dot: "#2563EB",
+    matchTypes: ["aadhaar", "pan", "other"],
+  },
+  { id: "travel", label: "Travel", dot: "#4F46E5", matchTypes: ["passport"] },
+  { id: "vehicle", label: "Vehicle", dot: "#059669", matchTypes: ["dl", "rc"] },
+  { id: "cards", label: "Cards", dot: "#7C3AED", matchTypes: ["card"] },
+];
+
 export function VaultApp() {
   const [booting, setBooting] = useState(true);
   const [initialized, setInitialized] = useState(false);
@@ -59,6 +82,8 @@ export function VaultApp() {
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [activeTab, setActiveTab] = useState<"home" | "vault">("home");
+  const [activeCategory, setActiveCategory] = useState<HomeCategoryId>("all");
+  const [isDropped, setIsDropped] = useState(false);
   const [revealIds, setRevealIds] = useState(false);
 
   const [profiles, setProfiles] = useState<FamilyProfile[]>([]);
@@ -90,6 +115,11 @@ export function VaultApp() {
     const savedTheme = localStorage.getItem("docvault-theme");
     if (savedTheme === "dark" || savedTheme === "light") {
       setTheme(savedTheme);
+    } else if (
+      window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+    ) {
+      setTheme("dark");
     }
 
     setBiometricSupported(isWebAuthnSupported());
@@ -123,6 +153,34 @@ export function VaultApp() {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
     };
   }, []);
+
+  // Keep root HTML, body, color-scheme, and iOS/Android <meta name="theme-color"> synced with active theme
+  useEffect(() => {
+    const canvasColor = theme === "dark" ? "#0B0D12" : "#F8F9FB";
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    document.documentElement.style.backgroundColor = canvasColor;
+    document.body.style.backgroundColor = canvasColor;
+
+    const existingMetas = Array.from(
+      document.querySelectorAll('meta[name="theme-color"]')
+    );
+    if (existingMetas.length === 0) {
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = canvasColor;
+      document.head.appendChild(meta);
+    } else {
+      existingMetas.forEach((meta, idx) => {
+        if (idx === 0) {
+          meta.setAttribute("content", canvasColor);
+          meta.removeAttribute("media");
+        } else {
+          meta.remove();
+        }
+      });
+    }
+  }, [theme]);
 
   useEffect(() => {
     if (vaultKey && pendingImportFile && !familyModalTab) {
@@ -267,9 +325,22 @@ export function VaultApp() {
     );
   }, [documents]);
 
+  const homeDocs = useMemo(() => {
+    if (activeCategory === "all") return documents;
+    const cat = HOME_CATEGORIES.find((c) => c.id === activeCategory);
+    if (!cat?.matchTypes) return documents;
+    return documents.filter((d) => cat.matchTypes!.includes(d.type));
+  }, [documents, activeCategory]);
+
   if (booting) {
     return (
-      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center text-sm font-medium text-[#6B7280]">
+      <div
+        className="min-h-screen flex items-center justify-center text-sm font-medium"
+        style={{
+          backgroundColor: "var(--bg-canvas)",
+          color: "var(--text-secondary)",
+        }}
+      >
         Loading encrypted vault...
       </div>
     );
@@ -304,7 +375,7 @@ export function VaultApp() {
   return (
     <div
       data-theme={theme}
-      className="theme-shell max-w-md mx-auto min-h-screen flex flex-col relative overflow-x-hidden transition-colors duration-300"
+      className="theme-shell max-w-md mx-auto min-h-screen flex flex-col relative overflow-x-clip transition-colors duration-300"
       style={{
         backgroundColor: "var(--bg-canvas)",
         color: "var(--text-primary)",
@@ -312,114 +383,198 @@ export function VaultApp() {
         borderRight: "1px solid var(--border-subtle)",
       }}
     >
-      {/* Minimalist Top Bar */}
-      <header className="px-6 pt-5 pb-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span
-            className="text-[22px] font-extrabold tracking-tight select-none"
-            style={{ color: "var(--text-primary)" }}
-          >
-            me<span className="opacity-70">.</span>
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setRevealIds((r) => !r)}
-            aria-label={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
-            title={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
-            className="tap-press w-10 h-10 rounded-full flex items-center justify-center transition"
-            style={
-              revealIds
-                ? {
-                    backgroundColor: "var(--accent-fab-bg)",
-                    color: "var(--accent-fab-icon)",
-                  }
-                : {
-                    backgroundColor: "var(--bg-card)",
-                    color: "var(--text-primary)",
-                    border: "1px solid var(--border-subtle)",
-                  }
-            }
-          >
-            {revealIds ? (
-              <Eye className="w-4 h-4" />
+      {/* STICKY TOP SECTION: me. + Headline + Action Capsule (+ Minimal Category Tabs on Home) */}
+      <header
+        className="sticky top-0 z-20 px-5 pt-[max(0.75rem,env(safe-area-inset-top))] transition-colors duration-300"
+        style={{ backgroundColor: "var(--bg-canvas)" }}
+      >
+        <div className="flex items-end justify-between gap-2 pb-2.5">
+          <div className="min-w-0">
+            <div
+              className="text-sm font-extrabold tracking-tight leading-none mb-1.5 select-none"
+              style={{ color: "var(--text-primary)" }}
+            >
+              me<span className="opacity-60">.</span>
+            </div>
+            {activeTab === "home" ? (
+              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+                <span
+                  className="font-light"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Your digital
+                </span>
+                <br />
+                <span
+                  className="font-bold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  ID wallet
+                </span>
+              </h1>
             ) : (
-              <EyeOff className="w-4 h-4" />
+              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+                <span
+                  className="font-light"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Your{" "}
+                </span>
+                <span
+                  className="font-bold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Vault
+                </span>
+              </h1>
             )}
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle Light/Dark Mode"
-            className="tap-press h-10 px-3 rounded-full text-xs font-semibold flex items-center gap-1"
+          {/* Unified Compact Action Capsule */}
+          <div
+            className="inline-flex items-center p-1 rounded-full gap-0.5 pb-1 mb-0.5 shrink-0"
             style={{
               backgroundColor: "var(--bg-card)",
-              color: "var(--text-secondary)",
               border: "1px solid var(--border-subtle)",
             }}
           >
-            <span>◐</span>
-            <span>{theme === "light" ? "Dark" : "Light"}</span>
-          </button>
+            {activeTab === "home" && (
+              <button
+                type="button"
+                onClick={() => setIsDropped((d) => !d)}
+                aria-label={isDropped ? "Collapse stack" : "Drop all cards"}
+                title={isDropped ? "Collapse stack" : "Drop all cards"}
+                className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+                style={
+                  isDropped
+                    ? {
+                        backgroundColor: "var(--accent-fab-bg)",
+                        color: "var(--accent-fab-icon)",
+                      }
+                    : {
+                        color: "var(--text-primary)",
+                      }
+                }
+              >
+                {isDropped ? (
+                  <ChevronsDownUp className="w-4 h-4" />
+                ) : (
+                  <ChevronsUpDown className="w-4 h-4" />
+                )}
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setVaultKey(null);
-              setSelectedDoc(null);
-              setRevealIds(false);
-            }}
-            aria-label="Lock Vault"
-            className="tap-press w-10 h-10 rounded-full flex items-center justify-center"
-            style={{
-              backgroundColor: "var(--bg-card)",
-              color: "var(--text-primary)",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
-            <Lock className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setRevealIds((r) => !r)}
+              aria-label={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
+              title={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
+              className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+              style={
+                revealIds
+                  ? {
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }
+                  : {
+                      color: "var(--text-primary)",
+                    }
+              }
+            >
+              {revealIds ? (
+                <Eye className="w-4 h-4" />
+              ) : (
+                <EyeOff className="w-4 h-4" />
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setScannerOpen(true)}
-            aria-label="Scan or Add Document"
-            className="tap-press w-11 h-11 rounded-full flex items-center justify-center shadow-md"
-            style={{
-              backgroundColor: "var(--accent-fab-bg)",
-              color: "var(--accent-fab-icon)",
-            }}
-          >
-            <Plus className="w-5 h-5" />
-          </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle Light/Dark Mode"
+              title={theme === "light" ? "Dark Mode" : "Light Mode"}
+              className="tap-press w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center transition"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              ◐
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setVaultKey(null);
+                setSelectedDoc(null);
+                setRevealIds(false);
+              }}
+              aria-label="Lock Vault"
+              title="Lock Wallet"
+              className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+              style={{ color: "var(--text-primary)" }}
+            >
+              <Lock className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              aria-label="Scan or Add Document"
+              title="Scan Document"
+              className="tap-press w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition ml-0.5"
+              style={{
+                backgroundColor: "var(--accent-fab-bg)",
+                color: "var(--accent-fab-icon)",
+              }}
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {/* Minimal Tabs Category Strip (pinned at bottom of sticky header) */}
+        {activeTab === "home" && (
+          <nav
+            aria-label="Document categories"
+            className="flex items-center gap-5 overflow-x-auto no-scrollbar pb-2"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          >
+            {HOME_CATEGORIES.map((cat) => {
+              const on = activeCategory === cat.id;
+              const barColor =
+                cat.id === "all" ? "var(--text-primary)" : cat.dot;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveCategory(cat.id)}
+                  className="relative py-1 text-sm whitespace-nowrap shrink-0 flex items-center gap-1.5 transition"
+                  style={{
+                    color: on ? "var(--text-primary)" : "var(--text-secondary)",
+                    fontWeight: on ? 700 : 500,
+                  }}
+                >
+                  {cat.id !== "all" && on && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: cat.dot }}
+                    />
+                  )}
+                  <span>{cat.label}</span>
+                  {on && (
+                    <span
+                      className="absolute -bottom-[9px] left-0 right-0 h-[2.5px] rounded-full"
+                      style={{ backgroundColor: barColor }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </header>
 
-      {/* SCREEN 1: HOME (Spatial Wallet Stack pinned cleanly toward top) */}
+      {/* SCREEN 1: HOME (Spatial Wallet Stack pinned cleanly below sticky header) */}
       {activeTab === "home" ? (
-        <main className="flex-1 flex flex-col px-5 pt-2 pb-28 space-y-5">
-          {/* Hero Header (Mixed-weight Plus Jakarta Sans matching "Your digital / ID wallet") */}
-          <section className="space-y-1">
-            <h1 className="text-[32px] leading-[1.12] tracking-[-0.02em]">
-              <span
-                className="font-light"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Your digital
-              </span>
-              <br />
-              <span
-                className="font-bold"
-                style={{ color: "var(--text-primary)" }}
-              >
-                ID wallet
-              </span>
-            </h1>
-          </section>
-
+        <main className="flex-1 flex flex-col px-5 pt-3.5 pb-28 space-y-4">
           {/* Optional Compact Biometric / Install Tip */}
           {showInstallTip && (
             <div
@@ -466,15 +621,49 @@ export function VaultApp() {
             </div>
           )}
 
-          {/* Centerpiece: 3D Spatial Card Stack OR Empty Onboarding */}
-          {documents.length > 0 ? (
+          {/* Centerpiece: 3D Spatial Card Stack / Dropped List OR Empty Onboarding */}
+          {homeDocs.length > 0 ? (
             <section>
               <SpatialCardStack
-                documents={documents}
+                documents={homeDocs}
                 profiles={profiles}
                 revealIds={revealIds}
+                dropped={isDropped}
                 onOpenDoc={(doc) => setSelectedDoc(doc)}
               />
+            </section>
+          ) : documents.length > 0 ? (
+            <section
+              className="rounded-[24px] p-5 text-center space-y-3"
+              style={{ backgroundColor: "var(--bg-card)" }}
+            >
+              <p className="text-sm font-semibold">
+                No {HOME_CATEGORIES.find((c) => c.id === activeCategory)?.label} IDs yet
+              </p>
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="tap-press px-4 py-2 rounded-full text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  + Scan Document
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory("all")}
+                  className="tap-press px-4 py-2 rounded-full text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--bg-thumb)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  Show All
+                </button>
+              </div>
             </section>
           ) : (
             <section

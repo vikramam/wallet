@@ -4,26 +4,8 @@
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
-@layer base {
-  html {
-    font-size: 17px;
-  }
-
-  @media (min-width: 768px) {
-    html {
-      font-size: 16px;
-    }
-  }
-
-  html,
-  body {
-    background-color: #f8f9fb;
-    color: #0f1115;
-    overscroll-behavior: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-}
-
+:root,
+html[data-theme="light"],
 .theme-shell[data-theme="light"] {
   --bg-canvas: #f8f9fb;
   --bg-sheet: #ffffff;
@@ -46,6 +28,7 @@
   --border-subtle: rgba(15, 17, 21, 0.08);
 }
 
+html[data-theme="dark"],
 .theme-shell[data-theme="dark"] {
   --bg-canvas: #0b0d12;
   --bg-sheet: #12151e;
@@ -66,6 +49,26 @@
   --badge-more-text: #0f1115;
   --card-shadow: 0 22px 44px rgba(0, 0, 0, 0.58);
   --border-subtle: rgba(255, 255, 255, 0.09);
+}
+
+@layer base {
+  html {
+    font-size: 17px;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      font-size: 16px;
+    }
+  }
+
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 .cascade-card {

@@ -3,6 +3,23 @@
 import React from "react";
 import type { DocType, VaultDocument } from "@/types/vault";
 
+export function getCategoryAccentColor(type: DocType): string {
+  switch (type) {
+    case "passport":
+      return "#4F46E5";
+    case "rc":
+    case "dl":
+      return "#059669";
+    case "card":
+      return "#7C3AED";
+    case "aadhaar":
+    case "pan":
+    case "other":
+    default:
+      return "#2563EB";
+  }
+}
+
 export function getCardStyle(type: DocType): {
   bg: string;
   color: string;
@@ -103,6 +120,10 @@ export function SpatialCardArt({
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-1.5 h-4 rounded-full shrink-0"
+            style={{ backgroundColor: getCategoryAccentColor(doc.type) }}
+          />
           <span className="text-sm font-bold tracking-tight truncate">
             {doc.title}
           </span>

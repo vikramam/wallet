@@ -8,6 +8,7 @@ interface SpatialCardStackProps {
   documents: VaultDocument[];
   profiles: FamilyProfile[];
   revealIds: boolean;
+  dropped?: boolean;
   onOpenDoc: (doc: VaultDocument) => void;
 }
 
@@ -15,13 +16,27 @@ function mod(n: number, m: number): number {
   return ((n % m) + m) % m;
 }
 
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function easeOutBack(t: number): number {
+  const c1 = 1.15;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
 export function SpatialCardStack({
   documents,
   profiles,
   revealIds,
+  dropped = false,
   onOpenDoc,
 }: SpatialCardStackProps) {
-  const stackCards = useMemo(() => documents.slice(0, 6), [documents]);
+  const stackCards = useMemo(
+    () => (dropped ? documents : documents.slice(0, 8)),
+    [documents, dropped]
+  );
   const n = stackCards.length;
 
   const profileMap = useMemo(
@@ -31,6 +46,9 @@ export function SpatialCardStack({
 
   const targetPosRef = useRef<number>(Math.max(0, n - 1));
   const renderPosRef = useRef<number>(Math.max(0, n - 1));
+  const droppedRef = useRef<boolean>(dropped);
+  const spreadTargetRef = useRef<number>(dropped ? 1 : 0);
+  const spreadRenderRef = useRef<number>(dropped ? 1 : 0);
   const isDraggingRef = useRef(false);
   const justDraggedRef = useRef(false);
 
@@ -39,15 +57,25 @@ export function SpatialCardStack({
   const [activeIndex, setActiveIndex] = useState(Math.max(0, n - 1));
 
   useEffect(() => {
+    droppedRef.current = dropped;
+    spreadTargetRef.current = dropped ? 1 : 0;
+    if (dropped) {
+      targetPosRef.current = Math.round(targetPosRef.current);
+    }
+  }, [dropped]);
+
+  useEffect(() => {
     const initial = Math.max(0, n - 1);
     targetPosRef.current = initial;
     renderPosRef.current = initial;
     setActiveIndex(initial);
   }, [n]);
 
-  // Generous vertical peek (38-42px per card) so every back card's title & badge is 100% readable & clickable!
+  // Generous vertical peek (36-42px per card) so every back card's title & badge is readable & clickable
   const stepY = n <= 4 ? 42 : 36;
   const stepX = n <= 4 ? 6 : 4;
+  const cardHeight = 176;
+  const dropGap = 14;
 
   useEffect(() => {
     if (n === 0) return;
@@ -65,54 +93,82 @@ export function SpatialCardStack({
       }
       renderPosRef.current = next;
 
+      let spread =
+        spreadRenderRef.current +
+        (spreadTargetRef.current - spreadRenderRef.current) * 0.11;
+      if (Math.abs(spreadTargetRef.current - spread) < 0.001) {
+        spread = spreadTargetRef.current;
+      }
+      spreadRenderRef.current = spread;
+
+      const stageEl = stageRef.current;
+      const stageW = stageEl?.clientWidth || 340;
+      const stackedStageH =
+        n <= 1 ? cardHeight + 8 : cardHeight + (n - 1) * stepY + 12;
+      const droppedStageH = n * (cardHeight + dropGap);
+      if (stageEl) {
+        stageEl.style.height = `${(
+          stackedStageH +
+          (droppedStageH - stackedStageH) * spread
+        ).toFixed(1)}px`;
+      }
+
       const rounded = mod(Math.round(next), n);
       setActiveIndex((prev) => (prev === rounded ? prev : rounded));
 
-      if (n === 1) {
-        const el = cardRefs.current[0];
-        if (el) {
-          el.style.zIndex = "20";
-          el.style.opacity = "1";
-          el.style.transform = "translate3d(0px, 0px, 0) scale(1)";
-        }
-      } else {
-        const frontX = (n - 1) * stepX;
-        const frontY = (n - 1) * stepY;
+      const frontX = (n - 1) * stepX;
+      const frontY = (n - 1) * stepY;
+      const staggerSpan = n > 1 ? Math.min(0.09, 0.45 / n) : 0;
 
-        for (let i = 0; i < n; i++) {
-          const el = cardRefs.current[i];
-          if (!el) continue;
+      for (let i = 0; i < n; i++) {
+        const el = cardRefs.current[i];
+        if (!el) continue;
 
+        let sTx = 0;
+        let sTy = 0;
+        let sScale = 1;
+        let sOp = 1;
+        let sZ = 20;
+
+        if (n > 1) {
           const rel = mod(next - i, n);
-          let tx: number;
-          let ty: number;
-          let scale: number;
-          let opacity: number;
-          let z: number;
-
           if (rel > n - 0.72) {
             const exitT = n - rel;
-            tx = frontX + exitT * 36;
-            ty = frontY + exitT * 48;
-            scale = 1 - exitT * 0.12;
-            opacity = Math.max(0, 1 - exitT / 0.55);
-            z = 35;
+            sTx = frontX + exitT * 36;
+            sTy = frontY + exitT * 48;
+            sScale = 1 - exitT * 0.12;
+            sOp = Math.max(0, 1 - exitT / 0.55);
+            sZ = 35;
           } else {
             const pos = Math.max(0, n - 1 - rel);
-            tx = pos * stepX;
-            ty = pos * stepY;
-            scale = 1 - rel * 0.018;
-            opacity =
+            sTx = pos * stepX;
+            sTy = pos * stepY;
+            sScale = 1 - rel * 0.018;
+            sOp =
               rel > n - 1.0 ? Math.max(0, (n - 0.72 - rel) / 0.28) : 1;
-            z = Math.round(10 + pos * 4);
+            sZ = Math.round(10 + pos * 4);
           }
-
-          el.style.zIndex = String(z);
-          el.style.opacity = opacity.toFixed(3);
-          el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(
-            2
-          )}px, 0) scale(${scale.toFixed(4)})`;
         }
+
+        const rawLocalT = clamp01(
+          spread * (1 + Math.max(0, n - 1) * staggerSpan) - i * staggerSpan
+        );
+        const dropT = droppedRef.current ? easeOutBack(rawLocalT) : rawLocalT;
+
+        const tx = sTx + (0 - sTx) * dropT;
+        const ty = sTy + (i * (cardHeight + dropGap) - sTy) * dropT;
+        const scale = sScale + (1 - sScale) * dropT;
+        const opacity = sOp + (1 - sOp) * clamp01(spread * 2);
+
+        const stackedW = n > 1 ? stageW - (n - 1) * stepX : stageW;
+        const w = stackedW + (stageW - stackedW) * clamp01(dropT);
+
+        el.style.width = `${w.toFixed(1)}px`;
+        el.style.zIndex = String(spread > 0.5 ? 10 + i : sZ);
+        el.style.opacity = opacity.toFixed(3);
+        el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(
+          2
+        )}px, 0) scale(${scale.toFixed(4)})`;
       }
 
       rafId = requestAnimationFrame(tick);
@@ -120,7 +176,7 @@ export function SpatialCardStack({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [n, stepX, stepY]);
+  }, [n, stepX, stepY, cardHeight, dropGap]);
 
   const dragStartRef = useRef({ x: 0, y: 0, pos: 0, move: 0 });
   const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -130,6 +186,7 @@ export function SpatialCardStack({
     if (!stage || n <= 1) return;
 
     const handleWheel = (e: WheelEvent) => {
+      if (droppedRef.current) return;
       e.preventDefault();
       const delta =
         Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
@@ -148,7 +205,7 @@ export function SpatialCardStack({
   }, [n]);
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (n <= 1) return;
+    if (dropped || n <= 1) return;
     isDraggingRef.current = true;
     justDraggedRef.current = false;
     dragStartRef.current = {
@@ -161,7 +218,7 @@ export function SpatialCardStack({
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!isDraggingRef.current) return;
+    if (!isDraggingRef.current || dropped) return;
     const dx = e.clientX - dragStartRef.current.x;
     const dy = e.clientY - dragStartRef.current.y;
     dragStartRef.current.move = Math.max(
@@ -191,8 +248,11 @@ export function SpatialCardStack({
     targetPosRef.current = Math.round(targetPosRef.current) + diff;
   }
 
-  const cardHeight = 180;
-  const stageHeight = n <= 1 ? cardHeight + 8 : cardHeight + (n - 1) * stepY + 12;
+  const initialStageHeight = dropped
+    ? n * (cardHeight + dropGap)
+    : n <= 1
+    ? cardHeight + 8
+    : cardHeight + (n - 1) * stepY + 12;
 
   return (
     <div className="space-y-3">
@@ -202,8 +262,13 @@ export function SpatialCardStack({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        style={{ height: `${stageHeight}px` }}
-        className="relative w-full select-none touch-none cursor-grab active:cursor-grabbing"
+        style={{
+          height: `${initialStageHeight}px`,
+          touchAction: dropped ? "pan-y" : "none",
+        }}
+        className={`relative w-full select-none ${
+          dropped ? "" : "cursor-grab active:cursor-grabbing"
+        }`}
       >
         {stackCards.map((doc, idx) => (
           <div
@@ -213,8 +278,12 @@ export function SpatialCardStack({
             }}
             onClick={() => {
               if (justDraggedRef.current) return;
+              if (dropped || n === 1) {
+                onOpenDoc(doc);
+                return;
+              }
               const cur = mod(Math.round(targetPosRef.current), n);
-              if (idx === cur || n === 1) {
+              if (idx === cur) {
                 onOpenDoc(doc);
               } else {
                 focusCard(idx);
@@ -222,7 +291,7 @@ export function SpatialCardStack({
             }}
             style={{
               height: `${cardHeight}px`,
-              width: n > 1 ? `calc(100% - ${(n - 1) * stepX}px)` : "100%",
+              width: n > 1 && !dropped ? `calc(100% - ${(n - 1) * stepX}px)` : "100%",
               boxShadow: "var(--card-shadow)",
               transformOrigin: "top center",
             }}
@@ -237,8 +306,8 @@ export function SpatialCardStack({
         ))}
       </div>
 
-      {/* Pagination Pill-Dot Indicator */}
-      {n > 1 && (
+      {/* Pagination Pill-Dot Indicator (hidden when dropped into full list) */}
+      {!dropped && n > 1 && (
         <div className="flex items-center justify-center gap-2 pt-1">
           {stackCards.map((doc, idx) => {
             const active = idx === activeIndex;

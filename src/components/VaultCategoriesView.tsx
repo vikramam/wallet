@@ -98,18 +98,9 @@ export function VaultCategoriesView({
   const showingList = showAll || Boolean(searchQuery.trim()) || Boolean(selectedCategoryId);
 
   return (
-    <div className="flex-1 flex flex-col pt-2 pb-28 space-y-4">
-      {/* Header Block */}
-      <section className="px-6 space-y-2">
-        <h1 className="text-[32px] leading-[1.12] tracking-[-0.02em]">
-          <span className="font-light" style={{ color: "var(--text-secondary)" }}>
-            Your{" "}
-          </span>
-          <span className="font-bold" style={{ color: "var(--text-primary)" }}>
-            Vault
-          </span>
-        </h1>
-
+    <div className="flex-1 flex flex-col pt-3 pb-28 space-y-4">
+      {/* Sub-header controls */}
+      <section className="px-5">
         <div className="flex items-center justify-between gap-2">
           <div
             className="inline-flex items-center gap-1.5 text-sm font-medium"

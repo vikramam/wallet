@@ -29,8 +29,13 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#F8F9FB",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F8F9FB" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0D12" },
+  ],
 };
+
+const themeInitScript = `(function(){try{var t=localStorage.getItem('docvault-theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}var c=t==='dark'?'#0B0D12':'#F8F9FB';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;document.documentElement.style.backgroundColor=c;var metas=document.querySelectorAll('meta[name="theme-color"]');metas.forEach(function(m,i){if(i===0){m.setAttribute('content',c);m.removeAttribute('media');}else{m.remove();}});}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -38,8 +43,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={jakarta.variable}>
-      <body className="font-sans antialiased bg-[#F8F9FB] text-[#0F1115] min-h-screen">
+    <html lang="en" data-theme="light" className={jakarta.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="font-sans antialiased min-h-screen">
         {children}
       </body>
     </html>
