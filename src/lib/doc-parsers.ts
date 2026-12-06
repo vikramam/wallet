@@ -46,6 +46,92 @@ function detectCardNetwork(digits: string): string {
   return "Card";
 }
 
+function normalizeDigitLikeToken(token: string): string {
+  return token
+    .toUpperCase()
+    .replace(/[OQD]/g, "0")
+    .replace(/[IL|]/g, "1")
+    .replace(/Z/g, "2")
+    .replace(/S/g, "5")
+    .replace(/G/g, "6")
+    .replace(/B/g, "8");
+}
+
+function findCardNumber(lines: string[]): string {
+  const candidates: string[] = [];
+
+  // 1. Single-line 13-19 digit sequences (handles spaces, dashes, and digit-like OCR typos)
+  for (const line of lines) {
+    const tokens = line.split(/\s+/);
+    const cleanedTokens = tokens.map((tok) => {
+      const stripped = tok.replace(/[^A-Za-z0-9]/g, "");
+      if (stripped.length >= 3 && stripped.length <= 19) {
+        const norm = normalizeDigitLikeToken(stripped);
+        if (/^\d+$/.test(norm)) return norm;
+      }
+      return stripped;
+    });
+    const joined = cleanedTokens.join("").replace(/\D/g, "");
+    if (joined.length >= 13 && joined.length <= 19) {
+      candidates.push(joined);
+    }
+    const lineMatch = line.replace(/[- ]/g, "").match(/\d{13,19}/);
+    if (lineMatch) candidates.push(lineMatch[0]);
+  }
+
+  // 2. Stacked 4-digit groups (vertical cards or split 4x4 card blocks)
+  const fourDigitGroups: string[] = [];
+  for (const line of lines) {
+    for (const tok of line.split(/[\s-]+/)) {
+      const clean = tok.replace(/[^A-Za-z0-9]/g, "");
+      if (clean.length === 4) {
+        const norm = normalizeDigitLikeToken(clean);
+        if (/^\d{4}$/.test(norm)) {
+          fourDigitGroups.push(norm);
+        }
+      }
+    }
+  }
+  for (let i = 0; i + 3 < fourDigitGroups.length; i++) {
+    candidates.push(
+      fourDigitGroups[i] +
+        fourDigitGroups[i + 1] +
+        fourDigitGroups[i + 2] +
+        fourDigitGroups[i + 3]
+    );
+  }
+
+  // 3. Fallback across entire text (stripping whitespace/newlines)
+  const compact = normalizeDigitLikeToken(lines.join(" ")).replace(/[^0-9]/g, "");
+  if (compact.length >= 13 && compact.length <= 19) {
+    candidates.push(compact);
+  }
+
+  const luhnValid = candidates.find((c) => luhnValidate(c));
+  if (luhnValid) return luhnValid;
+  return candidates[0] || "";
+}
+
+function detectBankName(upperText: string): string {
+  const banks = [
+    "HDFC",
+    "ICICI",
+    "SBI",
+    "AXIS",
+    "KOTAK",
+    "AMEX",
+    "IDFC",
+    "INDUSIND",
+    "YES BANK",
+    "RBL",
+    "HSBC",
+    "ONECARD",
+    "AU BANK",
+    "FEDERAL",
+  ];
+  return banks.find((b) => upperText.includes(b)) || "";
+}
+
 function normalizePanToken(token: string): string | null {
   const clean = token.replace(/[^A-Z0-9]/g, "");
   if (clean.length !== 10) return null;
@@ -272,14 +358,100 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 6. Aadhaar OCR fallback (no QR read)
-  const aadhaarMatch = fullText.match(/\b\d{4}\s?\d{4}\s?\d{4}\b/);
-  if (aadhaarMatch || preferredType === "aadhaar" || /AADHAAR|UNIQUE IDENTIFICATION|UIDAI/.test(upper)) {
+  // 6. Credit / Debit Card check (MUST run before 12-digit Aadhaar fallback so 16-digit cards aren't misclassified!)
+  const cardDigits = findCardNumber(lines);
+  const expiryMatch = fullText.match(/\b(0[1-9]|1[0-2])\s?[/-]\s?(\d{2,4})\b/);
+  const hasCardKeywords = /\b(VISA|MASTERCARD|RUPAY|AMEX|CREDIT|DEBIT|VALID\s*THRU|EXPIRES|PLATINUM|REGALIA|MILLENNIA|CORAL)\b/.test(
+    upper
+  );
+
+  if (
+    preferredType === "card" ||
+    (cardDigits && (luhnValidate(cardDigits) || hasCardKeywords || Boolean(expiryMatch))) ||
+    (expiryMatch && hasCardKeywords)
+  ) {
+    const digits = cardDigits;
+    const luhnOk = digits ? luhnValidate(digits) : false;
+    const expiry = expiryMatch
+      ? `${expiryMatch[1]}/${expiryMatch[2].slice(-2)}`
+      : "";
+    const network = digits
+      ? detectCardNetwork(digits)
+      : /VISA/.test(upper)
+      ? "Visa"
+      : /MASTERCARD/.test(upper)
+      ? "Mastercard"
+      : /RUPAY/.test(upper)
+      ? "RuPay"
+      : /AMEX/.test(upper)
+      ? "Amex"
+      : "Card";
+    const bank = detectBankName(upper);
+    const titlePrefix = [bank, network].filter(Boolean).join(" ");
+    const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ").trim();
+
+    return {
+      type: "card",
+      category: "finance",
+      title: titlePrefix ? `${titlePrefix} Card` : "Bank Card",
+      issuer: bank ? `${bank} • BANK CARD` : "BANK CARD • CONTACTLESS",
+      holderName:
+        lines.find(
+          (l) =>
+            /^[A-Z\s]{4,28}$/.test(l) &&
+            !/VISA|MASTERCARD|RUPAY|VALID|THRU|DEBIT|CREDIT|BANK|PLATINUM|SIGNATURE|INDIA|INTERNATIONAL/.test(
+              l
+            )
+        ) || "Cardholder",
+      primaryNumber: formatted,
+      maskedNumber: digits ? maskCard(digits) : "•••• •••• •••• ••••",
+      expiryDate: expiry || undefined,
+      badge: network.toUpperCase(),
+      statusLabel: luhnOk ? "Luhn OK" : digits ? "Review Digits" : "Enter Digits",
+      ocrSource: "ocr",
+      fields: [
+        {
+          key: "card_no",
+          label: "Card Number",
+          value: formatted,
+          maskedValue: digits ? maskCard(digits) : "",
+          sensitive: true,
+          confidence: luhnOk ? "checksum_ok" : "review",
+        },
+        {
+          key: "expiry",
+          label: "Expiry (MM/YY)",
+          value: expiry,
+          confidence: expiry ? "checksum_ok" : "review",
+        },
+        {
+          key: "network",
+          label: "Network",
+          value: network,
+          confidence: "checksum_ok",
+        },
+      ],
+    };
+  }
+
+  // 7. Aadhaar OCR fallback (no QR read; negative lookahead avoids matching 16-digit numbers)
+  const aadhaarMatch = fullText.match(/\b\d{4}\s?\d{4}\s?\d{4}(?!\s?\d{4}\b)\b/);
+  if (
+    aadhaarMatch ||
+    preferredType === "aadhaar" ||
+    /AADHAAR|UNIQUE IDENTIFICATION|UIDAI/.test(upper)
+  ) {
     const rawNum = aadhaarMatch?.[0]?.replace(/\s+/g, "") || "";
     const valid = rawNum ? verhoeffValidate(rawNum) : false;
-    const formatted = rawNum ? rawNum.replace(/(\d{4})(\d{4})(\d{4})/, "$1 $2 $3") : "";
+    const formatted = rawNum
+      ? rawNum.replace(/(\d{4})(\d{4})(\d{4})/, "$1 $2 $3")
+      : "";
     const dob = fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] || "";
-    const gender = /FEMALE/i.test(fullText) ? "Female" : /MALE/i.test(fullText) ? "Male" : "";
+    const gender = /FEMALE/i.test(fullText)
+      ? "Female"
+      : /MALE/i.test(fullText)
+      ? "Male"
+      : "";
 
     return {
       type: "aadhaar",
@@ -287,8 +459,11 @@ export function classifyAndExtractDocument(
       title: "Aadhaar Card",
       issuer: "UIDAI • Government of India",
       holderName:
-        lines.find((l) => /^[A-Za-z\s]{4,}$/.test(l) && !/GOVERNMENT|INDIA|AADHAAR|MALE|FEMALE|DOB/i.test(l)) ||
-        "Cardholder",
+        lines.find(
+          (l) =>
+            /^[A-Za-z\s]{4,}$/.test(l) &&
+            !/GOVERNMENT|INDIA|AADHAAR|MALE|FEMALE|DOB/i.test(l)
+        ) || "Cardholder",
       primaryNumber: formatted,
       maskedNumber: formatted ? maskKeepLast4(formatted, "X") : "XXXX XXXX ••••",
       badge: valid ? "Verhoeff OK" : "Aadhaar",
@@ -303,46 +478,18 @@ export function classifyAndExtractDocument(
           sensitive: true,
           confidence: valid ? "checksum_ok" : "review",
         },
-        { key: "dob", label: "DOB", value: dob, confidence: dob ? "checksum_ok" : "review" },
-        { key: "gender", label: "Gender", value: gender, confidence: gender ? "checksum_ok" : "review" },
-      ],
-    };
-  }
-
-  // 7. Credit / Debit Card check
-  const cardDigitsMatch = fullText.replace(/[- ]/g, "").match(/\b\d{13,19}\b/);
-  if (cardDigitsMatch || preferredType === "card" || /\b(0[1-9]|1[0-2])\/\d{2}\b/.test(fullText)) {
-    const digits = cardDigitsMatch?.[0] || "";
-    const luhnOk = digits ? luhnValidate(digits) : false;
-    const expiry = fullText.match(/\b(0[1-9]|1[0-2])\/(\d{2})\b/)?.[0] || "";
-    const network = digits ? detectCardNetwork(digits) : "Card";
-    const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ").trim();
-
-    return {
-      type: "card",
-      category: "finance",
-      title: `${network} Card`,
-      issuer: "BANK CARD • CONTACTLESS",
-      holderName:
-        lines.find((l) => /^[A-Z\s]{4,28}$/.test(l) && !/VISA|MASTERCARD|RUPAY|VALID|THRU|DEBIT|CREDIT/.test(l)) ||
-        "Cardholder",
-      primaryNumber: formatted,
-      maskedNumber: digits ? maskCard(digits) : "•••• •••• •••• ••••",
-      expiryDate: expiry || undefined,
-      badge: network.toUpperCase(),
-      statusLabel: luhnOk ? "Luhn OK" : "Review Digits",
-      ocrSource: "ocr",
-      fields: [
         {
-          key: "card_no",
-          label: "Card Number",
-          value: formatted,
-          maskedValue: digits ? maskCard(digits) : "",
-          sensitive: true,
-          confidence: luhnOk ? "checksum_ok" : "review",
+          key: "dob",
+          label: "DOB",
+          value: dob,
+          confidence: dob ? "checksum_ok" : "review",
         },
-        { key: "expiry", label: "Expiry (MM/YY)", value: expiry, confidence: expiry ? "checksum_ok" : "review" },
-        { key: "network", label: "Network", value: network, confidence: "checksum_ok" },
+        {
+          key: "gender",
+          label: "Gender",
+          value: gender,
+          confidence: gender ? "checksum_ok" : "review",
+        },
       ],
     };
   }

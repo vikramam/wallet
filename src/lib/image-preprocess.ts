@@ -44,7 +44,7 @@ export async function prepareImageForOcr(
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("Canvas 2D context unavailable.");
 
-    ctx.filter = "contrast(1.08)";
+    ctx.filter = "contrast(1.16)";
     ctx.drawImage(bitmap, 0, 0, width, height);
     const imgData = ctx.getImageData(0, 0, width, height);
     return {
