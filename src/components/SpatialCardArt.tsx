@@ -2,6 +2,90 @@
 
 import React from "react";
 import type { DocType, VaultDocument } from "@/types/vault";
+import { detectCardNetwork, formatAadhaarGroups } from "@/lib/doc-parsers";
+
+function findFieldVal(
+  doc: VaultDocument,
+  keys: string[],
+  labelRegex?: RegExp
+): string {
+  const byKey = doc.fields.find((f) => keys.includes(f.key) && f.value.trim());
+  if (byKey) return byKey.value.trim();
+  if (labelRegex) {
+    const byLabel = doc.fields.find(
+      (f) => labelRegex.test(f.label) && f.value.trim()
+    );
+    if (byLabel) return byLabel.value.trim();
+  }
+  return "";
+}
+
+type CardNetwork = "visa" | "mastercard" | "rupay" | "amex" | "card";
+
+function resolveCardNetwork(doc: VaultDocument): CardNetwork {
+  const fieldNet = findFieldVal(doc, ["network"], /network/i).toLowerCase();
+  const combined = `${fieldNet} ${doc.badge} ${doc.title}`.toLowerCase();
+  if (combined.includes("rupay")) return "rupay";
+  if (combined.includes("visa")) return "visa";
+  if (combined.includes("master")) return "mastercard";
+  if (combined.includes("amex") || combined.includes("american express")) {
+    return "amex";
+  }
+  const fromDigits = detectCardNetwork(doc.primaryNumber || "").toLowerCase();
+  if (fromDigits === "visa") return "visa";
+  if (fromDigits === "mastercard") return "mastercard";
+  if (fromDigits === "rupay") return "rupay";
+  if (fromDigits === "amex") return "amex";
+  return "card";
+}
+
+function CardNetworkLogo({ network }: { network: CardNetwork }) {
+  if (network === "visa") {
+    return (
+      <div className="flex items-center select-none" aria-label="Visa">
+        <span className="font-black italic text-[19px] leading-none tracking-tight text-white">
+          VISA
+        </span>
+      </div>
+    );
+  }
+  if (network === "rupay") {
+    return (
+      <div className="flex items-center gap-1 select-none" aria-label="RuPay">
+        <span className="font-extrabold italic text-sm leading-none tracking-tight text-white">
+          RuPay
+        </span>
+        <svg className="w-4 h-3.5 shrink-0" viewBox="0 0 18 14" fill="none">
+          <path d="M2 2l5 5-5 5" stroke="#F97316" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M8 2l5 5-5 5" stroke="#22C55E" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
+    );
+  }
+  if (network === "amex") {
+    return (
+      <span
+        className="px-1.5 py-0.5 rounded bg-[#0EA5E9]/90 text-[10px] font-black tracking-wider text-white"
+        aria-label="American Express"
+      >
+        AMEX
+      </span>
+    );
+  }
+  if (network === "mastercard") {
+    return (
+      <div className="flex -space-x-2" aria-label="Mastercard">
+        <span className="w-6 h-6 rounded-full bg-[#EA580C]" />
+        <span className="w-6 h-6 rounded-full bg-[#FACC15]/90" />
+      </div>
+    );
+  }
+  return (
+    <span className="text-xs font-bold tracking-widest text-white/75 uppercase">
+      CARD
+    </span>
+  );
+}
 
 export function getCategoryAccentColor(type: DocType): string {
   switch (type) {
@@ -67,15 +151,39 @@ export function SpatialCardArt({
   doc,
   revealed = false,
   profileName,
+  cvvRevealed = false,
+  onToggleCvv,
 }: {
   doc: VaultDocument;
   revealed?: boolean;
   profileName?: string;
+  cvvRevealed?: boolean;
+  onToggleCvv?: () => void;
 }) {
   const { bg, color } = getCardStyle(doc.type);
-  const displayNumber = revealed
+  const rawDisplayNumber = revealed
     ? doc.primaryNumber || doc.maskedNumber
     : doc.maskedNumber || doc.primaryNumber;
+  const displayNumber =
+    doc.type === "aadhaar"
+      ? formatAadhaarGroups(rawDisplayNumber)
+      : rawDisplayNumber;
+
+  const aadhaarDob =
+    doc.type === "aadhaar" ? findFieldVal(doc, ["dob"], /dob|birth/i) : "";
+  const passportDob =
+    doc.type === "passport" ? findFieldVal(doc, ["dob"], /dob|birth/i) : "";
+  const passportIssue =
+    doc.type === "passport"
+      ? findFieldVal(doc, ["issue_date", "doi"], /issue/i)
+      : "";
+  const passportExpiry =
+    doc.type === "passport"
+      ? doc.expiryDate ||
+        findFieldVal(doc, ["expiry", "valid_till"], /expir|valid/i)
+      : "";
+  const cardCvv = doc.type === "card" ? findFieldVal(doc, ["cvv"], /cvv|cvc/i) : "";
+  const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
 
   const borderColor =
     doc.type === "aadhaar"
@@ -152,21 +260,23 @@ export function SpatialCardArt({
 
       {/* REALISTIC MIDDLE + BOTTOM CARD DESIGN BY TYPE */}
       {doc.type === "passport" && (
-        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
-          <div className="flex items-center justify-between">
-            <div>
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
               <div className="text-xs font-semibold tracking-widest text-[#E6C675] uppercase">
                 Republic of India
               </div>
-              <div className="text-xs text-white/70 mt-0.5">{doc.holderName}</div>
+              <div className="text-sm font-bold text-white truncate mt-0.5">
+                {doc.holderName}
+              </div>
             </div>
             {/* Gold e-Passport Crest & Biometric Chip */}
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-5 rounded border border-[#E6C675]/60 flex items-center justify-center">
-                <span className="w-2.5 h-2.5 rounded-full border border-[#E6C675]" />
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="w-6 h-4 rounded border border-[#E6C675]/60 flex items-center justify-center">
+                <span className="w-2 h-2 rounded-full border border-[#E6C675]" />
               </div>
               <svg
-                className="w-9 h-9 text-[#E6C675]"
+                className="w-7 h-7 text-[#E6C675]"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -179,7 +289,35 @@ export function SpatialCardArt({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[#E6C675]/25 flex items-center justify-between gap-2">
+          {/* Aligned Passport Dates Grid: DOB, Date of Issue, Date of Expiry */}
+          <div className="grid grid-cols-3 gap-2 pt-1.5 pb-1">
+            <div className="text-left min-w-0">
+              <div className="text-[10px] font-semibold tracking-wider uppercase text-[#E6C675]/75">
+                DOB
+              </div>
+              <div className="text-xs font-semibold text-white truncate">
+                {passportDob || "—"}
+              </div>
+            </div>
+            <div className="text-center min-w-0">
+              <div className="text-[10px] font-semibold tracking-wider uppercase text-[#E6C675]/75">
+                Issued
+              </div>
+              <div className="text-xs font-semibold text-white truncate">
+                {passportIssue || "—"}
+              </div>
+            </div>
+            <div className="text-right min-w-0">
+              <div className="text-[10px] font-semibold tracking-wider uppercase text-[#E6C675]/75">
+                Expires
+              </div>
+              <div className="text-xs font-semibold text-white truncate">
+                {passportExpiry || "—"}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-1.5 border-t border-[#E6C675]/25 flex items-center justify-between gap-2">
             <span className="font-mono text-sm font-bold tracking-wider text-white">
               {displayNumber}
             </span>
@@ -210,30 +348,44 @@ export function SpatialCardArt({
                 <path d="M12 19a9.5 9.5 0 0 0 0-14" />
               </svg>
             </div>
-            {/* Dual Mastercard / Card Network Circles */}
-            <div className="flex -space-x-2">
-              <span className="w-6 h-6 rounded-full bg-[#EA580C]" />
-              <span className="w-6 h-6 rounded-full bg-[#FACC15]/90" />
-            </div>
+            {/* Authentic Network Logo (Visa / Mastercard / RuPay / Amex) */}
+            <CardNetworkLogo network={cardNetwork} />
           </div>
 
           <div className="flex items-end justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <div className="font-mono text-sm font-bold tracking-widest text-white">
                 {displayNumber}
               </div>
-              <div className="text-xs text-white/70 mt-0.5 uppercase">
+              <div className="text-xs text-white/70 mt-0.5 uppercase truncate">
                 {doc.holderName}
               </div>
             </div>
-            {doc.expiryDate && (
-              <div className="text-right">
-                <div className="text-xs text-white/60">VALID THRU</div>
-                <div className="font-mono text-xs font-semibold text-white">
-                  {doc.expiryDate}
+            <div className="flex items-end gap-3 shrink-0">
+              {cardCvv && onToggleCvv && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleCvv();
+                  }}
+                  className="text-right px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 transition"
+                >
+                  <div className="text-[10px] text-white/60">CVV</div>
+                  <div className="font-mono text-xs font-semibold text-white">
+                    {cvvRevealed ? cardCvv : "•••"}
+                  </div>
+                </button>
+              )}
+              {doc.expiryDate && (
+                <div className="text-right">
+                  <div className="text-[10px] text-white/60">VALID THRU</div>
+                  <div className="font-mono text-xs font-semibold text-white">
+                    {doc.expiryDate}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -260,6 +412,11 @@ export function SpatialCardArt({
                 <div className="text-sm font-bold truncate mt-0.5">
                   {doc.holderName}
                 </div>
+                {aadhaarDob && (
+                  <div className="text-xs font-medium text-[#475569]">
+                    DOB: {aadhaarDob}
+                  </div>
+                )}
               </div>
             </div>
 

@@ -1,14 +1,27 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Share2, Trash2, X } from "lucide-react";
-import type { VaultDocument } from "@/types/vault";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  Maximize2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Share2,
+  Trash2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import type { ExtractedField, FamilyProfile, VaultDocument } from "@/types/vault";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
+import { deriveMaskedNumber, formatAadhaarGroups } from "@/lib/doc-parsers";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 
 interface DocumentDetailModalProps {
   doc: VaultDocument;
+  profiles?: FamilyProfile[];
   profileName?: string;
   initialReveal?: boolean;
   vaultKey: CryptoKey;
@@ -18,29 +31,55 @@ interface DocumentDetailModalProps {
     side: "front" | "back"
   ) => Promise<Blob | null>;
   onAddBackScan: (doc: VaultDocument, backBlob: Blob) => Promise<void>;
+  onUpdateDoc: (updated: VaultDocument) => Promise<void>;
   onDelete: (docId: string) => Promise<void>;
   onClose: () => void;
   onNotify: (msg: string) => void;
 }
 
+function isCvvField(field: ExtractedField): boolean {
+  return field.key.toLowerCase() === "cvv" || /\bcvv|cvc\b/i.test(field.label);
+}
+
 export function DocumentDetailModal({
   doc,
+  profiles = [],
   profileName,
   initialReveal = false,
   vaultKey,
   loadImage,
   onAddBackScan,
+  onUpdateDoc,
   onDelete,
   onClose,
   onNotify,
 }: DocumentDetailModalProps) {
+  const [closing, setClosing] = useState(false);
+
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
   const [backUrl, setBackUrl] = useState<string | null>(null);
-  const [viewingSide, setViewingSide] = useState<"front" | "back" | null>(null);
 
+  // Fullscreen zoomable photo viewer state
+  const [lightboxSide, setLightboxSide] = useState<"front" | "back" | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  }>({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+  const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
+  const lastTapRef = useRef<number>(0);
+
+  // Reveal & CVV specific toggle
   const [revealed, setRevealed] = useState(initialReveal);
+  const [cvvRevealed, setCvvRevealed] = useState(false);
+
+  // Share options
   const [maskSensitive, setMaskSensitive] = useState(true);
   const [combinePdf, setCombinePdf] = useState(true);
   const [addWatermark, setAddWatermark] = useState(false);
@@ -48,6 +87,32 @@ export function DocumentDetailModal({
     "For KYC Only • " + new Date().toLocaleDateString("en-IN")
   );
   const [sharing, setSharing] = useState(false);
+
+  // Edit mode state
+  const [editing, setEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editProfileId, setEditProfileId] = useState(doc.profileId);
+  const [editTitle, setEditTitle] = useState(doc.title);
+  const [editHolder, setEditHolder] = useState(doc.holderName);
+  const [editIssuer, setEditIssuer] = useState(doc.issuer);
+  const [editPrimary, setEditPrimary] = useState(doc.primaryNumber);
+  const [editExpiry, setEditExpiry] = useState(doc.expiryDate || "");
+  const [editBadge, setEditBadge] = useState(doc.badge);
+  const [editStatus, setEditStatus] = useState(doc.statusLabel);
+  const [editFields, setEditFields] = useState<ExtractedField[]>(doc.fields);
+
+  useEffect(() => {
+    setEditProfileId(doc.profileId);
+    setEditTitle(doc.title);
+    setEditHolder(doc.holderName);
+    setEditIssuer(doc.issuer);
+    setEditPrimary(doc.primaryNumber);
+    setEditExpiry(doc.expiryDate || "");
+    setEditBadge(doc.badge);
+    setEditStatus(doc.statusLabel);
+    setEditFields(doc.fields);
+    setCvvRevealed(false);
+  }, [doc]);
 
   useEffect(() => {
     let active = true;
@@ -80,6 +145,26 @@ export function DocumentDetailModal({
       if (bUrl) URL.revokeObjectURL(bUrl);
     };
   }, [doc.id, doc.hasFrontImage, doc.hasBackImage, vaultKey, loadImage]);
+
+  function handleSmoothClose() {
+    if (closing) return;
+    setClosing(true);
+    setTimeout(() => {
+      onClose();
+    }, 180);
+  }
+
+  function openLightbox(side: "front" | "back") {
+    setLightboxSide(side);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+
+  function adjustZoom(nextZoom: number) {
+    const clamped = Math.max(0.75, Math.min(4, Number(nextZoom.toFixed(2))));
+    setZoom(clamped);
+    if (clamped <= 1) setPan({ x: 0, y: 0 });
+  }
 
   async function copyField(val: string, label: string) {
     try {
@@ -129,291 +214,901 @@ export function DocumentDetailModal({
     onNotify("Saved encrypted Back scan");
   }
 
+  function appendPresetField(preset: {
+    key: string;
+    label: string;
+    sensitive?: boolean;
+    maskedValue?: string;
+  }) {
+    const exists = editFields.some(
+      (f) => f.key.toLowerCase() === preset.key.toLowerCase()
+    );
+    if (exists) {
+      onNotify(`${preset.label} is already listed`);
+      return;
+    }
+    setEditFields([
+      ...editFields,
+      {
+        key: preset.key,
+        label: preset.label,
+        value: "",
+        maskedValue: preset.maskedValue,
+        sensitive: preset.sensitive,
+        confidence: "checksum_ok",
+      },
+    ]);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingEdit(true);
+    try {
+      const cleanPrimary =
+        doc.type === "aadhaar"
+          ? formatAadhaarGroups(editPrimary)
+          : editPrimary.trim();
+      const masked = deriveMaskedNumber(doc.type, cleanPrimary) || cleanPrimary;
+
+      let nextFields = editFields
+        .map((f) => {
+          const cvv = isCvvField(f);
+          return {
+            ...f,
+            label: f.label.trim(),
+            value: f.value.trim(),
+            sensitive: f.sensitive || cvv,
+            maskedValue: cvv ? "•••" : f.maskedValue,
+          };
+        })
+        .filter((f) => f.label);
+
+      // Keep expiry field synced if edited
+      if (editExpiry.trim()) {
+        const expIdx = nextFields.findIndex((f) =>
+          ["expiry", "valid_till"].includes(f.key)
+        );
+        if (expIdx >= 0) {
+          nextFields[expIdx] = {
+            ...nextFields[expIdx],
+            value: editExpiry.trim(),
+          };
+        }
+      }
+
+      // Sync primary number field if present
+      if (cleanPrimary && nextFields.length > 0 && nextFields[0].sensitive && !isCvvField(nextFields[0])) {
+        nextFields[0] = {
+          ...nextFields[0],
+          value: cleanPrimary,
+          maskedValue: masked,
+        };
+      }
+
+      const updated: VaultDocument = {
+        ...doc,
+        profileId: editProfileId,
+        title: editTitle.trim() || doc.title,
+        holderName: editHolder.trim() || doc.holderName,
+        issuer: editIssuer.trim() || doc.issuer,
+        primaryNumber: cleanPrimary,
+        maskedNumber: masked,
+        expiryDate: editExpiry.trim() || undefined,
+        badge: editBadge.trim() || doc.badge,
+        statusLabel: editStatus.trim() || doc.statusLabel,
+        fields: nextFields,
+        updatedAt: Date.now(),
+      };
+
+      await onUpdateDoc(updated);
+      setEditing(false);
+      onNotify(`Updated ${updated.title}`);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  const lightboxUrl =
+    lightboxSide === "front" ? frontUrl : lightboxSide === "back" ? backUrl : null;
+
   return (
-    <div className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <>
       <div
-        className="w-full max-w-md rounded-t-[32px] sm:rounded-[32px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
-        style={{
-          backgroundColor: "var(--bg-sheet)",
-          color: "var(--text-primary)",
+        onClick={(e) => {
+          if (e.target === e.currentTarget) handleSmoothClose();
         }}
+        className={`fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 ${
+          closing ? "modal-backdrop-out" : "modal-backdrop-in"
+        }`}
       >
         <div
-          className="px-5 pt-5 pb-3 flex items-center justify-between"
-          style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          className={`w-full max-w-md rounded-t-[32px] sm:rounded-[32px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl ${
+            closing ? "modal-sheet-out" : "modal-sheet-in"
+          }`}
+          style={{
+            backgroundColor: "var(--bg-sheet)",
+            color: "var(--text-primary)",
+          }}
         >
-          <div>
-            <h2 className="text-lg font-bold leading-tight">{doc.title}</h2>
-            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-              {profileName ? `${profileName} • ` : ""}
-              {doc.badge} • {doc.statusLabel}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleShare}
-              disabled={sharing}
-              aria-label="Share"
-              className="tap-press w-9 h-9 rounded-full flex items-center justify-center"
-              style={{
-                backgroundColor: "var(--accent-fab-bg)",
-                color: "var(--accent-fab-icon)",
-              }}
-            >
-              <Share2 className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="tap-press w-9 h-9 rounded-full flex items-center justify-center"
-              style={{
-                backgroundColor: "var(--bg-card)",
-                color: "var(--text-primary)",
-              }}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5 overflow-y-auto space-y-4">
-          {/* Card Hero */}
-          <div className="flex justify-center">
-            <div
-              className="w-full max-w-[320px] h-[184px] rounded-[20px]"
-              style={{ boxShadow: "var(--card-shadow)" }}
-            >
-              <SpatialCardArt
-                doc={doc}
-                revealed={revealed}
-                profileName={profileName}
-              />
-            </div>
-          </div>
-
-          {viewingSide && (viewingSide === "front" ? frontUrl : backUrl) && (
-            <div className="rounded-[20px] bg-[#0B0D12] p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs text-white">
-                <span className="font-semibold uppercase">
-                  {viewingSide} Scan (Decrypted in RAM)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setViewingSide(null)}
-                  className="px-2.5 py-0.5 rounded-full bg-white/15"
-                >
-                  Hide
-                </button>
-              </div>
-              <img
-                src={(viewingSide === "front" ? frontUrl : backUrl)!}
-                alt={`${viewingSide} scan`}
-                className="w-full max-h-60 object-contain rounded-xl bg-black"
-              />
-            </div>
-          )}
-
-          {/* Extracted Fields */}
+          {/* Sheet Header */}
           <div
-            className="rounded-[20px] p-4 space-y-2.5"
-            style={{ backgroundColor: "var(--bg-card)" }}
+            className="px-5 pt-5 pb-3 flex items-center justify-between gap-2"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
           >
-            <div className="flex items-center justify-between">
-              <span
-                className="text-xs font-semibold uppercase tracking-wide"
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold leading-tight truncate">
+                {editing ? `Edit ${doc.title}` : doc.title}
+              </h2>
+              <p
+                className="text-xs mt-0.5 truncate"
                 style={{ color: "var(--text-secondary)" }}
               >
-                Extracted Details
-              </span>
+                {profileName ? `${profileName} • ` : ""}
+                {doc.badge} • {doc.statusLabel}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setRevealed((r) => !r)}
-                className="text-xs font-semibold underline"
+                onClick={() => setEditing((v) => !v)}
+                aria-label={editing ? "Cancel edit" : "Edit document"}
+                title={editing ? "Cancel edit" : "Edit details"}
+                className="tap-press w-9 h-9 rounded-full flex items-center justify-center transition"
+                style={
+                  editing
+                    ? {
+                        backgroundColor: "var(--accent-fab-bg)",
+                        color: "var(--accent-fab-icon)",
+                      }
+                    : {
+                        backgroundColor: "var(--bg-card)",
+                        color: "var(--text-primary)",
+                      }
+                }
               >
-                {revealed ? "Mask #" : "Reveal #"}
+                <Pencil className="w-4 h-4" />
               </button>
-            </div>
-
-            <div className="space-y-2">
-              {doc.fields.map((field, idx) => {
-                const shown =
-                  !revealed && field.sensitive && field.maskedValue
-                    ? field.maskedValue
-                    : field.value;
-                return (
-                  <div
-                    key={`${field.key}-${idx}`}
-                    className="flex items-center justify-between gap-2 text-sm"
-                  >
-                    <span
-                      className="shrink-0"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {field.label}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => copyField(field.value, field.label)}
-                      className="font-semibold text-right break-all hover:opacity-80"
-                    >
-                      {shown}
-                    </button>
-                  </div>
-                );
-              })}
+              {!editing && (
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  disabled={sharing}
+                  aria-label="Share"
+                  className="tap-press w-9 h-9 rounded-full flex items-center justify-center"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSmoothClose}
+                aria-label="Close"
+                className="tap-press w-9 h-9 rounded-full flex items-center justify-center"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          {/* Scans & Attachments */}
-          <div
-            className="rounded-[20px] p-4 space-y-2.5"
-            style={{ backgroundColor: "var(--bg-card)" }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold">Encrypted Scans</span>
-              <span className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                JPEG in IndexedDB
-              </span>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              {frontUrl && (
+          {editing ? (
+            /* INLINE EDIT MODE */
+            <form onSubmit={handleSaveEdit} className="flex-1 flex flex-col overflow-hidden">
+              <div className="p-5 overflow-y-auto space-y-3.5">
+                {profiles.length > 1 && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold block" style={{ color: "var(--text-secondary)" }}>
+                      Profile
+                    </label>
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {profiles.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setEditProfileId(p.id)}
+                          className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0"
+                          style={
+                            editProfileId === p.id
+                              ? {
+                                  backgroundColor: "var(--accent-fab-bg)",
+                                  color: "var(--accent-fab-icon)",
+                                }
+                              : {
+                                  backgroundColor: "var(--bg-card)",
+                                  color: "var(--text-primary)",
+                                }
+                          }
+                        >
+                          {p.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
+                      Title
+                    </label>
+                    <input
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold"
+                      style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
+                      Holder Name
+                    </label>
+                    <input
+                      type="text"
+                      value={editHolder}
+                      onChange={(e) => setEditHolder(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold"
+                      style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
+                    Primary Number
+                  </label>
+                  <input
+                    type="text"
+                    value={editPrimary}
+                    onChange={(e) => setEditPrimary(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold"
+                    style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
+                      Expiry
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="DD/MM/YYYY"
+                      value={editExpiry}
+                      onChange={(e) => setEditExpiry(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold"
+                      style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
+                      Badge
+                    </label>
+                    <input
+                      type="text"
+                      value={editBadge}
+                      onChange={(e) => setEditBadge(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold"
+                      style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
+                      Status
+                    </label>
+                    <input
+                      type="text"
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold"
+                      style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
+                    Issuer
+                  </label>
+                  <input
+                    type="text"
+                    value={editIssuer}
+                    onChange={(e) => setEditIssuer(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-medium"
+                    style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
+                  />
+                </div>
+
+                {/* Editable Fields */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--text-secondary)" }}>
+                      Fields
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      {doc.type === "card" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            appendPresetField({
+                              key: "cvv",
+                              label: "CVV",
+                              sensitive: true,
+                              maskedValue: "•••",
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-full text-xs font-semibold"
+                          style={{ backgroundColor: "var(--bg-card)" }}
+                        >
+                          + CVV
+                        </button>
+                      )}
+                      {doc.type === "passport" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              appendPresetField({
+                                key: "issue_date",
+                                label: "Date of Issue",
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-full text-xs font-semibold"
+                            style={{ backgroundColor: "var(--bg-card)" }}
+                          >
+                            + Issue Date
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              appendPresetField({
+                                key: "dob",
+                                label: "Date of Birth",
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-full text-xs font-semibold"
+                            style={{ backgroundColor: "var(--bg-card)" }}
+                          >
+                            + DOB
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditFields([
+                            ...editFields,
+                            {
+                              key: `custom_${Date.now()}`,
+                              label: "Custom Field",
+                              value: "",
+                            },
+                          ])
+                        }
+                        className="px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1"
+                        style={{ backgroundColor: "var(--bg-card)" }}
+                      >
+                        <Plus className="w-3 h-3" /> Field
+                      </button>
+                    </div>
+                  </div>
+
+                  {editFields.map((field, idx) => (
+                    <div
+                      key={`${field.key}-${idx}`}
+                      className="rounded-2xl p-2.5 space-y-1.5"
+                      style={{ backgroundColor: "var(--bg-card)" }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <input
+                          type="text"
+                          value={field.label}
+                          onChange={(e) => {
+                            const next = [...editFields];
+                            next[idx] = { ...field, label: e.target.value };
+                            setEditFields(next);
+                          }}
+                          className="text-xs font-semibold bg-transparent outline-none flex-1"
+                          style={{ color: "var(--text-secondary)" }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditFields(editFields.filter((_, i) => i !== idx))
+                          }
+                          className="text-xs font-semibold text-[#DC2626] px-1.5"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        placeholder={`Enter ${field.label}`}
+                        value={field.value}
+                        onChange={(e) => {
+                          const next = [...editFields];
+                          next[idx] = { ...field, value: e.target.value };
+                          setEditFields(next);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl text-sm font-medium"
+                        style={{
+                          backgroundColor: "var(--bg-sheet)",
+                          color: "var(--text-primary)",
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                className="px-5 py-4 grid grid-cols-2 gap-2.5"
+                style={{ borderTop: "1px solid var(--border-subtle)" }}
+              >
                 <button
                   type="button"
-                  onClick={() =>
-                    setViewingSide(viewingSide === "front" ? null : "front")
-                  }
-                  className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold"
+                  onClick={() => setEditing(false)}
+                  className="tap-press py-3 rounded-full text-sm font-semibold"
                   style={{
-                    backgroundColor: "var(--bg-thumb)",
+                    backgroundColor: "var(--bg-card)",
                     color: "var(--text-primary)",
                   }}
                 >
-                  Front_Scan.jpg
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="tap-press py-3 rounded-full text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{savingEdit ? "Saving..." : "Save Changes"}</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            /* VIEW MODE */
+            <>
+              <div className="p-5 overflow-y-auto space-y-4">
+                {/* Card Hero */}
+                <div className="flex justify-center">
+                  <div
+                    className="w-full max-w-[332px] h-[192px] rounded-[20px]"
+                    style={{ boxShadow: "var(--card-shadow)" }}
+                  >
+                    <SpatialCardArt
+                      doc={doc}
+                      revealed={revealed}
+                      profileName={profileName}
+                      cvvRevealed={cvvRevealed}
+                      onToggleCvv={() => setCvvRevealed((v) => !v)}
+                    />
+                  </div>
+                </div>
+
+                {/* Extracted Fields */}
+                <div
+                  className="rounded-[20px] p-4 space-y-2.5"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="text-xs font-semibold uppercase tracking-wide"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Extracted Details
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRevealed((r) => !r)}
+                      className="text-xs font-semibold underline"
+                    >
+                      {revealed ? "Mask #" : "Reveal #"}
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {doc.fields.map((field, idx) => {
+                      const cvv = isCvvField(field);
+                      if (cvv) {
+                        return (
+                          <div
+                            key={`${field.key}-${idx}`}
+                            className="flex items-center justify-between gap-2 text-sm"
+                          >
+                            <span
+                              className="shrink-0"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              {field.label}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setCvvRevealed((v) => !v)}
+                                className="px-2.5 py-0.5 rounded-full font-mono text-xs font-bold transition"
+                                style={{
+                                  backgroundColor: cvvRevealed
+                                    ? "var(--accent-fab-bg)"
+                                    : "var(--bg-thumb)",
+                                  color: cvvRevealed
+                                    ? "var(--accent-fab-icon)"
+                                    : "var(--text-primary)",
+                                }}
+                              >
+                                {cvvRevealed
+                                  ? field.value || "Not set"
+                                  : "••• (Tap to show)"}
+                              </button>
+                              {cvvRevealed && field.value && (
+                                <button
+                                  type="button"
+                                  onClick={() => copyField(field.value, "CVV")}
+                                  className="text-xs font-semibold underline"
+                                >
+                                  Copy
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const shown =
+                        !revealed && field.sensitive && field.maskedValue
+                          ? field.maskedValue
+                          : field.value;
+                      return (
+                        <div
+                          key={`${field.key}-${idx}`}
+                          className="flex items-center justify-between gap-2 text-sm"
+                        >
+                          <span
+                            className="shrink-0"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            {field.label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyField(field.value, field.label)}
+                            className="font-semibold text-right break-all hover:opacity-80"
+                          >
+                            {shown || "—"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Scanned Photos (Tap to open Full Screen & Zoom) */}
+                <div
+                  className="rounded-[20px] p-4 space-y-3"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold">Scanned Photos</span>
+                    <span className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                      Tap image for full screen &amp; zoom
+                    </span>
+                  </div>
+
+                  {(frontUrl || backUrl) && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {frontUrl && (
+                        <button
+                          type="button"
+                          onClick={() => openLightbox("front")}
+                          className="group relative rounded-2xl overflow-hidden bg-black text-left"
+                        >
+                          <img
+                            src={frontUrl}
+                            alt="Front scan"
+                            className="w-full h-28 object-cover opacity-95 group-hover:opacity-100 transition"
+                          />
+                          <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 to-transparent flex items-center justify-between text-xs text-white font-semibold">
+                            <span>Front</span>
+                            <Maximize2 className="w-3.5 h-3.5" />
+                          </div>
+                        </button>
+                      )}
+                      {backUrl && (
+                        <button
+                          type="button"
+                          onClick={() => openLightbox("back")}
+                          className="group relative rounded-2xl overflow-hidden bg-black text-left"
+                        >
+                          <img
+                            src={backUrl}
+                            alt="Back scan"
+                            className="w-full h-28 object-cover opacity-95 group-hover:opacity-100 transition"
+                          />
+                          <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 to-transparent flex items-center justify-between text-xs text-white font-semibold">
+                            <span>Back</span>
+                            <Maximize2 className="w-3.5 h-3.5" />
+                          </div>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label
+                      className="tap-press cursor-pointer px-3 py-1.5 rounded-full text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--accent-fab-bg)",
+                        color: "var(--accent-fab-icon)",
+                      }}
+                    >
+                      + {backUrl ? "Replace Back" : "Add Back Scan"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleAttachBack(f);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Safe Share Toggles */}
+                <div className="space-y-2 text-sm">
+                  <label className="flex items-center justify-between py-1 cursor-pointer">
+                    <span>Mask sensitive digits when sharing</span>
+                    <input
+                      type="checkbox"
+                      checked={maskSensitive}
+                      onChange={(e) => setMaskSensitive(e.target.checked)}
+                      className="w-4 h-4 accent-[#0F1115]"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between py-1 cursor-pointer">
+                    <span>Combine Front + Back into 1 PDF</span>
+                    <input
+                      type="checkbox"
+                      checked={combinePdf}
+                      onChange={(e) => setCombinePdf(e.target.checked)}
+                      className="w-4 h-4 accent-[#0F1115]"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between py-1 cursor-pointer">
+                    <span>Stamp purpose watermark</span>
+                    <input
+                      type="checkbox"
+                      checked={addWatermark}
+                      onChange={(e) => setAddWatermark(e.target.checked)}
+                      className="w-4 h-4 accent-[#0F1115]"
+                    />
+                  </label>
+                  {addWatermark && (
+                    <input
+                      type="text"
+                      value={watermarkText}
+                      onChange={(e) => setWatermarkText(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-full text-base"
+                      style={{
+                        backgroundColor: "var(--bg-card)",
+                        color: "var(--text-primary)",
+                      }}
+                    />
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onDelete(doc.id);
+                    handleSmoothClose();
+                  }}
+                  className="w-full py-2.5 rounded-full text-xs font-semibold text-[#DC2626] bg-[#EF4444]/10 flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete Document from Device
+                </button>
+              </div>
+
+              <div
+                className="px-5 py-4 grid grid-cols-2 gap-2.5"
+                style={{ borderTop: "1px solid var(--border-subtle)" }}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyField(doc.primaryNumber || doc.maskedNumber, doc.title)
+                  }
+                  className="tap-press py-3 rounded-full text-sm font-semibold"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  Copy Number
+                </button>
+                <button
+                  type="button"
+                  disabled={sharing}
+                  onClick={handleShare}
+                  className="tap-press py-3 rounded-full text-sm font-semibold disabled:opacity-60"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  {sharing
+                    ? "Preparing..."
+                    : combinePdf
+                    ? "Share Safe PDF"
+                    : "Share Image"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* FULL-SCREEN SCANNED PHOTO LIGHTBOX WITH ZOOM IN / ZOOM OUT / PAN / PINCH */}
+      {lightboxSide && lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/95 flex flex-col select-none modal-backdrop-in"
+          role="dialog"
+          aria-label="Full screen document photo"
+        >
+          {/* Top Controls */}
+          <div className="px-4 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-2 text-white border-b border-white/10">
+            <div className="flex items-center gap-1.5">
+              {frontUrl && (
+                <button
+                  type="button"
+                  onClick={() => openLightbox("front")}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                    lightboxSide === "front"
+                      ? "bg-white text-black"
+                      : "bg-white/10 text-white"
+                  }`}
+                >
+                  Front
                 </button>
               )}
               {backUrl && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setViewingSide(viewingSide === "back" ? null : "back")
-                  }
-                  className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold"
-                  style={{
-                    backgroundColor: "var(--bg-thumb)",
-                    color: "var(--text-primary)",
-                  }}
+                  onClick={() => openLightbox("back")}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                    lightboxSide === "back"
+                      ? "bg-white text-black"
+                      : "bg-white/10 text-white"
+                  }`}
                 >
-                  Back_Scan.jpg
+                  Back
                 </button>
               )}
-              <label
-                className="tap-press cursor-pointer px-3 py-1.5 rounded-full text-xs font-semibold"
-                style={{
-                  backgroundColor: "var(--accent-fab-bg)",
-                  color: "var(--accent-fab-icon)",
-                }}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => adjustZoom(zoom - 0.5)}
+                aria-label="Zoom out"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
               >
-                + {backUrl ? "Replace Back" : "Add Back Scan"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleAttachBack(f);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustZoom(1)}
+                title="Reset zoom"
+                className="px-2.5 h-9 rounded-full bg-white/10 text-xs font-mono font-bold flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{Math.round(zoom * 100)}%</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustZoom(zoom + 0.5)}
+                aria-label="Zoom in"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightboxSide(null)}
+                aria-label="Close full screen photo"
+                className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center ml-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          {/* Safe Share Toggles */}
-          <div className="space-y-2 text-sm">
-            <label className="flex items-center justify-between py-1 cursor-pointer">
-              <span>Mask sensitive digits when sharing</span>
-              <input
-                type="checkbox"
-                checked={maskSensitive}
-                onChange={(e) => setMaskSensitive(e.target.checked)}
-                className="w-4 h-4 accent-[#0F1115]"
-              />
-            </label>
-            <label className="flex items-center justify-between py-1 cursor-pointer">
-              <span>Combine Front + Back into 1 PDF</span>
-              <input
-                type="checkbox"
-                checked={combinePdf}
-                onChange={(e) => setCombinePdf(e.target.checked)}
-                className="w-4 h-4 accent-[#0F1115]"
-              />
-            </label>
-            <label className="flex items-center justify-between py-1 cursor-pointer">
-              <span>Stamp purpose watermark</span>
-              <input
-                type="checkbox"
-                checked={addWatermark}
-                onChange={(e) => setAddWatermark(e.target.checked)}
-                className="w-4 h-4 accent-[#0F1115]"
-              />
-            </label>
-            {addWatermark && (
-              <input
-                type="text"
-                value={watermarkText}
-                onChange={(e) => setWatermarkText(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-full text-base"
-                style={{
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--text-primary)",
-                }}
-              />
-            )}
+          {/* Zoomable & Pannable Image Viewport */}
+          <div
+            className="flex-1 overflow-hidden flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
+            onWheel={(e) => {
+              e.preventDefault();
+              adjustZoom(zoom - e.deltaY * 0.002);
+            }}
+            onPointerDown={(e) => {
+              const now = Date.now();
+              if (now - lastTapRef.current < 280) {
+                adjustZoom(zoom > 1.2 ? 1 : 2.2);
+                lastTapRef.current = 0;
+                return;
+              }
+              lastTapRef.current = now;
+              dragRef.current = {
+                active: true,
+                startX: e.clientX,
+                startY: e.clientY,
+                origX: pan.x,
+                origY: pan.y,
+              };
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!dragRef.current.active || zoom <= 1) return;
+              setPan({
+                x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
+                y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
+              });
+            }}
+            onPointerUp={() => {
+              dragRef.current.active = false;
+            }}
+            onPointerCancel={() => {
+              dragRef.current.active = false;
+            }}
+            onTouchStart={(e) => {
+              if (e.touches.length === 2) {
+                dragRef.current.active = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                pinchRef.current = { dist: Math.hypot(dx, dy), startZoom: zoom };
+              }
+            }}
+            onTouchMove={(e) => {
+              if (e.touches.length === 2 && pinchRef.current) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const ratio = Math.hypot(dx, dy) / Math.max(1, pinchRef.current.dist);
+                adjustZoom(pinchRef.current.startZoom * ratio);
+              }
+            }}
+            onTouchEnd={() => {
+              pinchRef.current = null;
+            }}
+          >
+            <img
+              src={lightboxUrl}
+              alt={`${lightboxSide} scan full screen`}
+              draggable={false}
+              className="max-w-full max-h-full object-contain transition-transform duration-100 ease-out"
+              style={{
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+              }}
+            />
           </div>
 
-          <button
-            type="button"
-            onClick={async () => {
-              await onDelete(doc.id);
-              onClose();
-            }}
-            className="w-full py-2.5 rounded-full text-xs font-semibold text-[#DC2626] bg-[#EF4444]/10 flex items-center justify-center gap-1.5"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> Delete Document from Device
-          </button>
+          <div className="py-3 text-center text-xs text-white/60 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            Double-tap or pinch to zoom • Drag to pan
+          </div>
         </div>
-
-        <div
-          className="px-5 py-4 grid grid-cols-2 gap-2.5"
-          style={{ borderTop: "1px solid var(--border-subtle)" }}
-        >
-          <button
-            type="button"
-            onClick={() => copyField(doc.primaryNumber || doc.maskedNumber, doc.title)}
-            className="tap-press py-3 rounded-full text-sm font-semibold"
-            style={{
-              backgroundColor: "var(--bg-card)",
-              color: "var(--text-primary)",
-            }}
-          >
-            Copy Number
-          </button>
-          <button
-            type="button"
-            disabled={sharing}
-            onClick={handleShare}
-            className="tap-press py-3 rounded-full text-sm font-semibold disabled:opacity-60"
-            style={{
-              backgroundColor: "var(--accent-fab-bg)",
-              color: "var(--accent-fab-icon)",
-            }}
-          >
-            {sharing ? "Preparing..." : combinePdf ? "Share Safe PDF" : "Share Image"}
-          </button>
-        </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 }

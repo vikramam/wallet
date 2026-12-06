@@ -50,7 +50,9 @@ export function createSampleDocuments(profileId: string): VaultDocument[] {
       statusLabel: "Expires 42d",
       fields: [
         { key: "passport_no", label: "Passport No", value: "Z4918412", maskedValue: "Z••••8412", sensitive: true, confidence: "checksum_ok" },
-        { key: "expiry", label: "Valid Until", value: "17 Jan 2027", confidence: "checksum_ok" },
+        { key: "dob", label: "Date of Birth", value: "14 Aug 1993", confidence: "checksum_ok" },
+        { key: "issue_date", label: "Date of Issue", value: "18 Jan 2017", confidence: "checksum_ok" },
+        { key: "expiry", label: "Date of Expiry", value: "17 Jan 2027", confidence: "checksum_ok" },
         { key: "nationality", label: "Nationality", value: "IND", confidence: "checksum_ok" },
       ],
       hasFrontImage: false,
@@ -149,7 +151,9 @@ export function createSampleDocuments(profileId: string): VaultDocument[] {
       statusLabel: "Luhn OK",
       fields: [
         { key: "card_no", label: "Card Number", value: "4532 8910 3412 7734", maskedValue: "•••• •••• •••• 7734", sensitive: true, confidence: "checksum_ok" },
-        { key: "expiry", label: "Expiry", value: "09/29", confidence: "checksum_ok" },
+        { key: "expiry", label: "Expiry (MM/YY)", value: "09/29", confidence: "checksum_ok" },
+        { key: "cvv", label: "CVV", value: "842", maskedValue: "•••", sensitive: true, confidence: "checksum_ok" },
+        { key: "network", label: "Network", value: "Visa", confidence: "checksum_ok" },
       ],
       hasFrontImage: false,
       hasBackImage: false,

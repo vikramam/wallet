@@ -3,7 +3,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, RotateCcw, Sparkles, X } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
-import { classifyAndExtractDocument, type ParsedDocumentDraft } from "@/lib/doc-parsers";
+import {
+  classifyAndExtractDocument,
+  deriveMaskedNumber,
+  formatAadhaarGroups,
+  type ParsedDocumentDraft,
+} from "@/lib/doc-parsers";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { runLocalDocumentScan } from "@/lib/ocr-client";
 
@@ -533,13 +538,21 @@ export function ScannerModal({
                     <input
                       type="text"
                       value={draft.primaryNumber}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const rawVal = e.target.value;
+                        const formatted =
+                          draft.type === "aadhaar"
+                            ? formatAadhaarGroups(rawVal)
+                            : rawVal;
                         setDraft({
                           ...draft,
-                          primaryNumber: e.target.value,
-                          maskedNumber: e.target.value,
-                        })
-                      }
+                          primaryNumber: formatted,
+                          maskedNumber: deriveMaskedNumber(
+                            draft.type,
+                            formatted
+                          ),
+                        });
+                      }}
                       className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] font-mono text-base font-bold"
                     />
                   </div>

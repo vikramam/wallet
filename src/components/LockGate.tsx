@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CloudDownload, Fingerprint, Lock, ShieldCheck, Upload } from "lucide-react";
+import {
+  CloudDownload,
+  Fingerprint,
+  Lock,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Upload,
+} from "lucide-react";
 
 interface LockGateProps {
   initialized: boolean;
@@ -99,14 +107,18 @@ export function LockGate({
         <button
           type="button"
           onClick={onToggleTheme}
-          className="tap-press h-9 px-3 rounded-full text-xs font-semibold flex items-center gap-1"
+          className="tap-press h-9 px-3 rounded-full text-xs font-semibold flex items-center gap-1.5"
           style={{
             backgroundColor: "var(--bg-card)",
-            color: "var(--text-secondary)",
+            color: "var(--text-primary)",
             border: "1px solid var(--border-subtle)",
           }}
         >
-          <span>◐</span>
+          {theme === "light" ? (
+            <Moon className="w-4 h-4" />
+          ) : (
+            <Sun className="w-4 h-4" />
+          )}
           <span>{theme === "light" ? "Dark" : "Light"}</span>
         </button>
       </header>

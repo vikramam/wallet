@@ -10,11 +10,13 @@ import {
   Fingerprint,
   Home,
   Lock,
+  Moon,
   Plus,
   ScanLine,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Sun,
   Upload,
 } from "lucide-react";
 import type {
@@ -493,10 +495,14 @@ export function VaultApp() {
               onClick={toggleTheme}
               aria-label="Toggle Light/Dark Mode"
               title={theme === "light" ? "Dark Mode" : "Light Mode"}
-              className="tap-press w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center transition"
-              style={{ color: "var(--text-secondary)" }}
+              className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+              style={{ color: "var(--text-primary)" }}
             >
-              ◐
+              {theme === "light" ? (
+                <Moon className="w-4 h-4" />
+              ) : (
+                <Sun className="w-4 h-4" />
+              )}
             </button>
 
             <button
@@ -511,7 +517,7 @@ export function VaultApp() {
               className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
               style={{ color: "var(--text-primary)" }}
             >
-              <Lock className="w-3.5 h-3.5" />
+              <Lock className="w-4 h-4" />
             </button>
 
             <button
@@ -886,6 +892,7 @@ export function VaultApp() {
       {selectedDoc && (
         <DocumentDetailModal
           doc={selectedDoc}
+          profiles={profiles}
           profileName={profileMap.get(selectedDoc.profileId)?.name}
           initialReveal={revealIds}
           vaultKey={vaultKey}
@@ -897,6 +904,11 @@ export function VaultApp() {
               updatedAt: Date.now(),
             };
             await saveDocument(vaultKey, updated, null, backBlob);
+            await refreshVault(vaultKey);
+            setSelectedDoc(updated);
+          }}
+          onUpdateDoc={async (updated) => {
+            await saveDocument(vaultKey, updated);
             await refreshVault(vaultKey);
             setSelectedDoc(updated);
           }}

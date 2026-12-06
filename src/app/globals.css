@@ -90,3 +90,59 @@ html[data-theme="dark"],
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes modalBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalBackdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modalSheetIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalSheetOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.97);
+  }
+}
+
+.modal-backdrop-in {
+  animation: modalBackdropIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.modal-backdrop-out {
+  animation: modalBackdropOut 180ms ease-in forwards;
+}
+
+.modal-sheet-in {
+  animation: modalSheetIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.modal-sheet-out {
+  animation: modalSheetOut 180ms ease-in forwards;
+}

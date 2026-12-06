@@ -17,11 +17,19 @@ export interface ParsedDocumentDraft {
   fields: ExtractedField[];
 }
 
+export function formatAadhaarGroups(val: string): string {
+  const clean = val.replace(/\s+/g, "");
+  if (/^[0-9X•]{8,16}$/i.test(clean)) {
+    return clean.replace(/(.{4})(?=.)/g, "$1 ").trim();
+  }
+  return val.trim();
+}
+
 function maskKeepLast4(val: string, prefixChar = "X"): string {
   const clean = val.replace(/\s+/g, "");
   if (clean.length <= 4) return clean;
   const tail = clean.slice(-4);
-  if (clean.length === 12 && /^\d+$/.test(clean)) {
+  if (clean.length === 12 && /^[0-9X•]+$/i.test(clean)) {
     return `${prefixChar.repeat(4)} ${prefixChar.repeat(4)} ${tail}`;
   }
   return `${"•".repeat(Math.max(4, clean.length - 4))}${tail}`;
@@ -38,12 +46,40 @@ function maskPan(pan: string): string {
   return `${pan.slice(0, 4)}••••${pan.slice(-2)}`;
 }
 
-function detectCardNetwork(digits: string): string {
-  if (/^4/.test(digits)) return "Visa";
-  if (/^(5[1-5]|2[2-7])/.test(digits)) return "Mastercard";
-  if (/^3[47]/.test(digits)) return "Amex";
-  if (/^(60|65|81|82|508)/.test(digits)) return "RuPay";
+export function detectCardNetwork(digits: string): string {
+  const clean = digits.replace(/\D/g, "");
+  if (/^4/.test(clean)) return "Visa";
+  if (/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720)/.test(clean)) {
+    return "Mastercard";
+  }
+  if (/^3[47]/.test(clean)) return "Amex";
+  if (/^(60|6521|6522|81|82|508)/.test(clean)) return "RuPay";
+  if (/^65/.test(clean)) return "RuPay";
   return "Card";
+}
+
+export function deriveMaskedNumber(type: DocType, primary: string): string {
+  const trimmed = primary.trim();
+  if (!trimmed) return "";
+  if (type === "aadhaar") {
+    return maskKeepLast4(trimmed, "X");
+  }
+  if (type === "card") {
+    const digits = trimmed.replace(/\D/g, "");
+    return digits.length >= 8 ? maskCard(digits) : trimmed;
+  }
+  if (type === "pan") {
+    const clean = trimmed.replace(/\s+/g, "").toUpperCase();
+    return clean.length === 10 ? maskPan(clean) : trimmed;
+  }
+  if (type === "passport") {
+    const clean = trimmed.replace(/\s+/g, "");
+    return clean.length > 4 ? `${clean[0]}••••${clean.slice(-4)}` : clean;
+  }
+  if (type === "dl") {
+    return maskKeepLast4(trimmed, "•");
+  }
+  return trimmed;
 }
 
 function normalizeDigitLikeToken(token: string): string {
@@ -181,7 +217,9 @@ export function classifyAndExtractDocument(
       const masked = aadhaarQr.uid
         ? maskKeepLast4(aadhaarQr.uid, "X")
         : `XXXX XXXX ${aadhaarQr.lastFourDigits || "••••"}`;
-      const primary = aadhaarQr.uid || masked;
+      const primary = aadhaarQr.uid
+        ? formatAadhaarGroups(aadhaarQr.uid)
+        : masked;
 
       const rawFields: ExtractedField[] = [
         {
@@ -229,6 +267,10 @@ export function classifyAndExtractDocument(
       (upper.match(/\b[A-Z]\d{7}\b/)?.[0] ?? "");
     const dob = mrz?.dateOfBirth || (fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] ?? "");
     const exp = mrz?.expiryDate || "";
+    const issueDate =
+      pickBestLineAfterKeyword(lines, /DATE OF ISSUE|ISSUED ON|DOI/i).match(
+        /\b\d{2}[-/]\d{2}[-/]\d{4}\b/
+      )?.[0] || "";
 
     return {
       type: "passport",
@@ -252,8 +294,9 @@ export function classifyAndExtractDocument(
           confidence: mrz?.checksumValid ? "checksum_ok" : "review",
         },
         { key: "name", label: "Full Name", value: fullName, confidence: mrz ? "checksum_ok" : "review" },
-        { key: "dob", label: "Date of Birth", value: dob, confidence: mrz?.checksumValid ? "checksum_ok" : "review" },
-        { key: "expiry", label: "Expiry Date", value: exp, confidence: mrz?.checksumValid ? "checksum_ok" : "review" },
+        { key: "dob", label: "Date of Birth", value: dob, confidence: dob ? "checksum_ok" : "review" },
+        { key: "issue_date", label: "Date of Issue", value: issueDate, confidence: issueDate ? "checksum_ok" : "review" },
+        { key: "expiry", label: "Date of Expiry", value: exp, confidence: exp ? "checksum_ok" : "review" },
         { key: "nationality", label: "Nationality", value: mrz?.nationality || "IND", confidence: mrz ? "checksum_ok" : "review" },
       ],
     };
@@ -375,17 +418,20 @@ export function classifyAndExtractDocument(
     const expiry = expiryMatch
       ? `${expiryMatch[1]}/${expiryMatch[2].slice(-2)}`
       : "";
-    const network = digits
-      ? detectCardNetwork(digits)
+    const textNetwork = /RUPAY/.test(upper)
+      ? "RuPay"
+      : /MASTERCARD|MASTER\s*CARD/.test(upper)
+      ? "Mastercard"
       : /VISA/.test(upper)
       ? "Visa"
-      : /MASTERCARD/.test(upper)
-      ? "Mastercard"
-      : /RUPAY/.test(upper)
-      ? "RuPay"
-      : /AMEX/.test(upper)
+      : /AMEX|AMERICAN EXPRESS/.test(upper)
       ? "Amex"
-      : "Card";
+      : "";
+    const digitNetwork = digits ? detectCardNetwork(digits) : "Card";
+    const network =
+      textNetwork || (digitNetwork !== "Card" ? digitNetwork : "Card");
+    const cvvMatch = upper.match(/\b(?:CVV|CVC)\s*[:-]?\s*(\d{3,4})\b/);
+    const cvvFound = cvvMatch?.[1] || "";
     const bank = detectBankName(upper);
     const titlePrefix = [bank, network].filter(Boolean).join(" ");
     const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ").trim();
@@ -423,6 +469,14 @@ export function classifyAndExtractDocument(
           label: "Expiry (MM/YY)",
           value: expiry,
           confidence: expiry ? "checksum_ok" : "review",
+        },
+        {
+          key: "cvv",
+          label: "CVV",
+          value: cvvFound,
+          maskedValue: "•••",
+          sensitive: true,
+          confidence: cvvFound ? "checksum_ok" : "review",
         },
         {
           key: "network",
