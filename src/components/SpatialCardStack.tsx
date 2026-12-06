@@ -7,6 +7,7 @@ import { SpatialCardArt } from "@/components/SpatialCardArt";
 interface SpatialCardStackProps {
   documents: VaultDocument[];
   profiles: FamilyProfile[];
+  revealIds: boolean;
   onOpenDoc: (doc: VaultDocument) => void;
 }
 
@@ -17,6 +18,7 @@ function mod(n: number, m: number): number {
 export function SpatialCardStack({
   documents,
   profiles,
+  revealIds,
   onOpenDoc,
 }: SpatialCardStackProps) {
   const stackCards = useMemo(() => documents.slice(0, 6), [documents]);
@@ -34,7 +36,6 @@ export function SpatialCardStack({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const fanRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [activeIndex, setActiveIndex] = useState(Math.max(0, n - 1));
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export function SpatialCardStack({
     setActiveIndex(initial);
   }, [n]);
 
-  // Continuous smooth lerped animation loop
+  // Continuous smooth lerped animation loop (no pastel backing cards)
   useEffect(() => {
     if (n === 0) return;
     let rafId = 0;
@@ -69,11 +70,11 @@ export function SpatialCardStack({
         if (el) {
           el.style.zIndex = "20";
           el.style.opacity = "1";
-          el.style.transform = "translate3d(42px, 46px, 0) scale(1)";
+          el.style.transform = "translate3d(18px, 8px, 0) scale(1)";
         }
       } else {
-        const stepX = n <= 3 ? 28 : 24;
-        const stepY = n <= 3 ? 36 : 30;
+        const stepX = n <= 3 ? 22 : Math.max(14, Math.floor(64 / (n - 1)));
+        const stepY = n <= 3 ? 32 : Math.max(22, Math.floor(96 / (n - 1)));
         const frontX = (n - 1) * stepX;
         const frontY = (n - 1) * stepY;
 
@@ -90,7 +91,7 @@ export function SpatialCardStack({
 
           if (rel > n - 0.72) {
             const exitT = n - rel;
-            tx = frontX + exitT * 72;
+            tx = frontX + exitT * 68;
             ty = frontY + exitT * 18;
             scale = 1 - exitT * 0.14;
             opacity = Math.max(0, 1 - exitT / 0.55);
@@ -99,7 +100,7 @@ export function SpatialCardStack({
             const pos = Math.max(0, n - 1 - rel);
             tx = pos * stepX;
             ty = pos * stepY;
-            scale = 1 - rel * 0.025;
+            scale = 1 - rel * 0.02;
             opacity =
               rel > n - 1.0 ? Math.max(0, (n - 0.72 - rel) / 0.28) : 1;
             z = Math.round(10 + pos * 4);
@@ -113,20 +114,6 @@ export function SpatialCardStack({
         }
       }
 
-      // Subtle living sway on the 3 fanned pastel backing layers
-      const sway = Math.sin(next * 1.35) * 2.4;
-      const baseAngles = [-16, -11, -6];
-      const swayMult = [1, 0.7, 0.4];
-      for (let f = 0; f < 3; f++) {
-        const fan = fanRefs.current[f];
-        if (fan) {
-          fan.style.transform = `rotate(${(
-            baseAngles[f] +
-            sway * swayMult[f]
-          ).toFixed(2)}deg)`;
-        }
-      }
-
       rafId = requestAnimationFrame(tick);
     };
 
@@ -134,7 +121,7 @@ export function SpatialCardStack({
     return () => cancelAnimationFrame(rafId);
   }, [n]);
 
-  // Pointer/Touch drag + Wheel smooth scrolling
+  // Pointer/Touch drag + Wheel smooth scrolling (reversed scroll direction per user request)
   const dragStartRef = useRef({ x: 0, y: 0, pos: 0, move: 0 });
   const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -146,7 +133,7 @@ export function SpatialCardStack({
       e.preventDefault();
       const delta =
         Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      targetPosRef.current += delta / 220;
+      targetPosRef.current -= delta / 220;
       if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
       snapTimerRef.current = setTimeout(() => {
         targetPosRef.current = Math.round(targetPosRef.current);
@@ -185,7 +172,7 @@ export function SpatialCardStack({
       justDraggedRef.current = true;
     }
     const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-    targetPosRef.current = dragStartRef.current.pos + delta / 110;
+    targetPosRef.current = dragStartRef.current.pos - delta / 110;
   }
 
   function onPointerUp() {
@@ -204,52 +191,20 @@ export function SpatialCardStack({
     targetPosRef.current = Math.round(targetPosRef.current) + diff;
   }
 
+  // Stage height scales cleanly with number of stacked cards
+  const stageHeight = n <= 1 ? 190 : 176 + Math.min(n - 1, 3) * 32;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div
         ref={stageRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="relative h-[296px] w-full max-w-[360px] mx-auto select-none touch-none cursor-grab active:cursor-grabbing"
+        style={{ height: `${stageHeight}px` }}
+        className="relative w-full max-w-[360px] mx-auto select-none touch-none cursor-grab active:cursor-grabbing"
       >
-        {/* 3 Fanned Pastel Backing Layers */}
-        <div
-          ref={(el) => {
-            fanRefs.current[0] = el;
-          }}
-          className="fan-bg-card pointer-events-none absolute left-[46px] top-[128px] w-[212px] h-[132px] rounded-[18px] shadow-md"
-          style={{
-            background: "linear-gradient(135deg, #FDE8C8, #F3C48A)",
-            transform: "rotate(-16deg)",
-            zIndex: 1,
-          }}
-        />
-        <div
-          ref={(el) => {
-            fanRefs.current[1] = el;
-          }}
-          className="fan-bg-card pointer-events-none absolute left-[40px] top-[112px] w-[216px] h-[134px] rounded-[18px] shadow-md"
-          style={{
-            background: "linear-gradient(135deg, #F8D7E3, #E7A7BD)",
-            transform: "rotate(-11deg)",
-            zIndex: 2,
-          }}
-        />
-        <div
-          ref={(el) => {
-            fanRefs.current[2] = el;
-          }}
-          className="fan-bg-card pointer-events-none absolute left-[34px] top-[96px] w-[220px] h-[136px] rounded-[18px] shadow-md"
-          style={{
-            background: "linear-gradient(135deg, #B8D4EE, #7BA8D7)",
-            transform: "rotate(-6deg)",
-            zIndex: 3,
-          }}
-        />
-
-        {/* Interactive Cascading Cards */}
         {stackCards.map((doc, idx) => (
           <div
             key={doc.id}
@@ -265,11 +220,12 @@ export function SpatialCardStack({
                 focusCard(idx);
               }
             }}
-            className="cascade-card absolute left-[16px] top-[6px] w-[224px] h-[140px] rounded-[18px] cursor-pointer"
+            className="cascade-card absolute left-[4px] top-0 w-[272px] h-[168px] rounded-[20px] cursor-pointer"
             style={{ boxShadow: "var(--card-shadow)" }}
           >
             <SpatialCardArt
               doc={doc}
+              revealed={revealIds}
               profileName={profileMap.get(doc.profileId)}
             />
           </div>
@@ -289,8 +245,8 @@ export function SpatialCardStack({
                 onClick={() => focusCard(idx)}
                 className="rounded-full transition-all duration-300"
                 style={{
-                  width: active ? "20px" : "5px",
-                  height: "5px",
+                  width: active ? "22px" : "6px",
+                  height: "6px",
                   backgroundColor: active
                     ? "var(--text-primary)"
                     : "var(--bg-thumb)",

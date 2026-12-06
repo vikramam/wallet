@@ -78,16 +78,16 @@ export function SpatialCardArt({
       {doc.type === "aadhaar" ? (
         <div className="relative z-10 flex items-start justify-between gap-2">
           <div className="space-y-1">
-            <div className="text-sm font-semibold tracking-tight leading-none">
+            <div className="text-base font-bold tracking-tight leading-none">
               {doc.title}
             </div>
             <div className="flex gap-1 pt-0.5">
-              <span className="w-10 h-1 rounded-full bg-[#EF4444]" />
+              <span className="w-11 h-1 rounded-full bg-[#EF4444]" />
               <span className="w-6 h-1 rounded-full bg-[#3B82F6]" />
             </div>
           </div>
           <svg
-            className="w-7 h-7 text-[#E03E2D] shrink-0"
+            className="w-8 h-8 text-[#E03E2D] shrink-0"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -102,7 +102,7 @@ export function SpatialCardArt({
         </div>
       ) : doc.type === "card" ? (
         <div className="relative z-10 flex items-center justify-between gap-2">
-          <span className="text-sm font-semibold tracking-tight truncate">
+          <span className="text-base font-bold tracking-tight truncate">
             {doc.title}
           </span>
           <div className="flex -space-x-2 shrink-0">
@@ -112,10 +112,10 @@ export function SpatialCardArt({
         </div>
       ) : (
         <div className="relative z-10 flex items-center justify-between gap-2">
-          <span className="text-sm font-semibold tracking-tight truncate">
+          <span className="text-base font-bold tracking-tight truncate">
             {doc.title}
           </span>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-white/15 font-medium shrink-0">
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/15 font-medium shrink-0">
             {profileName || doc.badge}
           </span>
         </div>
@@ -137,7 +137,7 @@ export function SpatialCardArt({
             </div>
             <div className="min-w-0">
               <div className="text-xs opacity-70 truncate">{doc.holderName}</div>
-              <div className="font-mono text-xs font-bold tracking-wider truncate">
+              <div className="font-mono text-sm font-bold tracking-wider truncate">
                 {displayNumber}
               </div>
             </div>
@@ -157,7 +157,7 @@ export function SpatialCardArt({
       ) : doc.type === "pan" ? (
         <div className="relative z-10 flex items-end justify-between gap-2">
           <div className="min-w-0 pb-0.5">
-            <div className="font-mono text-xs font-bold tracking-wider text-white/95 truncate">
+            <div className="font-mono text-sm font-bold tracking-wider text-white/95 truncate">
               {displayNumber}
             </div>
             <div className="text-xs text-white/75 truncate mt-0.5">
@@ -179,7 +179,7 @@ export function SpatialCardArt({
         <div className="relative z-10 flex items-end justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xs text-white/70 truncate">{doc.holderName}</div>
-            <div className="font-mono text-xs text-white/90 tracking-wider truncate">
+            <div className="font-mono text-sm text-white/95 font-bold tracking-wider truncate">
               {displayNumber}
             </div>
           </div>
@@ -189,7 +189,7 @@ export function SpatialCardArt({
         <div className="relative z-10 flex items-end justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xs opacity-75 truncate">{doc.holderName}</div>
-            <div className="font-mono text-xs font-bold tracking-wider truncate mt-0.5">
+            <div className="font-mono text-sm font-bold tracking-wider truncate mt-0.5">
               {displayNumber}
             </div>
           </div>

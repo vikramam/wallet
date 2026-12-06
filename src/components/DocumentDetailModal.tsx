@@ -10,6 +10,7 @@ import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 interface DocumentDetailModalProps {
   doc: VaultDocument;
   profileName?: string;
+  initialReveal?: boolean;
   vaultKey: CryptoKey;
   loadImage: (
     key: CryptoKey,
@@ -25,6 +26,7 @@ interface DocumentDetailModalProps {
 export function DocumentDetailModal({
   doc,
   profileName,
+  initialReveal = false,
   vaultKey,
   loadImage,
   onAddBackScan,
@@ -38,7 +40,7 @@ export function DocumentDetailModal({
   const [backUrl, setBackUrl] = useState<string | null>(null);
   const [viewingSide, setViewingSide] = useState<"front" | "back" | null>(null);
 
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(initialReveal);
   const [maskSensitive, setMaskSensitive] = useState(true);
   const [combinePdf, setCombinePdf] = useState(true);
   const [addWatermark, setAddWatermark] = useState(false);

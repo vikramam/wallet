@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Eye,
+  EyeOff,
   FileText,
   Fingerprint,
   Home,
@@ -57,6 +59,7 @@ export function VaultApp() {
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [activeTab, setActiveTab] = useState<"home" | "vault">("home");
+  const [revealIds, setRevealIds] = useState(false);
 
   const [profiles, setProfiles] = useState<FamilyProfile[]>([]);
   const [documents, setDocuments] = useState<VaultDocument[]>([]);
@@ -278,6 +281,8 @@ export function VaultApp() {
         <LockGate
           initialized={initialized}
           biometricEnabled={biometricEnabled && biometricSupported}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           onCreateVault={handleCreateVault}
           onUnlockVault={handleUnlockVault}
           onUnlockBiometrics={handleUnlockBiometrics}
@@ -321,6 +326,32 @@ export function VaultApp() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => setRevealIds((r) => !r)}
+            aria-label={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
+            title={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
+            className="tap-press w-10 h-10 rounded-full flex items-center justify-center transition"
+            style={
+              revealIds
+                ? {
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }
+                : {
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }
+            }
+          >
+            {revealIds ? (
+              <Eye className="w-4 h-4" />
+            ) : (
+              <EyeOff className="w-4 h-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={toggleTheme}
             aria-label="Toggle Light/Dark Mode"
             className="tap-press h-10 px-3 rounded-full text-xs font-semibold flex items-center gap-1"
@@ -339,6 +370,7 @@ export function VaultApp() {
             onClick={() => {
               setVaultKey(null);
               setSelectedDoc(null);
+              setRevealIds(false);
             }}
             aria-label="Lock Vault"
             className="tap-press w-10 h-10 rounded-full flex items-center justify-center"
@@ -366,9 +398,9 @@ export function VaultApp() {
         </div>
       </header>
 
-      {/* SCREEN 1: HOME (Spatial Wallet Stack) */}
+      {/* SCREEN 1: HOME (Spatial Wallet Stack pinned cleanly toward top) */}
       {activeTab === "home" ? (
-        <main className="flex-1 flex flex-col justify-between px-6 pt-2 pb-28 space-y-5">
+        <main className="flex-1 flex flex-col px-5 pt-2 pb-28 space-y-5">
           {/* Hero Header */}
           <section className="space-y-1">
             <h1
@@ -434,6 +466,7 @@ export function VaultApp() {
               <SpatialCardStack
                 documents={documents}
                 profiles={profiles}
+                revealIds={revealIds}
                 onOpenDoc={(doc) => setSelectedDoc(doc)}
               />
             </section>
@@ -558,6 +591,7 @@ export function VaultApp() {
           documents={documents}
           profiles={profiles}
           activeProfileId={activeProfileId}
+          revealIds={revealIds}
           onSelectProfile={setActiveProfileId}
           onOpenDoc={(doc) => setSelectedDoc(doc)}
           onOpenFamilyManager={() => setFamilyModalTab("family")}
@@ -658,6 +692,7 @@ export function VaultApp() {
         <DocumentDetailModal
           doc={selectedDoc}
           profileName={profileMap.get(selectedDoc.profileId)?.name}
+          initialReveal={revealIds}
           vaultKey={vaultKey}
           loadImage={loadDocumentImage}
           onAddBackScan={async (doc, backBlob) => {

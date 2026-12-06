@@ -9,6 +9,7 @@ interface VaultCategoriesViewProps {
   documents: VaultDocument[];
   profiles: FamilyProfile[];
   activeProfileId: string;
+  revealIds: boolean;
   onSelectProfile: (id: string) => void;
   onOpenDoc: (doc: VaultDocument) => void;
   onOpenFamilyManager: () => void;
@@ -58,6 +59,7 @@ export function VaultCategoriesView({
   documents,
   profiles,
   activeProfileId,
+  revealIds,
   onSelectProfile,
   onOpenDoc,
   onOpenFamilyManager,
@@ -412,6 +414,9 @@ export function VaultCategoriesView({
             ) : (
               listDocs.map((doc) => {
                 const profName = profileMap.get(doc.profileId)?.name;
+                const shownNum = revealIds
+                  ? doc.primaryNumber || doc.maskedNumber
+                  : doc.maskedNumber || doc.primaryNumber;
                 return (
                   <button
                     key={doc.id}
@@ -422,18 +427,18 @@ export function VaultCategoriesView({
                   >
                     <div className="min-w-0">
                       <div
-                        className="text-sm font-bold truncate"
+                        className="text-base font-bold truncate"
                         style={{ color: "var(--text-primary)" }}
                       >
                         {doc.title}
                       </div>
                       <div
-                        className="text-xs mt-0.5 truncate"
+                        className="text-sm mt-0.5 truncate"
                         style={{ color: "var(--text-secondary)" }}
                       >
                         {profName ? `${profName} • ` : ""}
                         {doc.holderName} •{" "}
-                        <span className="font-mono">{doc.maskedNumber}</span>
+                        <span className="font-mono">{shownNum}</span>
                       </div>
                     </div>
                     <span

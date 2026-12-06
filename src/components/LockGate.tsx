@@ -6,6 +6,8 @@ import { CloudDownload, Fingerprint, Lock, ShieldCheck, Upload } from "lucide-re
 interface LockGateProps {
   initialized: boolean;
   biometricEnabled?: boolean;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
   onCreateVault: (passphrase: string, ownerName: string) => Promise<void>;
   onUnlockVault: (passphrase: string) => Promise<void>;
   onUnlockBiometrics?: () => Promise<void>;
@@ -16,6 +18,8 @@ interface LockGateProps {
 export function LockGate({
   initialized,
   biometricEnabled = false,
+  theme,
+  onToggleTheme,
   onCreateVault,
   onUnlockVault,
   onUnlockBiometrics,
@@ -59,40 +63,89 @@ export function LockGate({
   }
 
   return (
-    <div className="min-h-screen bg-[#326AFD] text-[#FFFFFF] flex items-center justify-center p-5">
-      <div className="w-full max-w-sm space-y-5">
-        <div className="flex items-center justify-center gap-2.5">
-          <span className="grid grid-cols-2 gap-1 w-6 h-6">
-            <span className="rounded-full bg-[#92EC47]" />
-            <span className="rounded-full bg-[#FFFFFF]" />
-            <span className="rounded-full bg-[#FFFFFF]" />
-            <span className="rounded-full bg-[#92EC47]" />
-          </span>
-          <span className="text-xl font-bold tracking-tight">DocVault</span>
+    <div
+      data-theme={theme}
+      className="theme-shell max-w-md mx-auto min-h-screen flex flex-col justify-between px-6 py-6 transition-colors duration-300"
+      style={{
+        backgroundColor: "var(--bg-canvas)",
+        color: "var(--text-primary)",
+        borderLeft: "1px solid var(--border-subtle)",
+        borderRight: "1px solid var(--border-subtle)",
+      }}
+    >
+      {/* Top Bar matching Home & Vault */}
+      <header className="flex items-center justify-between">
+        <span
+          className="text-[24px] font-extrabold tracking-tight select-none"
+          style={{ color: "var(--text-primary)" }}
+        >
+          me<span className="opacity-70">.</span>
+        </span>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="tap-press h-10 px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5"
+          style={{
+            backgroundColor: "var(--bg-card)",
+            color: "var(--text-secondary)",
+            border: "1px solid var(--border-subtle)",
+          }}
+        >
+          <span>◐</span>
+          <span>{theme === "light" ? "Dark" : "Light"}</span>
+        </button>
+      </header>
+
+      {/* Hero + Auth Sheet */}
+      <div className="my-auto py-6 space-y-6">
+        <div className="space-y-1.5">
+          <h1
+            className="text-[32px] font-bold tracking-[-0.025em] leading-tight"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {initialized ? "Welcome Back" : "My Vault"}
+          </h1>
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            {initialized
+              ? "Unlock your on-device AES-256 document wallet"
+              : "100% on-device encryption. Zero server access."}
+          </p>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="rounded-[28px] bg-[#FFFFFF] text-[#0C1419] p-6 space-y-4 shadow-2xl"
+          className="rounded-[28px] p-6 space-y-4 shadow-sm"
+          style={{
+            backgroundColor: "var(--bg-sheet)",
+            border: "1px solid var(--border-subtle)",
+          }}
         >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#92EC47] text-[#0C1419] flex items-center justify-center shrink-0">
-              {initialized ? <Lock className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+            <div
+              className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: "var(--accent-fab-bg)",
+                color: "var(--accent-fab-icon)",
+              }}
+            >
+              {initialized ? (
+                <Lock className="w-5 h-5" />
+              ) : (
+                <ShieldCheck className="w-5 h-5" />
+              )}
             </div>
             <div>
-              <h1 className="text-lg font-bold leading-snug">
-                {initialized ? "Unlock Your Vault" : "Create Encrypted Vault"}
-              </h1>
-              <p className="text-xs text-[#6B7482]">
-                {initialized
-                  ? "Encrypted locally with AES-256-GCM"
-                  : "100% on-device. Zero server access."}
+              <h2 className="text-lg font-bold leading-snug">
+                {initialized ? "Unlock Vault" : "Create Local Vault"}
+              </h2>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                AES-256-GCM • IndexedDB
               </p>
             </div>
           </div>
 
           {initialized && biometricEnabled && onUnlockBiometrics && (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 pt-1">
               <button
                 type="button"
                 disabled={busy}
@@ -111,20 +164,30 @@ export function LockGate({
                     setBusy(false);
                   }
                 }}
-                className="tap-press w-full py-3.5 rounded-full bg-[#326AFD] text-[#FFFFFF] text-base font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                className="tap-press w-full py-3.5 rounded-full text-base font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--accent-fab-bg)",
+                  color: "var(--accent-fab-icon)",
+                }}
               >
                 <Fingerprint className="w-5 h-5" />
                 <span>Unlock with Face ID / Fingerprint</span>
               </button>
-              <div className="text-xs text-center text-[#6B7482]">
-                or unlock with Vault PIN / Passphrase
+              <div
+                className="text-xs text-center"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                or enter your Vault PIN / Passphrase
               </div>
             </div>
           )}
 
           {!initialized && (
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-[#4B5563] block">
+              <label
+                className="text-sm font-semibold block"
+                style={{ color: "var(--text-secondary)" }}
+              >
                 Your Profile Name
               </label>
               <input
@@ -132,28 +195,46 @@ export function LockGate({
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
                 placeholder="e.g., Vikram"
-                className="w-full px-4 py-3 rounded-full bg-[#F3F5FA] text-base text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
+                className="w-full px-4 py-3 rounded-2xl text-base focus:outline-none"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
               />
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-[#4B5563] block">
-              {initialized ? "Vault PIN or Passphrase" : "Set Vault PIN or Passphrase"}
+            <label
+              className="text-sm font-semibold block"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              {initialized
+                ? "Vault PIN or Passphrase"
+                : "Set Vault PIN or Passphrase"}
             </label>
             <input
               type="password"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="Min 4 characters (PIN or password)"
+              placeholder="Min 4 characters"
               autoFocus
-              className="w-full px-4 py-3 rounded-full bg-[#F3F5FA] text-base text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
+              className="w-full px-4 py-3 rounded-2xl text-base focus:outline-none"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                color: "var(--text-primary)",
+                border: "1px solid var(--border-subtle)",
+              }}
             />
           </div>
 
           {!initialized && (
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-[#4B5563] block">
+              <label
+                className="text-sm font-semibold block"
+                style={{ color: "var(--text-secondary)" }}
+              >
                 Confirm PIN or Passphrase
               </label>
               <input
@@ -161,13 +242,18 @@ export function LockGate({
                 value={confirmPassphrase}
                 onChange={(e) => setConfirmPassphrase(e.target.value)}
                 placeholder="Re-enter PIN or password"
-                className="w-full px-4 py-3 rounded-full bg-[#F3F5FA] text-base text-[#0C1419] focus:outline-none focus:ring-2 focus:ring-[#326AFD]"
+                className="w-full px-4 py-3 rounded-2xl text-base focus:outline-none"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
               />
             </div>
           )}
 
           {error && (
-            <div className="rounded-2xl bg-[#FEF2F2] text-[#B91C1C] px-3.5 py-2 text-xs font-medium">
+            <div className="rounded-2xl bg-[#EF4444]/12 text-[#DC2626] px-4 py-2.5 text-sm font-medium">
               {error}
             </div>
           )}
@@ -175,23 +261,47 @@ export function LockGate({
           <button
             type="submit"
             disabled={busy}
-            className="tap-press w-full py-3 rounded-full bg-[#0C1419] text-[#FFFFFF] text-sm font-semibold disabled:opacity-60"
+            className="tap-press w-full py-3.5 rounded-full text-base font-semibold disabled:opacity-60"
+            style={
+              initialized && biometricEnabled
+                ? {
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }
+                : {
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }
+            }
           >
             {busy
               ? "Deriving AES-256 Key..."
               : initialized
-              ? "Unlock Vault"
+              ? "Unlock with PIN"
               : "Create Local Vault"}
           </button>
 
           {!initialized && (
-            <div className="pt-2 border-t border-[#E6EAF2] space-y-2">
-              <p className="text-xs text-[#6B7482] text-center">
+            <div
+              className="pt-3 space-y-2.5"
+              style={{ borderTop: "1px solid var(--border-subtle)" }}
+            >
+              <p
+                className="text-xs text-center"
+                style={{ color: "var(--text-secondary)" }}
+              >
                 Switching phones or restoring?
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {onImportBackupFile && (
-                  <label className="tap-press cursor-pointer py-2 px-3 rounded-full bg-[#F3F5FA] text-[#0C1419] text-xs font-semibold flex items-center justify-center gap-1.5">
+                  <label
+                    className="tap-press cursor-pointer py-2.5 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
                     <Upload className="w-3.5 h-3.5" />
                     <span>Import File</span>
                     <input
@@ -209,7 +319,11 @@ export function LockGate({
                   <button
                     type="button"
                     onClick={onRestoreFromDrive}
-                    className="tap-press py-2 px-3 rounded-full bg-[#F3F5FA] text-[#0C1419] text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className="tap-press py-2.5 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                    }}
                   >
                     <CloudDownload className="w-3.5 h-3.5" />
                     <span>Google Drive</span>
@@ -219,6 +333,13 @@ export function LockGate({
             </div>
           )}
         </form>
+      </div>
+
+      <div
+        className="text-center text-xs pb-2"
+        style={{ color: "var(--text-secondary)" }}
+      >
+        All scans &amp; OCR run locally on your device
       </div>
     </div>
   );
