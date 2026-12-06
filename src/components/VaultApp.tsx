@@ -401,17 +401,23 @@ export function VaultApp() {
       {/* SCREEN 1: HOME (Spatial Wallet Stack pinned cleanly toward top) */}
       {activeTab === "home" ? (
         <main className="flex-1 flex flex-col px-5 pt-2 pb-28 space-y-5">
-          {/* Hero Header */}
+          {/* Hero Header (Mixed-weight Plus Jakarta Sans matching "Your digital / ID wallet") */}
           <section className="space-y-1">
-            <h1
-              className="text-[32px] font-bold tracking-[-0.025em] leading-tight"
-              style={{ color: "var(--text-primary)" }}
-            >
-              My Vault
+            <h1 className="text-[32px] leading-[1.12] tracking-[-0.02em]">
+              <span
+                className="font-light"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Your digital
+              </span>
+              <br />
+              <span
+                className="font-bold"
+                style={{ color: "var(--text-primary)" }}
+              >
+                ID wallet
+              </span>
             </h1>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-              All your essential documents secure
-            </p>
           </section>
 
           {/* Optional Compact Biometric / Install Tip */}

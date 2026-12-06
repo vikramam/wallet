@@ -10,37 +10,37 @@ export function getCardStyle(type: DocType): {
   switch (type) {
     case "passport":
       return {
-        bg: "linear-gradient(135deg, #0D1528 0%, #192646 65%, #111A30 100%)",
+        bg: "linear-gradient(135deg, #091533 0%, #162E63 58%, #0E1F47 100%)",
         color: "#FFFFFF",
       };
     case "card":
       return {
-        bg: "linear-gradient(125deg, #646A75 0%, #2B2F37 42%, #14161B 100%)",
+        bg: "linear-gradient(125deg, #4B515E 0%, #232730 44%, #111318 100%)",
         color: "#FFFFFF",
       };
     case "aadhaar":
       return {
-        bg: "linear-gradient(135deg, #FFFFFF 0%, #E7F0FB 100%)",
+        bg: "linear-gradient(135deg, #FFFFFF 0%, #FFF7ED 55%, #EFF6FF 100%)",
         color: "#0F1115",
       };
     case "pan":
       return {
-        bg: "linear-gradient(135deg, #0D646B 0%, #154A6A 52%, #1C2F57 100%)",
-        color: "#FFFFFF",
+        bg: "linear-gradient(135deg, #E2F4FD 0%, #A9DCF9 55%, #79C4F2 100%)",
+        color: "#0C2A44",
       };
     case "rc":
       return {
-        bg: "linear-gradient(135deg, #065F46 0%, #0D9488 100%)",
+        bg: "linear-gradient(135deg, #064E3B 0%, #047857 55%, #0D9488 100%)",
         color: "#FFFFFF",
       };
     case "dl":
       return {
-        bg: "linear-gradient(135deg, #FEF3C7 0%, #FDE68A 55%, #FCD34D 100%)",
-        color: "#0F1115",
+        bg: "linear-gradient(135deg, #FEF3C7 0%, #FDE68A 55%, #F59E0B 100%)",
+        color: "#291802",
       };
     default:
       return {
-        bg: "linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 100%)",
+        bg: "linear-gradient(135deg, #F1F5F9 0%, #CBD5E1 100%)",
         color: "#0F1115",
       };
   }
@@ -60,152 +60,326 @@ export function SpatialCardArt({
     ? doc.primaryNumber || doc.maskedNumber
     : doc.maskedNumber || doc.primaryNumber;
 
+  const borderColor =
+    doc.type === "aadhaar"
+      ? "rgba(245, 158, 11, 0.35)"
+      : doc.type === "pan"
+      ? "rgba(14, 116, 144, 0.3)"
+      : doc.type === "dl"
+      ? "rgba(180, 83, 9, 0.35)"
+      : "rgba(255, 255, 255, 0.16)";
+
   return (
     <div
-      className="w-full h-full rounded-[18px] p-4 flex flex-col justify-between relative overflow-hidden"
-      style={{ background: bg, color }}
+      className="w-full h-full rounded-[20px] px-4 pt-2.5 pb-3.5 flex flex-col justify-between relative overflow-hidden"
+      style={{
+        background: bg,
+        color,
+        border: `1px solid ${borderColor}`,
+      }}
     >
-      {/* Subtle diagonal glass sheen */}
+      {/* Aadhaar Authentic Top Tricolor Ribbon */}
+      {doc.type === "aadhaar" && (
+        <div className="absolute top-0 left-0 right-0 h-1 flex">
+          <span className="flex-1 bg-[#FF9933]" />
+          <span className="flex-1 bg-[#FFFFFF]" />
+          <span className="flex-1 bg-[#138808]" />
+        </div>
+      )}
+
+      {/* Subtle Diagonal Glass Sheen */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            "linear-gradient(115deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.02) 42%, transparent 68%)",
+            "linear-gradient(115deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 40%, transparent 66%)",
         }}
       />
 
-      {/* Top Row */}
-      {doc.type === "aadhaar" ? (
-        <div className="relative z-10 flex items-start justify-between gap-2">
-          <div className="space-y-1">
-            <div className="text-base font-bold tracking-tight leading-none">
-              {doc.title}
-            </div>
-            <div className="flex gap-1 pt-0.5">
-              <span className="w-11 h-1 rounded-full bg-[#EF4444]" />
-              <span className="w-6 h-1 rounded-full bg-[#3B82F6]" />
-            </div>
-          </div>
-          <svg
-            className="w-8 h-8 text-[#E03E2D] shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-          >
-            <path d="M4 15a8 8 0 0 1 16 0M7 16a5 5 0 0 1 10 0M10 17a2 2 0 0 1 4 0" />
-            <path
-              d="M12 3v2M6 6l1.5 1.5M18 6l-1.5 1.5"
-              stroke="#F59E0B"
-            />
-          </svg>
-        </div>
-      ) : doc.type === "card" ? (
-        <div className="relative z-10 flex items-center justify-between gap-2">
-          <span className="text-base font-bold tracking-tight truncate">
+      {/* TOP PEEKING HEADER STRIP (always visible even when stacked behind other cards!) */}
+      <div
+        className={`relative z-10 flex items-center justify-between gap-2 ${
+          doc.type === "aadhaar" ? "pt-0.5" : ""
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-sm font-bold tracking-tight truncate">
             {doc.title}
           </span>
-          <div className="flex -space-x-2 shrink-0">
-            <span className="w-5 h-5 rounded-full bg-[#EA580C]" />
-            <span className="w-5 h-5 rounded-full bg-[#FACC15]/90" />
-          </div>
+          {profileName && (
+            <span className="text-xs opacity-70 truncate shrink-0">
+              • {profileName}
+            </span>
+          )}
         </div>
-      ) : (
-        <div className="relative z-10 flex items-center justify-between gap-2">
-          <span className="text-base font-bold tracking-tight truncate">
-            {doc.title}
-          </span>
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/15 font-medium shrink-0">
-            {profileName || doc.badge}
-          </span>
+
+        <span
+          className="text-xs font-semibold px-2.5 py-0.5 rounded-full shrink-0"
+          style={
+            doc.type === "aadhaar"
+              ? { backgroundColor: "rgba(224, 62, 45, 0.12)", color: "#B91C1C" }
+              : doc.type === "pan"
+              ? { backgroundColor: "rgba(12, 42, 68, 0.12)", color: "#0C2A44" }
+              : doc.type === "dl"
+              ? { backgroundColor: "rgba(41, 24, 2, 0.12)", color: "#451A03" }
+              : { backgroundColor: "rgba(255, 255, 255, 0.16)", color: "#FFFFFF" }
+          }
+        >
+          {doc.badge}
+        </span>
+      </div>
+
+      {/* REALISTIC MIDDLE + BOTTOM CARD DESIGN BY TYPE */}
+      {doc.type === "passport" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-semibold tracking-widest text-[#E6C675] uppercase">
+                Republic of India
+              </div>
+              <div className="text-xs text-white/70 mt-0.5">{doc.holderName}</div>
+            </div>
+            {/* Gold e-Passport Crest & Biometric Chip */}
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-5 rounded border border-[#E6C675]/60 flex items-center justify-center">
+                <span className="w-2.5 h-2.5 rounded-full border border-[#E6C675]" />
+              </div>
+              <svg
+                className="w-9 h-9 text-[#E6C675]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <ellipse cx="12" cy="12" rx="4.5" ry="9" />
+                <path d="M3 12h18" />
+              </svg>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-[#E6C675]/25 flex items-center justify-between gap-2">
+            <span className="font-mono text-sm font-bold tracking-wider text-white">
+              {displayNumber}
+            </span>
+            <span className="font-mono text-xs text-[#E6C675]/80 truncate">
+              P&lt;IND&lt;&lt;{doc.holderName.split(" ")[0]?.toUpperCase()}
+            </span>
+          </div>
         </div>
       )}
 
-      {/* Bottom Row */}
-      {doc.type === "aadhaar" ? (
-        <div className="relative z-10 flex items-end justify-between gap-2">
-          <div className="flex items-end gap-2 min-w-0">
-            <div className="w-8 h-9 rounded-lg bg-[#C7DCF5] flex items-center justify-center shrink-0">
+      {doc.type === "card" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="flex items-center justify-between">
+            {/* Gold EMV Chip + Contactless NFC Waves */}
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-6 rounded-md bg-gradient-to-br from-[#FDE68A] via-[#F59E0B] to-[#B45309] border border-amber-200/40 grid grid-cols-2 gap-px p-1">
+                <span className="border border-amber-900/35 rounded-[1px]" />
+                <span className="border border-amber-900/35 rounded-[1px]" />
+              </div>
               <svg
-                className="w-5 h-5 text-[#3B82F6]"
-                fill="currentColor"
+                className="w-5 h-5 text-white/70"
                 viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
               >
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+                <path d="M8.5 16.5a6 6 0 0 0 0-9" />
+                <path d="M12 19a9.5 9.5 0 0 0 0-14" />
               </svg>
             </div>
-            <div className="min-w-0">
-              <div className="text-xs opacity-70 truncate">{doc.holderName}</div>
-              <div className="font-mono text-sm font-bold tracking-wider truncate">
+            {/* Dual Mastercard / Card Network Circles */}
+            <div className="flex -space-x-2">
+              <span className="w-6 h-6 rounded-full bg-[#EA580C]" />
+              <span className="w-6 h-6 rounded-full bg-[#FACC15]/90" />
+            </div>
+          </div>
+
+          <div className="flex items-end justify-between gap-2">
+            <div>
+              <div className="font-mono text-sm font-bold tracking-widest text-white">
                 {displayNumber}
               </div>
+              <div className="text-xs text-white/70 mt-0.5 uppercase">
+                {doc.holderName}
+              </div>
             </div>
-          </div>
-          <div className="w-7 h-7 rounded bg-[#0F1115]/10 grid grid-cols-3 gap-0.5 p-1 shrink-0">
-            <span className="bg-[#0F1115]/70" />
-            <span />
-            <span className="bg-[#0F1115]/70" />
-            <span />
-            <span className="bg-[#0F1115]/70" />
-            <span />
-            <span className="bg-[#0F1115]/70" />
-            <span className="bg-[#0F1115]/70" />
-            <span className="bg-[#0F1115]/70" />
+            {doc.expiryDate && (
+              <div className="text-right">
+                <div className="text-xs text-white/60">VALID THRU</div>
+                <div className="font-mono text-xs font-semibold text-white">
+                  {doc.expiryDate}
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      ) : doc.type === "pan" ? (
-        <div className="relative z-10 flex items-end justify-between gap-2">
-          <div className="min-w-0 pb-0.5">
-            <div className="font-mono text-sm font-bold tracking-wider text-white/95 truncate">
-              {displayNumber}
+      )}
+
+      {doc.type === "aadhaar" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {/* Portrait Silhouette */}
+              <div className="w-10 h-12 rounded-lg bg-[#DBEAFE] border border-[#BFDBFE] flex items-center justify-center shrink-0">
+                <svg
+                  className="w-6 h-6 text-[#2563EB]"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <circle cx="12" cy="8.5" r="3.5" />
+                  <path d="M5 20c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#64748B]">
+                  GOVERNMENT OF INDIA
+                </div>
+                <div className="text-sm font-bold truncate mt-0.5">
+                  {doc.holderName}
+                </div>
+              </div>
             </div>
-            <div className="text-xs text-white/75 truncate mt-0.5">
-              {doc.holderName}
-            </div>
-          </div>
-          <div className="w-9 h-10 rounded-lg bg-[#E2E8F0] border border-white/40 flex items-center justify-center shrink-0">
+
+            {/* Sunburst Fingerprint Aadhaar Emblem */}
             <svg
-              className="w-6 h-6 text-[#334155]"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <circle cx="12" cy="8.5" r="3.5" />
-              <path d="M5 20c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5" />
-            </svg>
-          </div>
-        </div>
-      ) : doc.type === "card" ? (
-        <div className="relative z-10 flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xs text-white/70 truncate">{doc.holderName}</div>
-            <div className="font-mono text-sm text-white/95 font-bold tracking-wider truncate">
-              {displayNumber}
-            </div>
-          </div>
-          <div className="w-7 h-5 rounded bg-gradient-to-br from-amber-200 to-amber-500 opacity-90 shrink-0" />
-        </div>
-      ) : (
-        <div className="relative z-10 flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xs opacity-75 truncate">{doc.holderName}</div>
-            <div className="font-mono text-sm font-bold tracking-wider truncate mt-0.5">
-              {displayNumber}
-            </div>
-          </div>
-          {doc.type === "passport" && (
-            <svg
-              className="w-8 h-8 text-[#E6C675]/80 shrink-0"
+              className="w-9 h-9 text-[#E03E2D] shrink-0"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.5"
+              strokeWidth="1.8"
+            >
+              <path d="M4 15a8 8 0 0 1 16 0M7 16a5 5 0 0 1 10 0M10 17a2 2 0 0 1 4 0" />
+              <path d="M12 3v2M6 6l1.5 1.5M18 6l-1.5 1.5" stroke="#F59E0B" />
+            </svg>
+          </div>
+
+          <div className="flex items-end justify-between gap-2 pt-1">
+            <div className="font-mono text-base font-bold tracking-wider">
+              {displayNumber}
+            </div>
+            {/* Mini QR Matrix */}
+            <div className="w-8 h-8 rounded bg-[#0F1115]/10 grid grid-cols-3 gap-0.5 p-1 shrink-0">
+              <span className="bg-[#0F1115]/75" />
+              <span />
+              <span className="bg-[#0F1115]/75" />
+              <span />
+              <span className="bg-[#0F1115]/75" />
+              <span />
+              <span className="bg-[#0F1115]/75" />
+              <span className="bg-[#0F1115]/75" />
+              <span className="bg-[#0F1115]/75" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {doc.type === "pan" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold tracking-wide text-[#0369A1]">
+                INCOME TAX DEPARTMENT
+              </div>
+              <div className="text-sm font-bold mt-0.5 uppercase">
+                {doc.holderName}
+              </div>
+            </div>
+            {/* Ashoka / Tax Seal */}
+            <div className="w-8 h-8 rounded-full border-2 border-dashed border-[#0369A1]/45 flex items-center justify-center text-xs font-bold text-[#0369A1]">
+              IN
+            </div>
+          </div>
+
+          <div className="flex items-end justify-between gap-2">
+            <div>
+              <div className="text-xs text-[#0369A1] font-semibold">
+                Permanent Account Number
+              </div>
+              <div className="font-mono text-base font-bold tracking-widest mt-0.5">
+                {displayNumber}
+              </div>
+            </div>
+            <div className="w-10 h-11 rounded-lg bg-[#FFFFFF]/80 border border-[#0284C7]/35 flex items-center justify-center shrink-0">
+              <svg
+                className="w-6 h-6 text-[#0C4A6E]"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="8.5" r="3.5" />
+                <path d="M5 20c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {doc.type === "rc" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-semibold text-[#A7F3D0]">
+                PARIVAHAN • REGISTRATION
+              </div>
+              <div className="text-sm font-bold mt-0.5">{doc.holderName}</div>
+            </div>
+            <div className="w-8 h-6 rounded bg-gradient-to-br from-[#FDE68A] to-[#D97706] border border-amber-200/40 shrink-0" />
+          </div>
+
+          <div className="flex items-end justify-between gap-2">
+            <div className="inline-flex items-center rounded-lg bg-white text-[#0F1115] overflow-hidden shadow-sm">
+              <span className="px-1.5 py-1 bg-[#1D4ED8] text-white text-xs font-bold">
+                IND
+              </span>
+              <span className="px-2.5 py-1 font-mono text-sm font-bold tracking-wider">
+                {displayNumber}
+              </span>
+            </div>
+            <span className="text-xs font-semibold text-[#A7F3D0]">
+              {doc.statusLabel}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {doc.type === "dl" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-bold text-[#78350F]">
+                RTO • SARATHI INDIA
+              </div>
+              <div className="text-sm font-bold mt-0.5">{doc.holderName}</div>
+            </div>
+            <div className="w-8 h-6 rounded bg-gradient-to-br from-[#FEF9C3] to-[#D97706] border border-amber-800/30 shrink-0" />
+          </div>
+
+          <div className="flex items-end justify-between gap-2">
+            <div className="font-mono text-sm font-bold tracking-wider">
+              {displayNumber}
+            </div>
+            <svg
+              className="w-7 h-7 text-[#78350F]/60 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
             >
               <circle cx="12" cy="12" r="9" />
-              <ellipse cx="12" cy="12" rx="4.5" ry="9" />
-              <path d="M3 12h18" />
+              <circle cx="12" cy="12" r="2.5" />
+              <path d="M3 12h6.5M14.5 12H21M12 14.5V21" />
             </svg>
-          )}
+          </div>
+        </div>
+      )}
+
+      {doc.type === "other" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="text-xs opacity-75">{doc.holderName}</div>
+          <div className="font-mono text-sm font-bold tracking-wider">
+            {displayNumber}
+          </div>
         </div>
       )}
     </div>

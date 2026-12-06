@@ -182,7 +182,7 @@ export function DocumentDetailModal({
           {/* Card Hero */}
           <div className="flex justify-center">
             <div
-              className="w-[272px] h-[168px] rounded-[18px]"
+              className="w-full max-w-[320px] h-[184px] rounded-[20px]"
               style={{ boxShadow: "var(--card-shadow)" }}
             >
               <SpatialCardArt

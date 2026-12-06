@@ -101,11 +101,13 @@ export function VaultCategoriesView({
     <div className="flex-1 flex flex-col pt-2 pb-28 space-y-4">
       {/* Header Block */}
       <section className="px-6 space-y-2">
-        <h1
-          className="text-[32px] font-bold tracking-[-0.025em] leading-tight"
-          style={{ color: "var(--text-primary)" }}
-        >
-          Vault
+        <h1 className="text-[32px] leading-[1.12] tracking-[-0.02em]">
+          <span className="font-light" style={{ color: "var(--text-secondary)" }}>
+            Your{" "}
+          </span>
+          <span className="font-bold" style={{ color: "var(--text-primary)" }}>
+            Vault
+          </span>
         </h1>
 
         <div className="flex items-center justify-between gap-2">

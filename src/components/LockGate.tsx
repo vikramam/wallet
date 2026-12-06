@@ -99,15 +99,24 @@ export function LockGate({
       {/* Hero + Auth Sheet */}
       <div className="my-auto py-6 space-y-6">
         <div className="space-y-1.5">
-          <h1
-            className="text-[32px] font-bold tracking-[-0.025em] leading-tight"
-            style={{ color: "var(--text-primary)" }}
-          >
-            {initialized ? "Welcome Back" : "My Vault"}
+          <h1 className="text-[32px] leading-[1.12] tracking-[-0.02em]">
+            <span
+              className="font-light"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              Your digital
+            </span>
+            <br />
+            <span
+              className="font-bold"
+              style={{ color: "var(--text-primary)" }}
+            >
+              ID wallet
+            </span>
           </h1>
           <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
             {initialized
-              ? "Unlock your on-device AES-256 document wallet"
+              ? "Unlock your on-device AES-256 vault"
               : "100% on-device encryption. Zero server access."}
           </p>
         </div>

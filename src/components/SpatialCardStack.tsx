@@ -45,7 +45,10 @@ export function SpatialCardStack({
     setActiveIndex(initial);
   }, [n]);
 
-  // Continuous smooth lerped animation loop (no pastel backing cards)
+  // Generous vertical peek (38-42px per card) so every back card's title & badge is 100% readable & clickable!
+  const stepY = n <= 4 ? 42 : 36;
+  const stepX = n <= 4 ? 6 : 4;
+
   useEffect(() => {
     if (n === 0) return;
     let rafId = 0;
@@ -70,11 +73,9 @@ export function SpatialCardStack({
         if (el) {
           el.style.zIndex = "20";
           el.style.opacity = "1";
-          el.style.transform = "translate3d(18px, 8px, 0) scale(1)";
+          el.style.transform = "translate3d(0px, 0px, 0) scale(1)";
         }
       } else {
-        const stepX = n <= 3 ? 22 : Math.max(14, Math.floor(64 / (n - 1)));
-        const stepY = n <= 3 ? 32 : Math.max(22, Math.floor(96 / (n - 1)));
         const frontX = (n - 1) * stepX;
         const frontY = (n - 1) * stepY;
 
@@ -91,16 +92,16 @@ export function SpatialCardStack({
 
           if (rel > n - 0.72) {
             const exitT = n - rel;
-            tx = frontX + exitT * 68;
-            ty = frontY + exitT * 18;
-            scale = 1 - exitT * 0.14;
+            tx = frontX + exitT * 36;
+            ty = frontY + exitT * 48;
+            scale = 1 - exitT * 0.12;
             opacity = Math.max(0, 1 - exitT / 0.55);
             z = 35;
           } else {
             const pos = Math.max(0, n - 1 - rel);
             tx = pos * stepX;
             ty = pos * stepY;
-            scale = 1 - rel * 0.02;
+            scale = 1 - rel * 0.018;
             opacity =
               rel > n - 1.0 ? Math.max(0, (n - 0.72 - rel) / 0.28) : 1;
             z = Math.round(10 + pos * 4);
@@ -119,9 +120,8 @@ export function SpatialCardStack({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [n]);
+  }, [n, stepX, stepY]);
 
-  // Pointer/Touch drag + Wheel smooth scrolling (reversed scroll direction per user request)
   const dragStartRef = useRef({ x: 0, y: 0, pos: 0, move: 0 });
   const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -191,8 +191,8 @@ export function SpatialCardStack({
     targetPosRef.current = Math.round(targetPosRef.current) + diff;
   }
 
-  // Stage height scales cleanly with number of stacked cards
-  const stageHeight = n <= 1 ? 190 : 176 + Math.min(n - 1, 3) * 32;
+  const cardHeight = 180;
+  const stageHeight = n <= 1 ? cardHeight + 8 : cardHeight + (n - 1) * stepY + 12;
 
   return (
     <div className="space-y-3">
@@ -203,7 +203,7 @@ export function SpatialCardStack({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         style={{ height: `${stageHeight}px` }}
-        className="relative w-full max-w-[360px] mx-auto select-none touch-none cursor-grab active:cursor-grabbing"
+        className="relative w-full select-none touch-none cursor-grab active:cursor-grabbing"
       >
         {stackCards.map((doc, idx) => (
           <div
@@ -220,8 +220,13 @@ export function SpatialCardStack({
                 focusCard(idx);
               }
             }}
-            className="cascade-card absolute left-[4px] top-0 w-[272px] h-[168px] rounded-[20px] cursor-pointer"
-            style={{ boxShadow: "var(--card-shadow)" }}
+            style={{
+              height: `${cardHeight}px`,
+              width: n > 1 ? `calc(100% - ${(n - 1) * stepX}px)` : "100%",
+              boxShadow: "var(--card-shadow)",
+              transformOrigin: "top center",
+            }}
+            className="cascade-card absolute left-0 top-0 rounded-[20px] cursor-pointer"
           >
             <SpatialCardArt
               doc={doc}
