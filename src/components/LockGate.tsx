@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CloudDownload, Fingerprint, Lock, ShieldCheck, Upload } from "lucide-react";
 
 interface LockGateProps {
@@ -31,6 +31,21 @@ export function LockGate({
   const [ownerName, setOwnerName] = useState("Me");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // Lock root html/body scroll while LockGate is mounted (prevents iOS Safari/PWA rubber-band scroll)
+  useEffect(() => {
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyOverscroll = document.body.style.overscrollBehavior;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -65,7 +80,7 @@ export function LockGate({
   return (
     <div
       data-theme={theme}
-      className="theme-shell max-w-md mx-auto h-[100dvh] overflow-hidden flex flex-col justify-between px-6 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-colors duration-300"
+      className="theme-shell fixed inset-0 z-40 max-w-md mx-auto overflow-hidden overscroll-none touch-none flex flex-col justify-between px-6 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-colors duration-300"
       style={{
         backgroundColor: "var(--bg-canvas)",
         color: "var(--text-primary)",
