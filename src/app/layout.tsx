@@ -29,7 +29,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#FFFFFF",
+  themeColor: "#F8F9FB",
 };
 
 export default function RootLayout({
@@ -39,7 +39,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={jakarta.variable}>
-      <body className="font-sans antialiased bg-[#F8FAFC] text-[#0C1419] min-h-screen">
+      <body className="font-sans antialiased bg-[#F8F9FB] text-[#0F1115] min-h-screen">
         {children}
       </body>
     </html>

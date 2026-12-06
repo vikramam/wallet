@@ -2,43 +2,71 @@
 
 @layer base {
   html {
-    font-size: 17px;
-  }
-
-  @media (min-width: 768px) {
-    html {
-      font-size: 16px;
-    }
+    font-size: 16px;
   }
 
   html,
   body {
-    background-color: #ffffff;
-    color: #0c1419;
+    background-color: #f8f9fb;
+    color: #0f1115;
     -webkit-tap-highlight-color: transparent;
   }
 }
 
-.stack-ease {
-  transition: all 380ms cubic-bezier(0.32, 0.72, 0, 1);
+.theme-shell[data-theme="light"] {
+  --bg-canvas: #f8f9fb;
+  --bg-sheet: #ffffff;
+  --bg-card: #f2f4f7;
+  --bg-thumb: #e8ecf3;
+  --text-primary: #0f1115;
+  --text-secondary: #6b7280;
+  --accent-fab-bg: #0f1115;
+  --accent-fab-icon: #ffffff;
+  --dock-bg: #0f1115;
+  --dock-border: transparent;
+  --dock-active: #ffffff;
+  --dock-inactive: #8e95a2;
+  --alert-bg: #fef3c7;
+  --alert-border: #fde68a;
+  --alert-text: #92400e;
+  --badge-more-bg: #0f1115;
+  --badge-more-text: #ffffff;
+  --card-shadow: 0 18px 34px rgba(15, 23, 42, 0.22);
+  --border-subtle: rgba(15, 17, 21, 0.08);
+}
+
+.theme-shell[data-theme="dark"] {
+  --bg-canvas: #0b0d12;
+  --bg-sheet: #12151e;
+  --bg-card: #1c202b;
+  --bg-thumb: #252a38;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --accent-fab-bg: #ffffff;
+  --accent-fab-icon: #0f1115;
+  --dock-bg: rgba(30, 34, 45, 0.85);
+  --dock-border: rgba(255, 255, 255, 0.12);
+  --dock-active: #ffffff;
+  --dock-inactive: #7c8494;
+  --alert-bg: rgba(245, 158, 11, 0.14);
+  --alert-border: rgba(245, 158, 11, 0.35);
+  --alert-text: #fbbf24;
+  --badge-more-bg: #ffffff;
+  --badge-more-text: #0f1115;
+  --card-shadow: 0 22px 44px rgba(0, 0, 0, 0.58);
+  --border-subtle: rgba(255, 255, 255, 0.09);
+}
+
+.cascade-card {
+  will-change: transform, opacity;
+}
+
+.fan-bg-card {
+  will-change: transform;
 }
 
 .tap-press:active {
-  transform: scale(0.97);
-}
-
-.card-gloss::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    125deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.03) 38%,
-    rgba(0, 0, 0, 0.04) 100%
-  );
-  border-radius: inherit;
+  transform: scale(0.965);
 }
 
 .no-scrollbar::-webkit-scrollbar {
