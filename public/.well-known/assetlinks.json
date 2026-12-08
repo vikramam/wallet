@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.wallet_eight_kappa.twa",
+      "sha256_cert_fingerprints": [
+        "C3:BC:95:AD:F2:AE:55:24:8F:12:9C:62:BC:48:3C:5F:B1:B8:D6:71:D4:C1:AE:80:21:B7:8F:EE:E0:52:DB:AD"
+      ]
+    }
+  }
+]
