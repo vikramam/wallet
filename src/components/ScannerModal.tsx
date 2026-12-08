@@ -1,7 +1,18 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, ImagePlus, RotateCcw, Sparkles, X } from "lucide-react";
+import {
+  Camera,
+  ChevronLeft,
+  ImagePlus,
+  Landmark,
+  Pencil,
+  RotateCcw,
+  ScanLine,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import {
   classifyAndExtractDocument,
@@ -9,6 +20,11 @@ import {
   formatAadhaarGroups,
   type ParsedDocumentDraft,
 } from "@/lib/doc-parsers";
+import {
+  BANK_ACCOUNT_TYPES,
+  detectBankTheme,
+  maskAccountNumber,
+} from "@/lib/bank-themes";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { runLocalDocumentScan } from "@/lib/ocr-client";
 
@@ -24,14 +40,15 @@ interface ScannerModalProps {
   ) => Promise<void>;
 }
 
-const DOC_TYPE_OPTIONS: Array<{ type: DocType; label: string }> = [
-  { type: "aadhaar", label: "Aadhaar" },
-  { type: "passport", label: "Passport" },
-  { type: "pan", label: "PAN" },
-  { type: "dl", label: "Driving Lic." },
-  { type: "rc", label: "Vehicle RC" },
-  { type: "card", label: "Bank Card" },
-  { type: "other", label: "Other" },
+const DOC_TYPE_OPTIONS: Array<{ type: DocType; label: string; hint: string }> = [
+  { type: "aadhaar", label: "Aadhaar", hint: "UID, DOB, Address" },
+  { type: "pan", label: "PAN Card", hint: "PAN, Father, DOB" },
+  { type: "passport", label: "Passport", hint: "No., Expiry, Place" },
+  { type: "dl", label: "Driving Lic.", hint: "DL No., Class, Blood" },
+  { type: "rc", label: "Vehicle RC", hint: "Reg No., Fuel, Valid" },
+  { type: "card", label: "Debit / Credit Card", hint: "Card No., Expiry, CVV" },
+  { type: "bank", label: "Bank Account", hint: "A/C No., IFSC, Branch" },
+  { type: "other", label: "Other ID", hint: "Custom ID fields" },
 ];
 
 export function ScannerModal({
@@ -41,7 +58,7 @@ export function ScannerModal({
   onClose,
   onSave,
 }: ScannerModalProps) {
-  const [step, setStep] = useState<"capture" | "review">("capture");
+  const [step, setStep] = useState<"quick" | "capture" | "manual-pick" | "review">("quick");
   const [preferredType, setPreferredType] = useState<DocType | undefined>(undefined);
   const [profileId, setProfileId] = useState<string>(defaultProfileId);
 
@@ -56,6 +73,7 @@ export function ScannerModal({
   const [rawOcrLines, setRawOcrLines] = useState<string[]>([]);
   const [showRawOcr, setShowRawOcr] = useState(false);
   const [draft, setDraft] = useState<ParsedDocumentDraft | null>(null);
+  const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Live camera state
@@ -156,6 +174,7 @@ export function ScannerModal({
         preferredType
       );
       setDraft(parsed);
+      setConfirmAccountNumber("");
 
       // Suggest profile if holder name matches a family member
       const holderLower = parsed.holderName.toLowerCase();
@@ -174,6 +193,7 @@ export function ScannerModal({
           : "Could not auto-extract text."
       );
       setDraft(classifyAndExtractDocument([], null, preferredType));
+      setConfirmAccountNumber("");
       setStep("review");
     } finally {
       setScanning(false);
@@ -181,14 +201,101 @@ export function ScannerModal({
     }
   }
 
-  function startManualEntry() {
-    setDraft(classifyAndExtractDocument([], null, preferredType || "aadhaar"));
+  function startManualEntry(typeOverride?: DocType) {
+    const targetType = typeOverride || preferredType || "aadhaar";
+    setPreferredType(targetType);
+    setScanError("");
+    setConfirmAccountNumber("");
+    const manualDraft = classifyAndExtractDocument([], null, targetType);
+    setDraft({
+      ...manualDraft,
+      ocrSource: "manual",
+    });
     setStep("review");
+  }
+
+  function getBankFieldValue(key: string): string {
+    return draft?.fields.find((f) => f.key === key)?.value || "";
+  }
+
+  function setBankFieldValue(key: string, value: string) {
+    if (!draft) return;
+    const nextFields = draft.fields.map((f) =>
+      f.key === key
+        ? {
+            ...f,
+            value,
+            maskedValue: key === "account_no" ? maskAccountNumber(value) : f.maskedValue,
+          }
+        : f
+    );
+
+    let nextTitle = draft.title;
+    let nextBadge = draft.badge;
+    let nextIssuer = draft.issuer;
+    let nextStatus = draft.statusLabel;
+
+    if (key === "ifsc") {
+      const upperIfsc = value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11);
+      const bankIdx = nextFields.findIndex((f) => f.key === "bank_name");
+      const ifscIdx = nextFields.findIndex((f) => f.key === "ifsc");
+      if (ifscIdx >= 0) nextFields[ifscIdx] = { ...nextFields[ifscIdx], value: upperIfsc };
+      const detected = detectBankTheme(upperIfsc);
+      if (detected.id !== "generic") {
+        if (bankIdx >= 0) nextFields[bankIdx] = { ...nextFields[bankIdx], value: detected.bankName };
+        nextTitle = detected.bankName;
+      }
+      nextStatus = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(upperIfsc)
+        ? "IFSC Valid"
+        : "Verify IFSC";
+    }
+
+    if (key === "bank_name") {
+      nextTitle = value.trim() || "Bank Account";
+    }
+
+    if (key === "account_type") {
+      nextBadge = value || "Savings";
+    }
+
+    const bankLabel =
+      nextFields.find((f) => f.key === "bank_name")?.value || nextTitle || "Bank";
+    const accTypeLabel =
+      nextFields.find((f) => f.key === "account_type")?.value || nextBadge || "Savings";
+    nextIssuer = `${bankLabel.toUpperCase()} • ${accTypeLabel.toUpperCase()}`;
+
+    setDraft({
+      ...draft,
+      title: nextTitle,
+      badge: nextBadge,
+      issuer: nextIssuer,
+      statusLabel: nextStatus,
+      fields: nextFields,
+    });
   }
 
   async function handleSaveDocument(e: React.FormEvent) {
     e.preventDefault();
     if (!draft) return;
+
+    if (draft.type === "bank") {
+      const cleanAcc = draft.primaryNumber.replace(/\s+/g, "");
+      const cleanConfirm = confirmAccountNumber.replace(/\s+/g, "");
+      if (!cleanAcc) {
+        setScanError("Please enter the Account Number.");
+        return;
+      }
+      if (cleanAcc !== cleanConfirm) {
+        setScanError("Account Number and Confirm Account Number must match.");
+        return;
+      }
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter the Account Holder Name.");
+        return;
+      }
+    }
+
+    setScanError("");
     setSaving(true);
     try {
       const now = Date.now();
@@ -223,17 +330,69 @@ export function ScannerModal({
   }
 
   return (
-    <div className="fixed inset-0 z-40 bg-[#0C1419]/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full max-w-md bg-[#FFFFFF] rounded-t-[28px] sm:rounded-[28px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          stopCamera();
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+    >
+      <div
+        className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl modal-sheet-in"
+        style={{
+          backgroundColor: "var(--bg-sheet)",
+          color: "var(--text-primary)",
+          border: "1px solid var(--border-subtle)",
+        }}
+      >
         {/* Header */}
-        <div className="px-5 pt-5 pb-3 flex items-center justify-between border-b border-[#E6EAF2]">
-          <div>
-            <h2 className="text-lg font-bold text-[#0C1419]">
-              {step === "capture" ? "Scan Document Locally" : "Verify Extracted Data"}
-            </h2>
-            <p className="text-xs text-[#6B7482]">
-              100% on-device QR + PP-OCR — zero cloud upload
-            </p>
+        <div
+          className="px-5 pt-5 pb-3 flex items-center justify-between gap-2"
+          style={{ borderBottom: "1px solid var(--border-subtle)" }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {step !== "quick" && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopCamera();
+                  setScanError("");
+                  if (step === "review") {
+                    setStep(draft?.ocrSource === "manual" ? "manual-pick" : "capture");
+                  } else {
+                    setStep("quick");
+                  }
+                }}
+                aria-label="Back"
+                className="tap-press w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                {step === "quick"
+                  ? "Add Document"
+                  : step === "manual-pick"
+                  ? "Select ID Type"
+                  : step === "capture"
+                  ? "Scan Document Locally"
+                  : draft?.ocrSource === "manual"
+                  ? `Enter ${draft.title}`
+                  : "Verify Extracted Data"}
+              </h2>
+              <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                {step === "manual-pick"
+                  ? "Choose an ID to enter its specific fields"
+                  : "100% on-device QR + PP-OCR — zero cloud upload"}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -241,29 +400,191 @@ export function ScannerModal({
               stopCamera();
               onClose();
             }}
-            className="tap-press w-9 h-9 rounded-full bg-[#F3F5FA] text-[#0C1419] flex items-center justify-center"
+            className="tap-press w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-primary)",
+            }}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4">
-          {step === "capture" ? (
+          {step === "quick" ? (
+            <>
+              {/* Asymmetric Bento Grid (Option A) */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStep("capture")}
+                  className="tap-press rounded-[22px] p-4 text-left text-white flex flex-col justify-between min-h-[148px] shadow-lg"
+                  style={{
+                    background: "linear-gradient(155deg, #24354F 0%, #172336 100%)",
+                  }}
+                >
+                  <div className="w-9 h-9 rounded-2xl bg-white/15 flex items-center justify-center">
+                    <ScanLine className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-base font-bold leading-tight">Scan ID</div>
+                    <div className="text-[11px] text-white/75 mt-1">
+                      Camera, Photo or QR
+                    </div>
+                  </div>
+                </button>
+
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => startManualEntry("bank")}
+                    className="tap-press flex-1 rounded-[20px] px-3.5 py-3 text-left flex items-center gap-2.5"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <span className="w-8 h-8 rounded-xl bg-[#0891B2] text-white flex items-center justify-center shrink-0">
+                      <Landmark className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">Bank Account</div>
+                      <div
+                        className="text-[10px] truncate"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        IFSC + A/C No
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setStep("manual-pick")}
+                    className="tap-press flex-1 rounded-[20px] px-3.5 py-3 text-left flex items-center gap-2.5"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <span
+                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: "var(--bg-sheet)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">Manual Entry</div>
+                      <div
+                        className="text-[10px] truncate"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        Pick any ID type
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick-Pick Horizontal Pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                {DOC_TYPE_OPTIONS.filter((o) => o.type !== "bank").map((opt) => (
+                  <button
+                    key={opt.type}
+                    type="button"
+                    onClick={() => startManualEntry(opt.type)}
+                    className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold shrink-0"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* 100% On-Device Privacy Trust Bar */}
+              <div
+                className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5"
+                style={{
+                  backgroundColor: "rgba(16, 185, 129, 0.1)",
+                  border: "1px solid rgba(16, 185, 129, 0.24)",
+                }}
+              >
+                <ShieldCheck className="w-4 h-4 text-[#059669] shrink-0" />
+                <p className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
+                  <strong className="text-[#059669]">100% On-Device:</strong> Scanned &amp; encrypted locally. Your documents never leave this phone.
+                </p>
+              </div>
+            </>
+          ) : step === "manual-pick" ? (
+            <>
+              <div className="grid grid-cols-2 gap-2.5">
+                {DOC_TYPE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.type}
+                    type="button"
+                    onClick={() => startManualEntry(opt.type)}
+                    className="tap-press rounded-2xl p-3.5 text-left space-y-1 transition"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div className="text-sm font-bold leading-tight truncate">
+                      {opt.label}
+                    </div>
+                    <div
+                      className="text-[11px] truncate"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {opt.hint}
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5"
+                style={{
+                  backgroundColor: "rgba(16, 185, 129, 0.1)",
+                  border: "1px solid rgba(16, 185, 129, 0.24)",
+                }}
+              >
+                <ShieldCheck className="w-4 h-4 text-[#059669] shrink-0" />
+                <p className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
+                  <strong className="text-[#059669]">100% On-Device:</strong> Stored AES-256 encrypted locally on this device only.
+                </p>
+              </div>
+            </>
+          ) : step === "capture" ? (
             <>
               {/* Optional Doc Type Hint */}
               <div className="space-y-2">
-                <span className="text-xs font-semibold text-[#4B5563]">
+                <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
                   Document Type (Optional — auto-detected)
                 </span>
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                   <button
                     type="button"
                     onClick={() => setPreferredType(undefined)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
+                    style={
                       !preferredType
-                        ? "bg-[#0C1419] text-[#FFFFFF]"
-                        : "bg-[#F3F5FA] text-[#0C1419]"
-                    }`}
+                        ? {
+                            backgroundColor: "var(--accent-fab-bg)",
+                            color: "var(--accent-fab-icon)",
+                          }
+                        : {
+                            backgroundColor: "var(--bg-card)",
+                            color: "var(--text-primary)",
+                          }
+                    }
                   >
                     Auto
                   </button>
@@ -272,11 +593,15 @@ export function ScannerModal({
                       key={opt.type}
                       type="button"
                       onClick={() => setPreferredType(opt.type)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 ${
+                      className="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition"
+                      style={
                         preferredType === opt.type
-                          ? "bg-[#326AFD] text-[#FFFFFF]"
-                          : "bg-[#F3F5FA] text-[#0C1419]"
-                      }`}
+                          ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                          : {
+                              backgroundColor: "var(--bg-card)",
+                              color: "var(--text-primary)",
+                            }
+                      }
                     >
                       {opt.label}
                     </button>
@@ -286,7 +611,7 @@ export function ScannerModal({
 
               {/* Live Camera Preview or Viewfinder */}
               {cameraOpen ? (
-                <div className="relative rounded-[22px] overflow-hidden bg-[#0C1419] aspect-[1.58/1]">
+                <div className="relative rounded-[22px] overflow-hidden bg-[#0B0D12] aspect-[1.58/1]">
                   <video
                     ref={videoRef}
                     playsInline
@@ -298,42 +623,48 @@ export function ScannerModal({
                     <button
                       type="button"
                       onClick={stopCamera}
-                      className="px-3.5 py-2 rounded-full bg-[#0C1419]/80 text-[#FFFFFF] text-xs font-semibold"
+                      className="px-3.5 py-2 rounded-full bg-black/75 text-white text-xs font-semibold"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={captureFrameFromLiveCamera}
-                      className="px-5 py-2 rounded-full bg-[#92EC47] text-[#0C1419] text-xs font-bold shadow"
+                      className="px-5 py-2 rounded-full bg-[#92EC47] text-[#0F1115] text-xs font-bold shadow"
                     >
                       Capture Card
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-[22px] border-2 border-dashed border-[#326AFD]/40 bg-[#F3F5FA] p-5 text-center space-y-2.5">
-                  <div className="w-11 h-11 rounded-full bg-[#326AFD] text-[#FFFFFF] flex items-center justify-center mx-auto">
+                <div
+                  className="rounded-[22px] border-2 border-dashed border-[#326AFD]/45 p-5 text-center space-y-2.5"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="w-11 h-11 rounded-full bg-[#326AFD] text-white flex items-center justify-center mx-auto">
                     <Sparkles className="w-5 h-5" />
                   </div>
                   <div className="text-sm font-semibold">
                     {scanning ? scanStatus : "Scan Front Side or QR Code"}
                   </div>
-                  <p className="text-xs text-[#6B7482]">
+                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                     Works in Airplane Mode. Aadhaar Secure QR &amp; Passport MRZ auto-validate.
                   </p>
                 </div>
               )}
 
               {scanError && (
-                <div className="rounded-2xl bg-[#FEF2F2] text-[#B91C1C] px-3.5 py-2.5 text-xs font-medium">
+                <div
+                  className="rounded-2xl px-3.5 py-2.5 text-xs font-medium"
+                  style={{ backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#EF4444" }}
+                >
                   {scanError}
                 </div>
               )}
 
               {/* Capture Actions */}
               <div className="grid grid-cols-2 gap-2.5">
-                <label className="tap-press cursor-pointer py-3.5 px-3 rounded-full bg-[#326AFD] text-[#FFFFFF] text-sm font-semibold flex items-center justify-center gap-2">
+                <label className="tap-press cursor-pointer py-3.5 px-3 rounded-full bg-[#326AFD] text-white text-sm font-semibold flex items-center justify-center gap-2">
                   <Camera className="w-4 h-4" />
                   <span>Native Camera</span>
                   <input
@@ -350,7 +681,13 @@ export function ScannerModal({
                   />
                 </label>
 
-                <label className="tap-press cursor-pointer py-3.5 px-3 rounded-full bg-[#0C1419] text-[#FFFFFF] text-sm font-semibold flex items-center justify-center gap-2">
+                <label
+                  className="tap-press cursor-pointer py-3.5 px-3 rounded-full text-sm font-semibold flex items-center justify-center gap-2"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
                   <ImagePlus className="w-4 h-4" />
                   <span>Gallery / File</span>
                   <input
@@ -378,10 +715,13 @@ export function ScannerModal({
                 </button>
                 <button
                   type="button"
-                  onClick={startManualEntry}
-                  className="text-xs font-semibold text-[#6B7482] hover:text-[#0C1419]"
+                  onClick={() => startManualEntry()}
+                  className="text-xs font-semibold hover:opacity-80"
+                  style={{ color: "var(--text-secondary)" }}
                 >
-                  Enter Manually →
+                  {preferredType === "bank"
+                    ? "Enter Bank Details Manually →"
+                    : "Enter Manually →"}
                 </button>
               </div>
             </>
@@ -389,13 +729,16 @@ export function ScannerModal({
             draft && (
               <form onSubmit={handleSaveDocument} className="space-y-4">
                 {scanError && (
-                  <div className="rounded-2xl bg-[#FEF2F2] text-[#B91C1C] px-3.5 py-2.5 text-xs font-medium">
+                  <div
+                    className="rounded-2xl px-3.5 py-2.5 text-xs font-medium"
+                    style={{ backgroundColor: "rgba(239, 68, 68, 0.14)", color: "#EF4444" }}
+                  >
                     {scanError}
                   </div>
                 )}
                 {/* Profile Assign */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#4B5563]">
+                  <label className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
                     Assign to Family Member / Asset
                   </label>
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
@@ -404,11 +747,18 @@ export function ScannerModal({
                         key={p.id}
                         type="button"
                         onClick={() => setProfileId(p.id)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
+                        className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
+                        style={
                           profileId === p.id
-                            ? "bg-[#0C1419] text-[#FFFFFF]"
-                            : "bg-[#F3F5FA] text-[#0C1419]"
-                        }`}
+                            ? {
+                                backgroundColor: "var(--accent-fab-bg)",
+                                color: "var(--accent-fab-icon)",
+                              }
+                            : {
+                                backgroundColor: "var(--bg-card)",
+                                color: "var(--text-primary)",
+                              }
+                        }
                       >
                         {p.name}
                       </button>
@@ -418,7 +768,13 @@ export function ScannerModal({
 
                 {/* Front + Back Thumbnail Chips */}
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-2xl bg-[#F3F5FA] p-2.5 text-xs space-y-1.5">
+                  <div
+                    className="rounded-2xl p-2.5 text-xs space-y-1.5"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
                     <div className="font-semibold">Front Image</div>
                     {frontPreviewUrl ? (
                       <img
@@ -427,7 +783,13 @@ export function ScannerModal({
                         className="w-full h-20 object-cover rounded-xl"
                       />
                     ) : (
-                      <label className="cursor-pointer block py-4 text-center rounded-xl border border-dashed border-[#CBD5E1] text-[#6B7482]">
+                      <label
+                        className="cursor-pointer block py-4 text-center rounded-xl border border-dashed"
+                        style={{
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-secondary)",
+                        }}
+                      >
                         + Add Front
                         <input
                           type="file"
@@ -443,7 +805,13 @@ export function ScannerModal({
                     )}
                   </div>
 
-                  <div className="rounded-2xl bg-[#F3F5FA] p-2.5 text-xs space-y-1.5">
+                  <div
+                    className="rounded-2xl p-2.5 text-xs space-y-1.5"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
                     <div className="font-semibold">Back Image (Optional)</div>
                     {backPreviewUrl ? (
                       <img
@@ -452,7 +820,13 @@ export function ScannerModal({
                         className="w-full h-20 object-cover rounded-xl"
                       />
                     ) : (
-                      <label className="cursor-pointer block py-4 text-center rounded-xl border border-dashed border-[#CBD5E1] text-[#6B7482]">
+                      <label
+                        className="cursor-pointer block py-4 text-center rounded-xl border border-dashed"
+                        style={{
+                          borderColor: "var(--border-subtle)",
+                          color: "var(--text-secondary)",
+                        }}
+                      >
                         + Add Back
                         <input
                           type="file"
@@ -470,10 +844,19 @@ export function ScannerModal({
                 </div>
 
                 {/* Editable Core Info */}
-                <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-3">
+                <div
+                  className="rounded-[22px] p-4 space-y-3"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wide text-[#4B5563]">
-                      {draft.ocrSource === "qr" ? "QR Decoded" : "OCR Extracted"} •{" "}
+                    <span
+                      className="text-xs font-bold uppercase tracking-wide"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {draft.ocrSource === "qr" ? "QR Decoded" : draft.ocrSource === "manual" ? "Manual Entry" : "OCR Extracted"} •{" "}
                       {draft.statusLabel}
                     </span>
                     <div className="flex items-center gap-3">
@@ -481,7 +864,8 @@ export function ScannerModal({
                         <button
                           type="button"
                           onClick={() => setShowRawOcr((v) => !v)}
-                          className="text-xs font-semibold text-[#6B7482]"
+                          className="text-xs font-semibold"
+                          style={{ color: "var(--text-secondary)" }}
                         >
                           {showRawOcr ? "Hide OCR" : `OCR (${rawOcrLines.length})`}
                         </button>
@@ -497,102 +881,368 @@ export function ScannerModal({
                   </div>
 
                   {showRawOcr && rawOcrLines.length > 0 && (
-                    <pre className="rounded-xl bg-[#FFFFFF] p-2.5 text-xs font-mono text-[#4B5563] whitespace-pre-wrap max-h-32 overflow-y-auto">
+                    <pre
+                      className="rounded-xl p-2.5 text-xs font-mono whitespace-pre-wrap max-h-32 overflow-y-auto"
+                      style={{
+                        backgroundColor: "var(--bg-sheet)",
+                        color: "var(--text-secondary)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
                       {rawOcrLines.join("\n")}
                     </pre>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="text-xs text-[#6B7482] block mb-1">
-                        Title
-                      </label>
-                      <input
-                        type="text"
-                        value={draft.title}
-                        onChange={(e) =>
-                          setDraft({ ...draft, title: e.target.value })
-                        }
-                        className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] text-sm font-semibold"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs text-[#6B7482] block mb-1">
-                        Holder Name
-                      </label>
-                      <input
-                        type="text"
-                        value={draft.holderName}
-                        onChange={(e) =>
-                          setDraft({ ...draft, holderName: e.target.value })
-                        }
-                        className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] text-sm font-semibold"
-                      />
-                    </div>
-                  </div>
+                  {draft.type === "bank" ? (
+                    (() => {
+                      const accNo = draft.primaryNumber.replace(/\s+/g, "");
+                      const confirmAcc = confirmAccountNumber.replace(/\s+/g, "");
+                      const accMatch = Boolean(accNo) && accNo === confirmAcc;
+                      const accMismatch = Boolean(confirmAcc) && accNo !== confirmAcc;
+                      const ifscVal = getBankFieldValue("ifsc");
+                      const bankNameVal = getBankFieldValue("bank_name");
+                      const accTypeVal =
+                        getBankFieldValue("account_type") || "Savings";
+                      const branchVal = getBankFieldValue("branch");
+                      const bankPreview = detectBankTheme(ifscVal, bankNameVal);
+                      const inputStyle: React.CSSProperties = {
+                        backgroundColor: "var(--bg-sheet)",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--border-subtle)",
+                      };
 
-                  <div>
-                    <label className="text-xs text-[#6B7482] block mb-1">
-                      Primary Document Number
-                    </label>
-                    <input
-                      type="text"
-                      value={draft.primaryNumber}
-                      onChange={(e) => {
-                        const rawVal = e.target.value;
-                        const formatted =
-                          draft.type === "aadhaar"
-                            ? formatAadhaarGroups(rawVal)
-                            : rawVal;
-                        setDraft({
-                          ...draft,
-                          primaryNumber: formatted,
-                          maskedNumber: deriveMaskedNumber(
-                            draft.type,
-                            formatted
-                          ),
-                        });
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] font-mono text-base font-bold"
-                    />
-                  </div>
-
-                  {draft.fields.map((field, idx) => (
-                    <div key={`${field.key}-${idx}`}>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-xs text-[#6B7482]">
-                          {field.label}
-                        </label>
-                        {field.confidence && (
-                          <span
-                            className={`text-xs font-medium ${
-                              field.confidence === "review"
-                                ? "text-[#D97706]"
-                                : "text-[#15803D]"
-                            }`}
+                      return (
+                        <div className="space-y-3">
+                          {/* Live Respective Bank Theme Preview Pill */}
+                          <div
+                            className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"
+                            style={{
+                              background: bankPreview.bg,
+                              color: bankPreview.color,
+                              border: `1px solid ${bankPreview.borderColor}`,
+                            }}
                           >
-                            {field.confidence === "review" ? "Check" : "Verified"}
-                          </span>
-                        )}
+                            <div className="min-w-0">
+                              <div className="text-[11px] uppercase tracking-wider opacity-75">
+                                Detected Bank Theme
+                              </div>
+                              <div className="text-sm font-bold truncate">
+                                {bankNameVal || bankPreview.bankName}
+                              </div>
+                            </div>
+                            <span
+                              className="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0"
+                              style={{
+                                backgroundColor: bankPreview.badgeBg,
+                                color: bankPreview.badgeColor,
+                              }}
+                            >
+                              {accTypeVal}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                                Bank Name
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="e.g. HDFC Bank"
+                                value={bankNameVal}
+                                onChange={(e) =>
+                                  setBankFieldValue("bank_name", e.target.value)
+                                }
+                                className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none"
+                                style={inputStyle}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                                Account Holder Name *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                placeholder="Full Name"
+                                value={draft.holderName}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    holderName: e.target.value,
+                                  })
+                                }
+                                className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none"
+                                style={inputStyle}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                              Account Number *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              inputMode="numeric"
+                              placeholder="Enter account number"
+                              value={draft.primaryNumber}
+                              onChange={(e) => {
+                                const clean = e.target.value.replace(/[^0-9A-Za-z]/g, "");
+                                const nextFields = draft.fields.map((f) =>
+                                  f.key === "account_no"
+                                    ? {
+                                        ...f,
+                                        value: clean,
+                                        maskedValue: maskAccountNumber(clean),
+                                      }
+                                    : f
+                                );
+                                setDraft({
+                                  ...draft,
+                                  primaryNumber: clean,
+                                  maskedNumber: clean
+                                    ? maskAccountNumber(clean)
+                                    : "•••• •••• ••••",
+                                  fields: nextFields,
+                                });
+                              }}
+                              className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold tracking-wider focus:outline-none"
+                              style={inputStyle}
+                            />
+                          </div>
+
+                          <div>
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                                Confirm Account Number *
+                              </label>
+                              {accMatch && (
+                                <span className="text-xs font-semibold text-[#16A34A]">
+                                  ✓ Numbers match
+                                </span>
+                              )}
+                              {accMismatch && (
+                                <span className="text-xs font-semibold text-[#EF4444]">
+                                  Does not match
+                                </span>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              required
+                              inputMode="numeric"
+                              placeholder="Re-enter account number"
+                              value={confirmAccountNumber}
+                              onChange={(e) =>
+                                setConfirmAccountNumber(
+                                  e.target.value.replace(/[^0-9A-Za-z]/g, "")
+                                )
+                              }
+                              className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold tracking-wider focus:outline-none"
+                              style={{
+                                backgroundColor: "var(--bg-sheet)",
+                                color: "var(--text-primary)",
+                                border: accMismatch
+                                  ? "1.5px solid #EF4444"
+                                  : accMatch
+                                  ? "1.5px solid #16A34A"
+                                  : "1px solid var(--border-subtle)",
+                              }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                                IFSC Code
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={11}
+                                placeholder="e.g. HDFC0001234"
+                                value={ifscVal}
+                                onChange={(e) =>
+                                  setBankFieldValue("ifsc", e.target.value)
+                                }
+                                className="w-full px-3 py-2.5 rounded-xl font-mono text-sm font-bold uppercase focus:outline-none"
+                                style={inputStyle}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                                Branch
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="e.g. Indiranagar"
+                                value={branchVal}
+                                onChange={(e) =>
+                                  setBankFieldValue("branch", e.target.value)
+                                }
+                                className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none"
+                                style={inputStyle}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="text-xs block mb-1.5" style={{ color: "var(--text-secondary)" }}>
+                              Account Type
+                            </label>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {BANK_ACCOUNT_TYPES.map((typeOption) => {
+                                const selected = accTypeVal === typeOption;
+                                return (
+                                  <button
+                                    key={typeOption}
+                                    type="button"
+                                    onClick={() =>
+                                      setBankFieldValue("account_type", typeOption)
+                                    }
+                                    className="px-3 py-1.5 rounded-full text-xs font-semibold transition"
+                                    style={
+                                      selected
+                                        ? {
+                                            backgroundColor: "var(--accent-fab-bg)",
+                                            color: "var(--accent-fab-icon)",
+                                          }
+                                        : {
+                                            backgroundColor: "var(--bg-sheet)",
+                                            color: "var(--text-primary)",
+                                            border: "1px solid var(--border-subtle)",
+                                          }
+                                    }
+                                  >
+                                    {typeOption}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                            Title
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.title}
+                            onChange={(e) =>
+                              setDraft({ ...draft, title: e.target.value })
+                            }
+                            className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                            Holder Name
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.holderName}
+                            onChange={(e) =>
+                              setDraft({ ...draft, holderName: e.target.value })
+                            }
+                            className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
+                          />
+                        </div>
                       </div>
-                      <input
-                        type="text"
-                        value={field.value}
-                        onChange={(e) => {
-                          const next = [...draft.fields];
-                          next[idx] = { ...field, value: e.target.value };
-                          setDraft({ ...draft, fields: next });
-                        }}
-                        className="w-full px-3 py-2.5 rounded-xl bg-[#FFFFFF] text-sm font-medium"
-                      />
-                    </div>
-                  ))}
+
+                      <div>
+                        <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                          Primary Document Number
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.primaryNumber}
+                          onChange={(e) => {
+                            const rawVal = e.target.value;
+                            const formatted =
+                              draft.type === "aadhaar"
+                                ? formatAadhaarGroups(rawVal)
+                                : rawVal;
+                            setDraft({
+                              ...draft,
+                              primaryNumber: formatted,
+                              maskedNumber: deriveMaskedNumber(
+                                draft.type,
+                                formatted
+                              ),
+                            });
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold focus:outline-none"
+                          style={{
+                            backgroundColor: "var(--bg-sheet)",
+                            color: "var(--text-primary)",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        />
+                      </div>
+
+                      {draft.fields.map((field, idx) => (
+                        <div key={`${field.key}-${idx}`}>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                              {field.label}
+                            </label>
+                            {field.confidence && (
+                              <span
+                                className={`text-xs font-medium ${
+                                  field.confidence === "review"
+                                    ? "text-[#D97706]"
+                                    : "text-[#16A34A]"
+                                }`}
+                              >
+                                {field.confidence === "review" ? "Check" : "Verified"}
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={field.value}
+                            onChange={(e) => {
+                              const next = [...draft.fields];
+                              next[idx] = { ...field, value: e.target.value };
+                              setDraft({ ...draft, fields: next });
+                            }}
+                            className="w-full px-3 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </>
+                  )}
                 </div>
 
                 <button
                   type="submit"
                   disabled={saving}
-                  className="tap-press w-full py-3.5 rounded-full bg-[#0C1419] text-[#FFFFFF] text-sm font-semibold disabled:opacity-60"
+                  className="tap-press w-full py-3.5 rounded-full text-sm font-semibold disabled:opacity-60"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
                 >
                   {saving ? "Encrypting & Saving..." : "Save to Encrypted Vault"}
                 </button>

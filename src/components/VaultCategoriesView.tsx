@@ -1,9 +1,106 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Search, ShieldCheck, Users } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { getCardStyle } from "@/components/SpatialCardArt";
+import { detectBankTheme } from "@/lib/bank-themes";
+
+function getThumbStyle(
+  doc: VaultDocument | undefined,
+  fallbackType: DocType,
+  fallbackLabel?: string
+) {
+  if (doc?.type === "bank") {
+    const ifsc = doc.fields.find((f) => f.key === "ifsc")?.value || "";
+    const bankName =
+      doc.fields.find((f) => f.key === "bank_name")?.value || doc.title;
+    const t = detectBankTheme(`${ifsc} ${doc.issuer}`, bankName);
+    return { bg: t.bg, color: t.color };
+  }
+  if (!doc && fallbackType === "bank" && fallbackLabel) {
+    const t = detectBankTheme(fallbackLabel, fallbackLabel);
+    return { bg: t.bg, color: t.color };
+  }
+  return getCardStyle(doc?.type || fallbackType);
+}
+
+function getStatusBadge(doc: VaultDocument): {
+  label: string;
+  bg: string;
+  color: string;
+} | null {
+  if (doc.expiryDate) {
+    const expMs = new Date(doc.expiryDate).getTime();
+    if (!Number.isNaN(expMs)) {
+      const daysLeft = Math.ceil((expMs - Date.now()) / (1000 * 60 * 60 * 24));
+      if (daysLeft < 0) {
+        return {
+          label: "Expired",
+          bg: "rgba(239, 68, 68, 0.14)",
+          color: "#DC2626",
+        };
+      }
+      if (daysLeft <= 45) {
+        return {
+          label: `Exp ${daysLeft}d`,
+          bg: "rgba(245, 158, 11, 0.14)",
+          color: "#D97706",
+        };
+      }
+      const yr = new Date(doc.expiryDate).getFullYear();
+      return {
+        label: `Valid ${yr}`,
+        bg: "rgba(16, 185, 129, 0.14)",
+        color: "#059669",
+      };
+    }
+  }
+  if (doc.type === "bank") {
+    const accType =
+      doc.fields.find((f) => f.key === "account_type")?.value || "Savings";
+    return {
+      label: accType,
+      bg: "rgba(59, 130, 246, 0.14)",
+      color: "#2563EB",
+    };
+  }
+  if (doc.ocrSource === "qr") {
+    return {
+      label: "QR OK",
+      bg: "rgba(16, 185, 129, 0.14)",
+      color: "#059669",
+    };
+  }
+  if (doc.statusLabel) {
+    return {
+      label: doc.statusLabel,
+      bg: "rgba(59, 130, 246, 0.14)",
+      color: "#2563EB",
+    };
+  }
+  return null;
+}
+
+function getGlanceSubtitle(doc: VaultDocument, profName?: string): string {
+  const parts: string[] = [];
+  if (doc.issuer) parts.push(doc.issuer);
+  const usefulField = doc.fields.find(
+    (f) =>
+      f.value &&
+      !f.sensitive &&
+      f.key !== "bank_name" &&
+      f.key !== "account_type" &&
+      f.value !== doc.primaryNumber
+  );
+  if (usefulField) {
+    parts.push(`${usefulField.label}: ${usefulField.value}`);
+  } else if (doc.holderName && doc.holderName !== profName) {
+    parts.push(doc.holderName);
+  }
+  if (profName) parts.push(profName);
+  return parts.slice(0, 2).join(" · ");
+}
 
 interface VaultCategoriesViewProps {
   documents: VaultDocument[];
@@ -20,8 +117,8 @@ interface CategoryBucket {
   id: string;
   title: string;
   matchTypes: DocType[];
-  fallbackLabels: [string, string, string];
-  fallbackTypes: [DocType, DocType, DocType];
+  dot: string;
+  leatherBg: string;
 }
 
 const CATEGORY_BUCKETS: CategoryBucket[] = [
@@ -29,46 +126,75 @@ const CATEGORY_BUCKETS: CategoryBucket[] = [
     id: "identity",
     title: "Identity & Tax",
     matchTypes: ["aadhaar", "pan", "other"],
-    fallbackLabels: ["Aadhaar", "PAN Card", "ID"],
-    fallbackTypes: ["aadhaar", "pan", "other"],
+    dot: "#60A5FA",
+    leatherBg: "linear-gradient(155deg, #24354F 0%, #172336 100%)",
   },
   {
     id: "travel",
     title: "Travel",
     matchTypes: ["passport"],
-    fallbackLabels: ["Passport", "Visa", "Ticket"],
-    fallbackTypes: ["passport", "passport", "other"],
+    dot: "#FDA4AF",
+    leatherBg: "linear-gradient(155deg, #52242F 0%, #38161E 100%)",
   },
   {
     id: "vehicles",
     title: "Vehicles",
     matchTypes: ["dl", "rc"],
-    fallbackLabels: ["Driving Lic.", "Vehicle RC", "Insurance"],
-    fallbackTypes: ["dl", "rc", "dl"],
+    dot: "#6EE7B7",
+    leatherBg: "linear-gradient(155deg, #233E33 0%, #162921 100%)",
   },
   {
     id: "finance",
-    title: "Financial & Cards",
+    title: "Cards",
     matchTypes: ["card"],
-    fallbackLabels: ["Credit Card", "Debit Card", "Bank"],
-    fallbackTypes: ["card", "card", "other"],
+    dot: "#D6D3D1",
+    leatherBg: "linear-gradient(155deg, #2B2624 0%, #1B1817 100%)",
+  },
+  {
+    id: "bank",
+    title: "Bank Accounts",
+    matchTypes: ["bank"],
+    dot: "#FDBA74",
+    leatherBg: "linear-gradient(155deg, #734429 0%, #522E1A 100%)",
   },
 ];
 
 export function VaultCategoriesView({
   documents,
   profiles,
-  activeProfileId,
   revealIds,
   onSelectProfile,
   onOpenDoc,
-  onOpenFamilyManager,
   onOpenScanner,
 }: VaultCategoriesViewProps) {
-  const [showAll, setShowAll] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const defaultMineId = useMemo(
+    () =>
+      profiles.find((p) => p.relation === "Self")?.id ||
+      profiles[0]?.id ||
+      "all",
+    [profiles]
+  );
+
+  // Default to the owner's profile ("Mine") on the Vault tab
+  const [vaultProfileId, setVaultProfileId] = useState<string | null>(null);
+  const [showAllTable, setShowAllTable] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
+    null
+  );
+  const [copiedDocId, setCopiedDocId] = useState<string | null>(null);
+
+  const handleCopyDoc = (doc: VaultDocument) => {
+    const value = doc.primaryNumber || doc.maskedNumber;
+    if (!value) return;
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedDocId(doc.id);
+    window.setTimeout(() => {
+      setCopiedDocId((cur) => (cur === doc.id ? null : cur));
+    }, 1500);
+  };
+
+  const effectiveProfileId = vaultProfileId ?? defaultMineId;
 
   const profileMap = useMemo(
     () => new Map(profiles.map((p) => [p.id, p])),
@@ -76,321 +202,364 @@ export function VaultCategoriesView({
   );
 
   const profileFilteredDocs = useMemo(() => {
-    if (activeProfileId === "all") return documents;
-    return documents.filter((d) => d.profileId === activeProfileId);
-  }, [documents, activeProfileId]);
+    if (effectiveProfileId === "all") return documents;
+    return documents.filter((d) => d.profileId === effectiveProfileId);
+  }, [documents, effectiveProfileId]);
 
-  const listDocs = useMemo(() => {
+  const filteredDocs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return profileFilteredDocs.filter((doc) => {
-      if (selectedCategoryId) {
-        const bucket = CATEGORY_BUCKETS.find((b) => b.id === selectedCategoryId);
+      if (selectedCategoryId && !showAllTable && !q) {
+        const bucket = CATEGORY_BUCKETS.find(
+          (b) => b.id === selectedCategoryId
+        );
         if (bucket && !bucket.matchTypes.includes(doc.type)) return false;
       }
       if (!q) return true;
       const pName = profileMap.get(doc.profileId)?.name || "";
-      return `${doc.title} ${doc.holderName} ${doc.primaryNumber} ${doc.maskedNumber} ${pName}`
+      const fieldText = doc.fields.map((f) => f.value).join(" ");
+      return `${doc.title} ${doc.holderName} ${doc.primaryNumber} ${doc.maskedNumber} ${doc.issuer} ${pName} ${fieldText}`
         .toLowerCase()
         .includes(q);
     });
-  }, [profileFilteredDocs, selectedCategoryId, searchQuery, profileMap]);
+  }, [
+    profileFilteredDocs,
+    selectedCategoryId,
+    showAllTable,
+    searchQuery,
+    profileMap,
+  ]);
 
-  const showingList = showAll || Boolean(searchQuery.trim()) || Boolean(selectedCategoryId);
+  const showingGroupedTable = showAllTable || Boolean(searchQuery.trim());
+  const selectedBucket = selectedCategoryId
+    ? CATEGORY_BUCKETS.find((b) => b.id === selectedCategoryId)
+    : undefined;
+
+  const groupedSections = useMemo(() => {
+    return CATEGORY_BUCKETS.map((bucket) => ({
+      bucket,
+      items: filteredDocs.filter((d) => bucket.matchTypes.includes(d.type)),
+    })).filter((g) => g.items.length > 0);
+  }, [filteredDocs]);
+
+  const handleSelectVaultProfile = (id: string) => {
+    setVaultProfileId(id);
+    onSelectProfile(id);
+  };
 
   return (
-    <div className="flex-1 flex flex-col pt-3 pb-28 space-y-4">
-      {/* Sub-header controls */}
-      <section className="px-5">
-        <div className="flex items-center justify-between gap-2">
-          <div
-            className="inline-flex items-center gap-1.5 text-sm font-medium"
+    <div className="flex-1 flex flex-col px-5 pt-3 pb-28 space-y-4">
+      {/* Search + Profile Filter (Default: Mine) + Show All Toggle */}
+      <section className="space-y-2.5">
+        <div className="relative">
+          <Search
+            className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             style={{ color: "var(--text-secondary)" }}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>
-              {profileFilteredDocs.length} saved doc
-              {profileFilteredDocs.length === 1 ? "" : "s"}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSearchOpen((v) => !v)}
-              className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1"
-              style={{
-                backgroundColor: "var(--bg-card)",
-                color: "var(--text-primary)",
-              }}
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Search</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenFamilyManager}
-              className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1"
-              style={{
-                backgroundColor: "var(--bg-card)",
-                color: "var(--text-primary)",
-              }}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Family</span>
-            </button>
-          </div>
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search Aadhaar, Passport, Bank, IFSC..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-2xl text-sm focus:outline-none"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          />
         </div>
 
-        {/* Profile Filter Pills */}
-        {profiles.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-            <button
-              type="button"
-              onClick={() => onSelectProfile("all")}
-              className="px-3 py-1 rounded-full text-xs font-semibold shrink-0"
-              style={
-                activeProfileId === "all"
-                  ? {
-                      backgroundColor: "var(--accent-fab-bg)",
-                      color: "var(--accent-fab-icon)",
-                    }
-                  : {
-                      backgroundColor: "var(--bg-card)",
-                      color: "var(--text-secondary)",
-                    }
-              }
-            >
-              Everyone
-            </button>
-            {profiles.map((p) => (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {profiles.map((p) => {
+              const on = effectiveProfileId === p.id;
+              const isSelf = p.relation === "Self";
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handleSelectVaultProfile(p.id)}
+                  className="px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition"
+                  style={
+                    on
+                      ? {
+                          backgroundColor: "var(--accent-fab-bg)",
+                          color: "var(--accent-fab-icon)",
+                          border: "1px solid transparent",
+                        }
+                      : {
+                          backgroundColor: "var(--bg-card)",
+                          color: "var(--text-secondary)",
+                          border: "1px solid var(--border-subtle)",
+                        }
+                  }
+                >
+                  {isSelf ? `Mine (${p.name})` : p.name}
+                </button>
+              );
+            })}
+            {profiles.length > 1 && (
               <button
-                key={p.id}
                 type="button"
-                onClick={() => onSelectProfile(p.id)}
-                className="px-3 py-1 rounded-full text-xs font-semibold shrink-0"
+                onClick={() => handleSelectVaultProfile("all")}
+                className="px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition"
                 style={
-                  activeProfileId === p.id
+                  effectiveProfileId === "all"
                     ? {
                         backgroundColor: "var(--accent-fab-bg)",
                         color: "var(--accent-fab-icon)",
+                        border: "1px solid transparent",
                       }
                     : {
                         backgroundColor: "var(--bg-card)",
                         color: "var(--text-secondary)",
+                        border: "1px solid var(--border-subtle)",
                       }
                 }
               >
-                {p.name}
+                Everyone
               </button>
-            ))}
+            )}
           </div>
-        )}
 
-        {/* Expandable Search Input */}
-        {searchOpen && (
-          <div className="pt-1">
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Passport, Aadhaar, PAN, RC..."
-              autoFocus
-              className="w-full px-4 py-2.5 rounded-2xl text-base focus:outline-none"
-              style={{
-                backgroundColor: "var(--bg-card)",
-                color: "var(--text-primary)",
-                border: "1px solid var(--border-subtle)",
-              }}
-            />
-          </div>
-        )}
-      </section>
-
-      {/* Elevated Categories Sheet (32px top radius) */}
-      <section
-        className="flex-1 rounded-t-[32px] pt-6 pb-8 space-y-5 shadow-sm"
-        style={{ backgroundColor: "var(--bg-sheet)" }}
-      >
-        <div className="px-6 flex items-center justify-between">
-          <h2
-            className="text-[20px] font-bold"
-            style={{ color: "var(--text-primary)" }}
-          >
-            {selectedCategoryId
-              ? CATEGORY_BUCKETS.find((b) => b.id === selectedCategoryId)?.title
-              : "Categories"}
-          </h2>
           <button
             type="button"
             onClick={() => {
-              if (showingList) {
-                setShowAll(false);
-                setSelectedCategoryId(null);
-                setSearchQuery("");
-              } else {
-                setShowAll(true);
-              }
+              setShowAllTable((prev) => !prev);
+              setSelectedCategoryId(null);
             }}
-            className="text-sm font-medium hover:opacity-80"
-            style={{ color: "var(--text-secondary)" }}
+            className="tap-press px-3 py-1 rounded-full text-xs font-semibold shrink-0 flex items-center gap-1 transition"
+            style={
+              showAllTable
+                ? {
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                    border: "1px solid transparent",
+                  }
+                : {
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }
+            }
           >
-            {showingList ? "Carousel" : "Show all"}
+            {showAllTable ? (
+              <>
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Pockets</span>
+              </>
+            ) : (
+              <>
+                <List className="w-3.5 h-3.5" />
+                <span>Show All</span>
+              </>
+            )}
           </button>
         </div>
+      </section>
 
-        {!showingList ? (
-          /* Horizontal Scrollable Category Carousel (~72% card width) */
-          <div className="flex gap-4 overflow-x-auto px-6 snap-x snap-mandatory no-scrollbar">
-            {CATEGORY_BUCKETS.map((bucket) => {
-              const bucketDocs = profileFilteredDocs.filter((d) =>
-                bucket.matchTypes.includes(d.type)
-              );
-              const overflowCount = Math.max(0, bucketDocs.length - 2);
+      {showingGroupedTable ? (
+        /* Grouped Table Format (Show All / Search) */
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between">
+            <span
+              className="text-xs font-semibold uppercase tracking-wider"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              All Cards • Grouped Table ({filteredDocs.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAllTable(false);
+                setSelectedCategoryId(null);
+                setSearchQuery("");
+              }}
+              className="text-xs font-semibold text-[#326AFD] hover:opacity-80"
+            >
+              ← Pockets
+            </button>
+          </div>
 
-              const slot0Doc = bucketDocs[0];
-              const slot1Doc = bucketDocs[1];
-              const slot2Doc = bucketDocs[2];
-
-              const slot0Style = getCardStyle(
-                slot0Doc?.type || bucket.fallbackTypes[0]
-              );
-              const slot1Style = getCardStyle(
-                slot1Doc?.type || bucket.fallbackTypes[1]
-              );
-              const slot2Style = getCardStyle(
-                slot2Doc?.type || bucket.fallbackTypes[2]
-              );
-
-              return (
+          {groupedSections.length === 0 ? (
+            <div
+              className="rounded-[24px] p-6 text-center space-y-3"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <p
+                className="text-xs font-medium"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                No matching documents
+              </p>
+              <button
+                type="button"
+                onClick={onOpenScanner}
+                className="tap-press px-4 py-2 rounded-full text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--accent-fab-bg)",
+                  color: "var(--accent-fab-icon)",
+                }}
+              >
+                + Scan Document
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {groupedSections.map(({ bucket, items }) => (
                 <div
                   key={bucket.id}
-                  onClick={() => setSelectedCategoryId(bucket.id)}
-                  className="tap-press snap-start shrink-0 w-[72%] rounded-[28px] p-5 space-y-4 cursor-pointer"
-                  style={{ backgroundColor: "var(--bg-card)" }}
+                  className="rounded-[22px] overflow-hidden"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-subtle)",
+                    boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
+                  }}
                 >
-                  <div>
-                    <h3
-                      className="text-[17px] font-semibold leading-tight"
-                      style={{ color: "var(--text-primary)" }}
-                    >
-                      {bucket.title}
-                    </h3>
-                    <p
-                      className="text-xs mt-0.5"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {bucketDocs.length} saved doc
-                      {bucketDocs.length === 1 ? "" : "s"}
-                    </p>
-                  </div>
-
-                  {/* Top Preview Row: 2 miniature visual card previews */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {[
-                      {
-                        label: slot0Doc?.title || bucket.fallbackLabels[0],
-                        style: slot0Style,
-                        empty: !slot0Doc,
-                      },
-                      {
-                        label: slot1Doc?.title || bucket.fallbackLabels[1],
-                        style: slot1Style,
-                        empty: !slot1Doc,
-                      },
-                    ].map((item, i) => (
-                      <div
-                        key={i}
-                        className="h-20 rounded-[14px] p-2 flex items-center justify-center"
-                        style={{ backgroundColor: "var(--bg-thumb)" }}
-                      >
-                        <div
-                          className={`w-full h-12 rounded-lg p-1.5 flex flex-col justify-between shadow-sm ${
-                            item.empty ? "opacity-55" : ""
-                          }`}
-                          style={{
-                            background: item.style.bg,
-                            color: item.style.color,
-                          }}
-                        >
-                          <span className="text-xs font-bold leading-none truncate">
-                            {item.label}
-                          </span>
-                          <div className="flex items-center justify-between">
-                            <span className="w-6 h-1 rounded-full bg-current opacity-30" />
-                            <span className="w-3 h-3 rounded-sm bg-current opacity-25" />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Bottom Row: iridescent orb + miniature card + high-contrast +N badge */}
-                  <div className="grid grid-cols-3 gap-2">
-                    <div
-                      className="h-14 rounded-[14px] flex items-center justify-center"
-                      style={{ backgroundColor: "var(--bg-thumb)" }}
-                    >
+                  {/* Heritage Hide Group Header Bar */}
+                  <div
+                    className="leather-sleeve px-4 py-2.5 text-white flex items-center justify-between"
+                    style={{ background: bucket.leatherBg }}
+                  >
+                    <div className="leather-grain" />
+                    <div className="relative z-10 flex items-center gap-2">
                       <span
-                        className="w-9 h-9 rounded-full shadow-inner"
-                        style={{
-                          background:
-                            "radial-gradient(circle at 30% 30%, #FFFFFF 0%, #C7D2FE 45%, #FBCFE8 80%, #93C5FD 100%)",
-                        }}
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: bucket.dot }}
                       />
+                      <span className="text-xs font-bold tracking-wide uppercase">
+                        {bucket.title}
+                      </span>
                     </div>
-                    <div
-                      className="h-14 rounded-[14px] p-1.5 flex items-center justify-center"
-                      style={{ backgroundColor: "var(--bg-thumb)" }}
-                    >
-                      <div
-                        className={`w-full h-9 rounded-md p-1 flex flex-col justify-between shadow-sm ${
-                          !slot2Doc ? "opacity-55" : ""
-                        }`}
-                        style={{
-                          background: slot2Style.bg,
-                          color: slot2Style.color,
-                        }}
-                      >
-                        <span className="text-xs font-bold leading-none truncate">
-                          {slot2Doc?.title || bucket.fallbackLabels[2]}
-                        </span>
-                        <span className="w-5 h-1 rounded-full bg-current opacity-35" />
-                      </div>
-                    </div>
-                    <div
-                      className="h-14 rounded-[14px] flex items-center justify-center text-sm font-bold"
-                      style={
-                        overflowCount > 0
-                          ? {
-                              backgroundColor: "var(--badge-more-bg)",
-                              color: "var(--badge-more-text)",
-                            }
-                          : {
-                              backgroundColor: "var(--bg-thumb)",
-                              color: "var(--text-secondary)",
-                            }
-                      }
-                    >
-                      {overflowCount > 0 ? `+${overflowCount}` : "•••"}
-                    </div>
+                    <span className="relative z-10 text-[11px] font-semibold text-white/75">
+                      {items.length} card{items.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
+
+                  {/* Table Header */}
+                  <div
+                    className="grid grid-cols-12 px-4 py-2 text-[10px] font-bold uppercase tracking-wider"
+                    style={{
+                      color: "var(--text-secondary)",
+                      borderBottom: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div className="col-span-5">Document</div>
+                    <div className="col-span-4">ID / Number</div>
+                    <div className="col-span-3 text-right">Owner</div>
+                  </div>
+
+                  {/* Table Rows */}
+                  <div>
+                    {items.map((doc, idx) => {
+                      const profName =
+                        profileMap.get(doc.profileId)?.name || doc.holderName;
+                      const shownNum = revealIds
+                        ? doc.primaryNumber || doc.maskedNumber
+                        : doc.maskedNumber || doc.primaryNumber;
+                      const thumbStyle = getThumbStyle(doc, doc.type);
+
+                      return (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          onClick={() => onOpenDoc(doc)}
+                          className="tap-press w-full grid grid-cols-12 items-center px-4 py-2.5 text-left gap-1.5"
+                          style={
+                            idx < items.length - 1
+                              ? { borderBottom: "1px solid var(--border-subtle)" }
+                              : undefined
+                          }
+                        >
+                          <div className="col-span-5 flex items-center gap-2 min-w-0">
+                            <div
+                              className="w-7 h-5 rounded shrink-0 shadow-sm"
+                              style={{
+                                background: thumbStyle.bg,
+                                border: "1px solid var(--border-subtle)",
+                              }}
+                            />
+                            <span
+                              className="text-xs font-semibold truncate"
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              {doc.title}
+                            </span>
+                          </div>
+                          <div
+                            className="col-span-4 text-[11px] font-mono truncate"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            {shownNum}
+                          </div>
+                          <div className="col-span-3 flex items-center justify-end min-w-0">
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold truncate"
+                              style={{
+                                backgroundColor: "var(--bg-thumb)",
+                                color: "var(--text-primary)",
+                              }}
+                            >
+                              {profName}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+          )}
+        </section>
+      ) : selectedBucket ? (
+        /* Single Pocket Drill-Down View (Variant B: Compact Slips) */
+        <section className="space-y-3">
+          <div
+            className="leather-sleeve rounded-[20px] px-4 py-3 text-white flex items-center justify-between"
+            style={{ background: selectedBucket.leatherBg }}
+          >
+            <div className="leather-grain" />
+            <div className="relative z-10 flex items-center gap-2 min-w-0">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: selectedBucket.dot }}
+              />
+              <span className="text-sm font-bold truncate">
+                {selectedBucket.title}
+              </span>
+              <span className="text-xs text-white/75 shrink-0">
+                ({filteredDocs.length})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCategoryId(null)}
+              className="relative z-10 text-xs font-semibold text-white/90 bg-black/25 px-2.5 py-1 rounded-full shrink-0"
+            >
+              ← Pockets
+            </button>
           </div>
-        ) : (
-          /* Expanded List View */
-          <div className="px-6 space-y-2.5">
-            {listDocs.length === 0 ? (
-              <div
-                className="rounded-[24px] p-6 text-center space-y-3"
-                style={{ backgroundColor: "var(--bg-card)" }}
-              >
+
+          <div
+            className="rounded-[22px] overflow-hidden"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              border: "1px solid var(--border-subtle)",
+              boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
+            }}
+          >
+            {filteredDocs.length === 0 ? (
+              <div className="p-6 text-center space-y-3">
                 <p
-                  className="text-sm font-semibold"
-                  style={{ color: "var(--text-primary)" }}
+                  className="text-xs font-medium"
+                  style={{ color: "var(--text-secondary)" }}
                 >
-                  No documents in this view
+                  No saved IDs in this pocket
                 </p>
                 <button
                   type="button"
@@ -405,51 +574,185 @@ export function VaultCategoriesView({
                 </button>
               </div>
             ) : (
-              listDocs.map((doc) => {
+              filteredDocs.map((doc, idx) => {
                 const profName = profileMap.get(doc.profileId)?.name;
                 const shownNum = revealIds
                   ? doc.primaryNumber || doc.maskedNumber
                   : doc.maskedNumber || doc.primaryNumber;
+                const thumbStyle = getThumbStyle(doc, doc.type);
+                const badge = getStatusBadge(doc);
+                const subtitle = getGlanceSubtitle(doc, profName);
+                const isCopied = copiedDocId === doc.id;
+
                 return (
-                  <button
+                  <div
                     key={doc.id}
-                    type="button"
-                    onClick={() => onOpenDoc(doc)}
-                    className="tap-press w-full text-left rounded-[20px] p-4 flex items-center justify-between gap-3"
-                    style={{ backgroundColor: "var(--bg-card)" }}
+                    className="px-4 py-3.5 flex items-center justify-between gap-3"
+                    style={
+                      idx < filteredDocs.length - 1
+                        ? { borderBottom: "1px solid var(--border-subtle)" }
+                        : undefined
+                    }
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => onOpenDoc(doc)}
+                      className="flex items-center gap-3 min-w-0 text-left flex-1"
+                    >
                       <div
-                        className="text-base font-bold truncate"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {doc.title}
+                        className="w-11 h-8 rounded-lg shadow-sm shrink-0"
+                        style={{
+                          background: thumbStyle.bg,
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="text-sm font-bold truncate"
+                            style={{ color: "var(--text-primary)" }}
+                          >
+                            {doc.title}
+                          </span>
+                          {badge && (
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
+                              style={{
+                                backgroundColor: badge.bg,
+                                color: badge.color,
+                              }}
+                            >
+                              {badge.label}
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className="text-[11px] font-mono truncate mt-0.5"
+                          style={{ color: "var(--text-primary)" }}
+                        >
+                          {shownNum}
+                        </div>
+                        {subtitle && (
+                          <div
+                            className="text-[11px] truncate mt-0.5"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            {subtitle}
+                          </div>
+                        )}
                       </div>
-                      <div
-                        className="text-sm mt-0.5 truncate"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        {profName ? `${profName} • ` : ""}
-                        {doc.holderName} •{" "}
-                        <span className="font-mono">{shownNum}</span>
-                      </div>
-                    </div>
-                    <span
-                      className="px-3 py-1 rounded-full text-xs font-semibold shrink-0"
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyDoc(doc)}
+                      className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0"
                       style={{
                         backgroundColor: "var(--bg-thumb)",
-                        color: "var(--text-primary)",
+                        color: isCopied ? "#059669" : "var(--text-primary)",
                       }}
                     >
-                      Open
-                    </span>
-                  </button>
+                      {isCopied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
                 );
               })
             )}
           </div>
-        )}
-      </section>
+        </section>
+      ) : (
+        /* Heritage Hide 2-Column Leather Pockets */
+        <section className="grid grid-cols-2 gap-3.5">
+          {CATEGORY_BUCKETS.map((bucket, idx) => {
+            const bucketDocs = profileFilteredDocs.filter((d) =>
+              bucket.matchTypes.includes(d.type)
+            );
+            const isFullSpan = idx === CATEGORY_BUCKETS.length - 1;
+            const frontDoc = bucketDocs[0];
+            const backDoc = bucketDocs[1];
+            const frontStyle = frontDoc
+              ? getThumbStyle(frontDoc, frontDoc.type)
+              : null;
+            const backStyle = backDoc
+              ? getThumbStyle(backDoc, backDoc.type)
+              : null;
+
+            return (
+              <button
+                key={bucket.id}
+                type="button"
+                onClick={() => setSelectedCategoryId(bucket.id)}
+                className={`tap-press rounded-[24px] overflow-hidden text-left flex flex-col justify-end pt-3 transition ${
+                  isFullSpan ? "col-span-2" : ""
+                }`}
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                  boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.16)",
+                }}
+              >
+                {/* Peeking ID Cards Inside Wallet Slot */}
+                <div className="px-3 flex flex-col">
+                  {backDoc && backStyle ? (
+                    <div
+                      className="mx-2 h-4 rounded-t-lg px-2.5 flex items-center text-[10px] font-bold shadow-sm truncate"
+                      style={{
+                        background: backStyle.bg,
+                        color: backStyle.color,
+                      }}
+                    >
+                      {backDoc.title}
+                    </div>
+                  ) : (
+                    <div className="mx-2 h-3" />
+                  )}
+
+                  {frontDoc && frontStyle ? (
+                    <div
+                      className="h-6 rounded-t-xl px-2.5 flex items-center justify-between gap-1 text-[11px] font-bold shadow"
+                      style={{
+                        background: frontStyle.bg,
+                        color: frontStyle.color,
+                      }}
+                    >
+                      <span className="truncate">{frontDoc.title}</span>
+                    </div>
+                  ) : (
+                    <div
+                      className="h-4 rounded-t-xl mx-1 opacity-20"
+                      style={{ background: bucket.leatherBg }}
+                    />
+                  )}
+                </div>
+
+                {/* Stitched Heritage Hide Leather Pocket */}
+                <div
+                  className="leather-sleeve px-4 py-4 text-white flex items-end justify-between gap-2"
+                  style={{ background: bucket.leatherBg }}
+                >
+                  <div className="leather-grain" />
+                  <div className="leather-stitch" />
+                  <div className="relative z-10 min-w-0">
+                    <div
+                      className="text-sm font-bold leading-tight truncate tracking-tight"
+                      style={{ textShadow: "0 1px 2px rgba(0,0,0,0.45)" }}
+                    >
+                      {bucket.title}
+                    </div>
+                    <div className="text-xs text-white/75 mt-0.5">
+                      {bucketDocs.length} ID
+                      {bucketDocs.length === 1 ? "" : "s"}
+                    </div>
+                  </div>
+                  <span className="relative z-10 w-6 h-6 rounded-full bg-black/25 border border-white/15 flex items-center justify-center shrink-0">
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }

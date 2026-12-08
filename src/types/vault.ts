@@ -5,9 +5,10 @@ export type DocType =
   | "dl"
   | "rc"
   | "card"
+  | "bank"
   | "other";
 
-export type DocCategory = "identity" | "vehicle" | "finance" | "other";
+export type DocCategory = "identity" | "vehicle" | "finance" | "bank" | "other";
 
 export type ProfileRelation =
   | "Self"

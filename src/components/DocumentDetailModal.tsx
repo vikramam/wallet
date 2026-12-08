@@ -41,6 +41,26 @@ function isCvvField(field: ExtractedField): boolean {
   return field.key.toLowerCase() === "cvv" || /\bcvv|cvc\b/i.test(field.label);
 }
 
+function buildBankMinimalSlipText(doc: VaultDocument): string {
+  const getVal = (key: string) =>
+    doc.fields.find((f) => f.key === key)?.value?.trim() || "";
+  const bankName = getVal("bank_name") || doc.issuer || doc.title || "Bank Account";
+  const holder = doc.holderName?.trim() || getVal("holder_name");
+  const accountNo = doc.primaryNumber?.trim() || doc.maskedNumber?.trim();
+  const ifsc = getVal("ifsc");
+  const accType = getVal("account_type") || "Savings";
+  const branch = getVal("branch");
+
+  const lines: string[] = [`🏦 *${bankName}*`, `_Bank Account Details_`, ""];
+  if (holder) lines.push(`*Holder:* ${holder}`);
+  if (accountNo) lines.push(`*A/C No:* ${accountNo}`);
+  if (ifsc) lines.push(`*IFSC:* ${ifsc}`);
+  lines.push("");
+  if (accType) lines.push(`• *Type:* ${accType}`);
+  if (branch) lines.push(`• *Branch:* ${branch}`);
+  return lines.join("\n").trim();
+}
+
 export function DocumentDetailModal({
   doc,
   profiles = [],
@@ -175,7 +195,29 @@ export function DocumentDetailModal({
     }
   }
 
+  async function handleShareBankText() {
+    const text = buildBankMinimalSlipText(doc);
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: `${doc.title} — Bank Details`,
+          text,
+        });
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+      }
+    }
+    await copyField(text, "Bank details for WhatsApp");
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  }
+
   async function handleShare() {
+    if (doc.type === "bank") {
+      await handleShareBankText();
+      return;
+    }
     setSharing(true);
     try {
       const wm = addWatermark ? watermarkText : undefined;
@@ -549,6 +591,36 @@ export function DocumentDetailModal({
                         >
                           + CVV
                         </button>
+                      )}
+                      {doc.type === "bank" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              appendPresetField({
+                                key: "ifsc",
+                                label: "IFSC Code",
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-full text-xs font-semibold"
+                            style={{ backgroundColor: "var(--bg-card)" }}
+                          >
+                            + IFSC
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              appendPresetField({
+                                key: "branch",
+                                label: "Branch",
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-full text-xs font-semibold"
+                            style={{ backgroundColor: "var(--bg-card)" }}
+                          >
+                            + Branch
+                          </button>
+                        </>
                       )}
                       {doc.type === "passport" && (
                         <>
@@ -929,7 +1001,9 @@ export function DocumentDetailModal({
                 <button
                   type="button"
                   onClick={() =>
-                    copyField(doc.primaryNumber || doc.maskedNumber, doc.title)
+                    doc.type === "bank"
+                      ? copyField(buildBankMinimalSlipText(doc), "Bank details")
+                      : copyField(doc.primaryNumber || doc.maskedNumber, doc.title)
                   }
                   className="tap-press py-3 rounded-full text-sm font-semibold"
                   style={{
@@ -937,7 +1011,7 @@ export function DocumentDetailModal({
                     color: "var(--text-primary)",
                   }}
                 >
-                  Copy Number
+                  {doc.type === "bank" ? "Copy Details" : "Copy Number"}
                 </button>
                 <button
                   type="button"
@@ -949,7 +1023,9 @@ export function DocumentDetailModal({
                     color: "var(--accent-fab-icon)",
                   }}
                 >
-                  {sharing
+                  {doc.type === "bank"
+                    ? "Share Text"
+                    : sharing
                     ? "Preparing..."
                     : combinePdf
                     ? "Share Safe PDF"

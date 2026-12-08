@@ -1,0 +1,730 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  ChevronRight,
+  Clock,
+  Cloud,
+  Download,
+  FileOutput,
+  Fingerprint,
+  Lock,
+  LogIn,
+  LogOut,
+  Moon,
+  Sun,
+  Upload,
+  X,
+} from "lucide-react";
+import {
+  exportEncryptedBundle,
+  importEncryptedBundle,
+  previewEncryptedBundle,
+} from "@/lib/vault-db";
+import { shareOrDownloadFile } from "@/lib/pdf-share";
+
+interface DriveStatus {
+  configured: boolean;
+  signedIn: boolean;
+  backup?: {
+    id: string;
+    modifiedTime?: string;
+    sizeBytes?: number;
+  } | null;
+  error?: string;
+}
+
+interface SettingsViewProps {
+  theme: "light" | "dark";
+  onSetTheme: (theme: "light" | "dark") => void;
+  autoLockMinutes: number;
+  onChangeAutoLockMinutes: (mins: number) => void;
+  biometricSupported: boolean;
+  biometricEnabled: boolean;
+  onToggleBiometrics: (enable: boolean) => Promise<void>;
+  vaultKey: CryptoKey;
+  onRefreshVault: () => Promise<void>;
+  onLockNow: () => void;
+  onGoToProfileTransfer?: () => void;
+  onNotify: (msg: string) => void;
+}
+
+export function SettingsView({
+  theme,
+  onSetTheme,
+  autoLockMinutes,
+  onChangeAutoLockMinutes,
+  biometricSupported,
+  biometricEnabled,
+  onToggleBiometrics,
+  vaultKey,
+  onRefreshVault,
+  onLockNow,
+  onNotify,
+}: SettingsViewProps) {
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioErr, setBioErr] = useState("");
+
+  const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
+  const [driveVaultPass, setDriveVaultPass] = useState("");
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveErr, setDriveErr] = useState("");
+
+  const [backupSheetOpen, setBackupSheetOpen] = useState(false);
+  const [backupPass, setBackupPass] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupErr, setBackupErr] = useState("");
+
+  useEffect(() => {
+    fetchDriveStatus();
+  }, []);
+
+  async function fetchDriveStatus() {
+    try {
+      const res = await fetch("/api/drive/backup?action=status", {
+        cache: "no-store",
+      });
+      const data = (await res.json()) as DriveStatus;
+      setDriveStatus(data);
+    } catch {
+      setDriveStatus({ configured: false, signedIn: false });
+    }
+  }
+
+  async function handleDriveUpload() {
+    if (driveVaultPass.trim().length < 4) {
+      setDriveErr("Enter your Vault PIN/Passphrase to seal the Drive backup.");
+      return;
+    }
+    setDriveErr("");
+    setDriveBusy(true);
+    try {
+      const bytes = await exportEncryptedBundle(vaultKey, driveVaultPass.trim(), {
+        kind: "full_backup",
+      });
+      const res = await fetch("/api/drive/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new TextDecoder().decode(bytes),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Drive upload failed");
+      }
+      await fetchDriveStatus();
+      onNotify("Encrypted backup saved to Google Drive!");
+    } catch (err) {
+      setDriveErr(err instanceof Error ? err.message : "Drive backup failed");
+    } finally {
+      setDriveBusy(false);
+    }
+  }
+
+  async function handleDriveRestore() {
+    if (driveVaultPass.trim().length < 4) {
+      setDriveErr(
+        "Enter the Vault PIN/Passphrase used when encrypting this backup."
+      );
+      return;
+    }
+    setDriveErr("");
+    setDriveBusy(true);
+    try {
+      const res = await fetch("/api/drive/backup?action=download", {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to download from Drive");
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const preview = await previewEncryptedBundle(bytes, driveVaultPass.trim());
+      const imported = await importEncryptedBundle(vaultKey, preview.payload, {
+        replaceAll: false,
+      });
+      await onRefreshVault();
+      onNotify(`Restored ${imported.importedDocs} documents from Google Drive`);
+    } catch (err) {
+      setDriveErr(err instanceof Error ? err.message : "Restore failed");
+    } finally {
+      setDriveBusy(false);
+    }
+  }
+
+  async function handleManualOfflineBackup(e: React.FormEvent) {
+    e.preventDefault();
+    if (backupPass.trim().length < 4) {
+      setBackupErr("Use at least 4 characters for your backup passcode.");
+      return;
+    }
+    setBackupErr("");
+    setBackupBusy(true);
+    try {
+      const bytes = await exportEncryptedBundle(vaultKey, backupPass.trim(), {
+        kind: "full_backup",
+      });
+      const blob = new Blob([bytes.buffer as ArrayBuffer], {
+        type: "application/octet-stream",
+      });
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const filename = `DocVault_Backup_${dateStamp}.docvault`;
+      const outcome = await shareOrDownloadFile(
+        blob,
+        filename,
+        "Encrypted DocVault Offline Backup"
+      );
+      setBackupPass("");
+      setBackupSheetOpen(false);
+      onNotify(
+        outcome === "shared"
+          ? `Shared ${filename} — keep your passcode safe!`
+          : `Saved ${filename}`
+      );
+    } catch (err) {
+      setBackupErr(err instanceof Error ? err.message : "Backup export failed");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  return (
+    <main className="flex-1 flex flex-col px-5 pt-3.5 pb-28 space-y-4">
+      {/* Appearance */}
+      <section className="space-y-1.5">
+        <h2
+          className="px-1 text-[11px] font-bold uppercase tracking-wider"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          Appearance
+        </h2>
+        <div
+          className="rounded-[22px] overflow-hidden"
+          style={{
+            backgroundColor: "var(--bg-card)",
+            border: "1px solid var(--border-subtle)",
+            boxShadow: "0 12px 26px -8px rgba(20, 18, 16, 0.12)",
+          }}
+        >
+          <div className="px-4 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
+                {theme === "light" ? (
+                  <Sun className="w-4 h-4" />
+                ) : (
+                  <Moon className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Theme</div>
+                <div
+                  className="text-[11px] truncate"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Light or Dark wallet
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="inline-flex p-0.5 rounded-full gap-0.5 shrink-0"
+              style={{
+                backgroundColor: "var(--bg-thumb)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => onSetTheme("light")}
+                className="px-3 py-1 rounded-full text-xs font-semibold transition"
+                style={
+                  theme === "light"
+                    ? {
+                        backgroundColor: "var(--accent-fab-bg)",
+                        color: "var(--accent-fab-icon)",
+                      }
+                    : { color: "var(--text-secondary)" }
+                }
+              >
+                Light
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetTheme("dark")}
+                className="px-3 py-1 rounded-full text-xs font-semibold transition"
+                style={
+                  theme === "dark"
+                    ? {
+                        backgroundColor: "var(--accent-fab-bg)",
+                        color: "var(--accent-fab-icon)",
+                      }
+                    : { color: "var(--text-secondary)" }
+                }
+              >
+                Dark
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Security & Privacy */}
+      <section className="space-y-1.5">
+        <h2
+          className="px-1 text-[11px] font-bold uppercase tracking-wider"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          Security &amp; Privacy
+        </h2>
+        <div
+          className="rounded-[22px] overflow-hidden"
+          style={{
+            backgroundColor: "var(--bg-card)",
+            border: "1px solid var(--border-subtle)",
+            boxShadow: "0 12px 26px -8px rgba(20, 18, 16, 0.12)",
+          }}
+        >
+          {/* Face ID / Biometrics */}
+          <div
+            className="px-4 py-3 space-y-2"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 flex items-center justify-center shrink-0">
+                  <Fingerprint className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">Face ID / Passkey</div>
+                  <div
+                    className="text-[11px] truncate"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {biometricEnabled
+                      ? "Enabled (PIN stays backup)"
+                      : biometricSupported
+                      ? "Tap to enable hardware unlock"
+                      : "Unavailable in this browser"}
+                  </div>
+                </div>
+              </div>
+
+              {biometricSupported && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={biometricEnabled}
+                  disabled={bioBusy}
+                  onClick={async () => {
+                    setBioErr("");
+                    setBioBusy(true);
+                    try {
+                      await onToggleBiometrics(!biometricEnabled);
+                    } catch (err) {
+                      setBioErr(
+                        err instanceof Error
+                          ? err.message
+                          : "Could not configure biometrics"
+                      );
+                    } finally {
+                      setBioBusy(false);
+                    }
+                  }}
+                  className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 disabled:opacity-50"
+                  style={{
+                    backgroundColor: biometricEnabled
+                      ? "#10B981"
+                      : "var(--bg-thumb)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  <span
+                    className="w-5 h-5 rounded-full bg-white shadow transition-transform"
+                    style={{
+                      transform: `translateX(${
+                        biometricEnabled ? "20px" : "0px"
+                      })`,
+                    }}
+                  />
+                </button>
+              )}
+            </div>
+            {bioErr && (
+              <p className="text-xs text-[#EF4444] font-medium pl-10">
+                {bioErr}
+              </p>
+            )}
+          </div>
+
+          {/* Auto-Lock Timer */}
+          <div
+            className="px-4 py-3 flex items-center justify-between gap-2"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center shrink-0">
+                <Clock className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Auto-Lock</div>
+                <div
+                  className="text-[11px] truncate"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Lock after inactivity
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {[1, 5, 15].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => onChangeAutoLockMinutes(mins)}
+                  className="px-2.5 py-1 rounded-full text-xs font-semibold transition"
+                  style={
+                    autoLockMinutes === mins
+                      ? {
+                          backgroundColor: "var(--accent-fab-bg)",
+                          color: "var(--accent-fab-icon)",
+                        }
+                      : {
+                          backgroundColor: "var(--bg-thumb)",
+                          color: "var(--text-secondary)",
+                        }
+                  }
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Lock Wallet Now */}
+          <button
+            type="button"
+            onClick={onLockNow}
+            className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4" />
+              </div>
+              <span className="text-sm font-semibold text-rose-600">
+                Lock Wallet Now
+              </span>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+        </div>
+      </section>
+
+      {/* Cloud & Portability */}
+      <section className="space-y-1.5">
+        <h2
+          className="px-1 text-[11px] font-bold uppercase tracking-wider"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          Cloud &amp; Portability
+        </h2>
+        <div
+          className="rounded-[22px] overflow-hidden"
+          style={{
+            backgroundColor: "var(--bg-card)",
+            border: "1px solid var(--border-subtle)",
+            boxShadow: "0 12px 26px -8px rgba(20, 18, 16, 0.12)",
+          }}
+        >
+          {/* Google Drive Sync */}
+          <div
+            className="p-4 space-y-3"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          >
+            {!driveStatus ? (
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 flex items-center justify-center shrink-0">
+                  <Cloud className="w-4 h-4" />
+                </div>
+                <p
+                  className="text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Checking Google session...
+                </p>
+              </div>
+            ) : !driveStatus.configured ? (
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
+                  <Cloud className="w-4 h-4" />
+                </div>
+                <div className="text-xs space-y-1">
+                  <div className="font-semibold text-[#F59E0B]">
+                    Google Drive Sync Not Configured
+                  </div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    Add <code>AUTH_GOOGLE_ID</code>,{" "}
+                    <code>AUTH_GOOGLE_SECRET</code>, and{" "}
+                    <code>AUTH_SECRET</code> to enable encrypted AppData backups.
+                  </p>
+                </div>
+              </div>
+            ) : !driveStatus.signedIn ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 flex items-center justify-center shrink-0">
+                    <Cloud className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">
+                      Google Drive Sync
+                    </div>
+                    <div
+                      className="text-[11px] truncate"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Hidden AppData • AES-256
+                    </div>
+                  </div>
+                </div>
+                <a
+                  href="/api/auth/signin/google"
+                  className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 shrink-0"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Connect</span>
+                </a>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
+                      <Cloud className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-semibold">
+                          Google Drive
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-600">
+                          Synced
+                        </span>
+                      </div>
+                      <div
+                        className="text-[11px] truncate"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {driveStatus.backup
+                          ? `Last backup: ${new Date(
+                              driveStatus.backup.modifiedTime || ""
+                            ).toLocaleString()}`
+                          : "No Drive backup uploaded yet"}
+                      </div>
+                    </div>
+                  </div>
+                  <a
+                    href="/api/auth/signout"
+                    className="text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <LogOut className="w-3 h-3" />
+                    <span>Sign out</span>
+                  </a>
+                </div>
+
+                <input
+                  type="password"
+                  value={driveVaultPass}
+                  onChange={(e) => setDriveVaultPass(e.target.value)}
+                  placeholder="Confirm Vault PIN to backup/restore"
+                  className="w-full px-3.5 py-2 rounded-xl text-xs focus:outline-none"
+                  style={{
+                    backgroundColor: "var(--bg-thumb)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                />
+
+                {driveErr && (
+                  <p className="text-xs text-[#EF4444] font-medium">
+                    {driveErr}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={driveBusy}
+                    onClick={handleDriveUpload}
+                    className="tap-press py-2 rounded-xl bg-[#326AFD] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{driveBusy ? "..." : "Backup Now"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={driveBusy || !driveStatus.backup}
+                    onClick={handleDriveRestore}
+                    className="tap-press py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    style={{
+                      backgroundColor: "var(--bg-thumb)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Restore</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Manual Offline Backup */}
+          <button
+            type="button"
+            onClick={() => {
+              setBackupErr("");
+              setBackupSheetOpen(true);
+            }}
+            className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-8 h-8 rounded-xl bg-slate-500/15 flex items-center justify-center shrink-0"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <FileOutput className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">
+                  Manual Offline Backup
+                </div>
+                <div
+                  className="text-[11px] truncate"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Export encrypted .docvault file
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+        </div>
+      </section>
+
+      <p
+        className="text-center text-[11px] pt-1"
+        style={{ color: "var(--text-secondary)" }}
+      >
+        me. Wallet • AES-256-GCM • On-Device OCR
+      </p>
+
+      {/* In-Settings Manual Offline Backup Sheet */}
+      {backupSheetOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBackupSheetOpen(false);
+          }}
+          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+        >
+          <div
+            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 space-y-4 shadow-2xl modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">
+                Manual Offline Backup (.docvault)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBackupSheetOpen(false)}
+                aria-label="Close"
+                className="tap-press w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "var(--bg-card)" }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className="rounded-2xl p-3.5 space-y-2"
+              style={{ backgroundColor: "var(--bg-card)" }}
+            >
+              <div className="text-xs font-bold text-[#326AFD]">
+                What is this used for?
+              </div>
+              <p
+                className="text-xs leading-relaxed"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Creates a complete, AES-256 encrypted backup file of all your profiles, IDs, and scans so you can store it offline (Files, iCloud Drive, or USB).
+              </p>
+              <ol
+                className="text-[11px] space-y-1 pl-4 list-decimal"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <li>Enter a backup passcode below and keep it somewhere safe.</li>
+                <li>
+                  Tap <strong>Download Backup File</strong> to save the{" "}
+                  <code className="font-mono">.docvault</code> file to your device.
+                </li>
+                <li>
+                  To restore later on any device, open{" "}
+                  <strong>Profile → Import Family File</strong> and enter this passcode.
+                </li>
+              </ol>
+            </div>
+
+            <form onSubmit={handleManualOfflineBackup} className="space-y-3">
+              <input
+                type="password"
+                autoFocus
+                value={backupPass}
+                onChange={(e) => setBackupPass(e.target.value)}
+                placeholder="Set backup passcode (min 4 chars)"
+                className="w-full px-3.5 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              />
+
+              {backupErr && (
+                <p className="text-xs text-[#EF4444] font-medium">
+                  {backupErr}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={backupBusy}
+                className="tap-press w-full py-3 rounded-full bg-[#326AFD] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                <FileOutput className="w-4 h-4" />
+                <span>
+                  {backupBusy
+                    ? "Encrypting Backup..."
+                    : "Download Backup File (.docvault)"}
+                </span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

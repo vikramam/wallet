@@ -284,22 +284,41 @@ export function FamilyBackupModal({
   }
 
   return (
-    <div className="fixed inset-0 z-40 bg-[#0C1419]/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full max-w-md bg-[#FFFFFF] rounded-t-[28px] sm:rounded-[28px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+    >
+      <div
+        className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl modal-sheet-in"
+        style={{
+          backgroundColor: "var(--bg-sheet)",
+          color: "var(--text-primary)",
+          border: "1px solid var(--border-subtle)",
+        }}
+      >
         {/* Header */}
-        <div className="px-5 pt-5 pb-3 flex items-center justify-between border-b border-[#E6EAF2]">
+        <div
+          className="px-5 pt-5 pb-3 flex items-center justify-between"
+          style={{ borderBottom: "1px solid var(--border-subtle)" }}
+        >
           <div>
-            <h2 className="text-lg font-bold text-[#0C1419]">
+            <h2 className="text-lg font-bold" style={{ color: "var(--text-primary)" }}>
               Family &amp; Encrypted Backup
             </h2>
-            <p className="text-xs text-[#6B7482]">
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
               Android ↔ iOS encrypted transfer &amp; Google Drive sync
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="tap-press w-9 h-9 rounded-full bg-[#F3F5FA] text-[#0C1419] flex items-center justify-center"
+            className="tap-press w-9 h-9 rounded-full flex items-center justify-center"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-primary)",
+            }}
           >
             <X className="w-4 h-4" />
           </button>
@@ -307,26 +326,34 @@ export function FamilyBackupModal({
 
         {/* Tab Switcher */}
         <div className="px-5 pt-3">
-          <div className="grid grid-cols-2 p-1 rounded-full bg-[#F3F5FA]">
+          <div
+            className="grid grid-cols-2 p-1 rounded-full"
+            style={{ backgroundColor: "var(--bg-card)" }}
+          >
             <button
               type="button"
               onClick={() => setTab("family")}
-              className={`py-2 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 ${
+              className="py-2 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+              style={
                 tab === "family"
-                  ? "bg-[#0C1419] text-[#FFFFFF]"
-                  : "text-[#6B7482]"
-              }`}
+                  ? {
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }
+                  : { color: "var(--text-secondary)" }
+              }
             >
               <Users className="w-3.5 h-3.5" /> Family &amp; .docvault
             </button>
             <button
               type="button"
               onClick={() => setTab("drive")}
-              className={`py-2 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 ${
+              className="py-2 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+              style={
                 tab === "drive"
-                  ? "bg-[#326AFD] text-[#FFFFFF]"
-                  : "text-[#6B7482]"
-              }`}
+                  ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                  : { color: "var(--text-secondary)" }
+              }
             >
               <Cloud className="w-3.5 h-3.5" /> Security &amp; Drive
             </button>
@@ -337,19 +364,32 @@ export function FamilyBackupModal({
           {tab === "family" ? (
             <>
               {/* Family Members List */}
-              <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-3">
+              <div
+                className="rounded-[22px] p-4 space-y-3"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
                 <h3 className="text-sm font-semibold">Family Profiles</h3>
                 <div className="space-y-2">
                   {profiles.map((p) => {
                     const count = documents.filter((d) => d.profileId === p.id).length;
                     return (
-                    <div
-                      key={p.id}
-                      className="rounded-2xl bg-[#FFFFFF] px-3.5 py-3 flex items-center justify-between gap-2 text-sm"
-                    >
+                      <div
+                        key={p.id}
+                        className="rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 text-sm"
+                        style={{
+                          backgroundColor: "var(--bg-sheet)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
                         <div>
                           <span className="font-semibold">{p.name}</span>
-                          <span className="text-[#6B7482] ml-2">
+                          <span
+                            className="ml-2"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
                             {p.relation} • {count} doc{count === 1 ? "" : "s"}
                           </span>
                         </div>
@@ -357,7 +397,7 @@ export function FamilyBackupModal({
                           <button
                             type="button"
                             onClick={() => onDeleteProfile(p.id)}
-                            className="text-[#B91C1C] p-1 hover:opacity-75"
+                            className="text-[#EF4444] p-1 hover:opacity-75"
                             title="Delete Profile"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -374,12 +414,22 @@ export function FamilyBackupModal({
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="Add member (e.g., Ananya)"
-                    className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-base"
+                    className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full text-base focus:outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-sheet)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
                   />
                   <select
                     value={newRelation}
                     onChange={(e) => setNewRelation(e.target.value as ProfileRelation)}
-                    className="px-3 py-2.5 rounded-full bg-[#FFFFFF] text-sm font-medium"
+                    className="px-3 py-2.5 rounded-full text-sm font-medium focus:outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-sheet)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
                   >
                     <option value="Spouse">Spouse</option>
                     <option value="Parent">Parent</option>
@@ -389,7 +439,11 @@ export function FamilyBackupModal({
                   </select>
                   <button
                     type="submit"
-                    className="tap-press w-8 h-8 rounded-full bg-[#0C1419] text-[#FFFFFF] flex items-center justify-center shrink-0"
+                    className="tap-press w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }}
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -397,7 +451,7 @@ export function FamilyBackupModal({
               </div>
 
               {/* Export / Share Profile to Wife/Husband */}
-              <div className="rounded-[22px] bg-[#326AFD] text-[#FFFFFF] p-4 space-y-3">
+              <div className="rounded-[22px] bg-[#326AFD] text-white p-4 space-y-3">
                 <div>
                   <h3 className="text-sm font-semibold">
                     Send Encrypted File (.docvault)
@@ -411,7 +465,8 @@ export function FamilyBackupModal({
                   <select
                     value={exportProfileId}
                     onChange={(e) => setExportProfileId(e.target.value)}
-                    className="px-3 py-2 rounded-full bg-[#FFFFFF] text-[#0C1419] text-xs font-semibold"
+                    className="px-3 py-2 rounded-full bg-white text-[#0F1115] text-xs font-semibold focus:outline-none"
+                    style={{ color: "#0F1115" }}
                   >
                     <option value="all">All Profiles ({documents.length})</option>
                     {profiles.map((p) => (
@@ -426,7 +481,8 @@ export function FamilyBackupModal({
                       value={exportPass}
                       onChange={(e) => setExportPass(e.target.value)}
                       placeholder="Transfer PIN/Code"
-                      className="w-full px-3 py-2 rounded-full bg-[#FFFFFF] text-[#0C1419] text-xs font-mono font-bold"
+                      className="w-full px-3 py-2 rounded-full bg-white text-[#0F1115] text-xs font-mono font-bold focus:outline-none"
+                      style={{ color: "#0F1115" }}
                     />
                   </div>
                 </div>
@@ -446,7 +502,7 @@ export function FamilyBackupModal({
                     type="button"
                     disabled={exporting || documents.length === 0}
                     onClick={handleExportTransfer}
-                    className="tap-press px-4 py-2 rounded-full bg-[#92EC47] text-[#0C1419] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                    className="tap-press px-4 py-2 rounded-full bg-[#92EC47] text-[#0F1115] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{exporting ? "Sealing..." : "Share .docvault"}</span>
@@ -455,18 +511,30 @@ export function FamilyBackupModal({
               </div>
 
               {/* Import Family File (.docvault / .bak) */}
-              <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-3">
+              <div
+                className="rounded-[22px] p-4 space-y-3"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
                 <div>
                   <h3 className="text-sm font-semibold">
                     Import Family / Backup File (.docvault / .bak)
                   </h3>
-                  <p className="text-xs text-[#6B7482]">
+                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                     Works seamlessly across Android &amp; iPhone. Requires sender&apos;s password/PIN.
                   </p>
                 </div>
 
                 {!importFileBytes ? (
-                  <label className="tap-press cursor-pointer w-full py-3 px-4 rounded-full bg-[#0C1419] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-2">
+                  <label
+                    className="tap-press cursor-pointer w-full py-3 px-4 rounded-full text-xs font-semibold flex items-center justify-center gap-2"
+                    style={{
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }}
+                  >
                     <Upload className="w-4 h-4" />
                     <span>Choose .docvault or .bak File</span>
                     <input
@@ -481,7 +549,7 @@ export function FamilyBackupModal({
                   </label>
                 ) : !importPreview ? (
                   <form onSubmit={handleDecryptPreview} className="space-y-2.5">
-                    <div className="text-xs font-medium text-[#0C1419]">
+                    <div className="text-xs font-medium">
                       Selected: <span className="font-mono">{importFileName}</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -491,35 +559,54 @@ export function FamilyBackupModal({
                         onChange={(e) => setImportPass(e.target.value)}
                         placeholder="Enter sender's PIN / password"
                         autoFocus
-                        className="flex-1 px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-base font-medium"
+                        className="flex-1 px-3.5 py-2.5 rounded-full text-base font-medium focus:outline-none"
+                        style={{
+                          backgroundColor: "var(--bg-sheet)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
                       />
                       <button
                         type="submit"
                         disabled={importBusy}
-                        className="tap-press px-4 py-2.5 rounded-full bg-[#326AFD] text-[#FFFFFF] text-sm font-semibold"
+                        className="tap-press px-4 py-2.5 rounded-full bg-[#326AFD] text-white text-sm font-semibold"
                       >
                         {importBusy ? "..." : "Decrypt"}
                       </button>
                     </div>
                     {importErr && (
-                      <p className="text-xs text-[#B91C1C] font-medium">{importErr}</p>
+                      <p className="text-xs text-[#EF4444] font-medium">{importErr}</p>
                     )}
                   </form>
                 ) : (
-                  <div className="rounded-2xl bg-[#FFFFFF] p-3.5 space-y-2.5 text-xs">
-                    <div className="font-semibold text-[#15803D]">
+                  <div
+                    className="rounded-2xl p-3.5 space-y-2.5 text-xs"
+                    style={{
+                      backgroundColor: "var(--bg-sheet)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div className="font-semibold text-[#16A34A]">
                       Decrypted {importPreview.payload.documents.length} documents &amp;{" "}
                       {importPreview.imageCount} images!
                     </div>
                     <div>
-                      <label className="text-[#6B7482] block mb-1">
+                      <label
+                        className="block mb-1"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
                         Import under Profile Name:
                       </label>
                       <input
                         type="text"
                         value={importTargetProfileName}
                         onChange={(e) => setImportTargetProfileName(e.target.value)}
-                        className="w-full px-3 py-2 rounded-full bg-[#F3F5FA] font-semibold"
+                        className="w-full px-3 py-2 rounded-full font-semibold focus:outline-none"
+                        style={{
+                          backgroundColor: "var(--bg-card)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
                       />
                     </div>
                     <div className="flex items-center gap-2 pt-1">
@@ -530,7 +617,11 @@ export function FamilyBackupModal({
                           setImportPreview(null);
                           setImportPass("");
                         }}
-                        className="flex-1 py-2 rounded-full bg-[#F3F5FA] font-semibold"
+                        className="flex-1 py-2 rounded-full font-semibold"
+                        style={{
+                          backgroundColor: "var(--bg-card)",
+                          color: "var(--text-primary)",
+                        }}
                       >
                         Cancel
                       </button>
@@ -538,7 +629,11 @@ export function FamilyBackupModal({
                         type="button"
                         disabled={importBusy}
                         onClick={handleConfirmImport}
-                        className="flex-1 py-2 rounded-full bg-[#0C1419] text-[#FFFFFF] font-semibold"
+                        className="flex-1 py-2 rounded-full font-semibold"
+                        style={{
+                          backgroundColor: "var(--accent-fab-bg)",
+                          color: "var(--accent-fab-icon)",
+                        }}
                       >
                         {importBusy ? "Saving..." : "Import Into Vault"}
                       </button>
@@ -551,17 +646,23 @@ export function FamilyBackupModal({
             /* Security & Google Drive Backup Tab */
             <div className="space-y-4">
               {/* Biometric Face ID / Fingerprint Card */}
-              <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-2.5">
+              <div
+                className="rounded-[22px] p-4 space-y-2.5"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-full bg-[#326AFD] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#326AFD] text-white flex items-center justify-center shrink-0">
                       <Fingerprint className="w-5 h-5" />
                     </div>
                     <div>
                       <div className="text-sm font-semibold">
                         Face ID / Fingerprint Unlock
                       </div>
-                      <div className="text-xs text-[#6B7482]">
+                      <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                         {biometricEnabled
                           ? "Active on this device (PIN remains backup)"
                           : biometricSupported
@@ -589,11 +690,19 @@ export function FamilyBackupModal({
                           setBioBusy(false);
                         }
                       }}
-                      className={`tap-press px-3.5 py-2 rounded-full text-xs font-semibold shrink-0 ${
+                      className="tap-press px-3.5 py-2 rounded-full text-xs font-semibold shrink-0"
+                      style={
                         biometricEnabled
-                          ? "bg-[#FFFFFF] text-[#B91C1C]"
-                          : "bg-[#0C1419] text-[#FFFFFF]"
-                      }`}
+                          ? {
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "#EF4444",
+                              border: "1px solid var(--border-subtle)",
+                            }
+                          : {
+                              backgroundColor: "var(--accent-fab-bg)",
+                              color: "var(--accent-fab-icon)",
+                            }
+                      }
                     >
                       {bioBusy
                         ? "..."
@@ -604,15 +713,21 @@ export function FamilyBackupModal({
                   )}
                 </div>
                 {bioErr && (
-                  <p className="text-xs text-[#B91C1C] font-medium">{bioErr}</p>
+                  <p className="text-xs text-[#EF4444] font-medium">{bioErr}</p>
                 )}
               </div>
 
-              <div className="rounded-[22px] bg-[#F3F5FA] p-4 space-y-3">
+              <div
+                className="rounded-[22px] p-4 space-y-3"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-semibold">Google Drive Vault Sync</h3>
-                    <p className="text-xs text-[#6B7482]">
+                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                       Stored in your private hidden AppData folder, AES-256 encrypted locally first.
                     </p>
                   </div>
@@ -620,13 +735,21 @@ export function FamilyBackupModal({
                 </div>
 
                 {!driveStatus ? (
-                  <p className="text-xs text-[#6B7482]">Checking Google session...</p>
+                  <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                    Checking Google session...
+                  </p>
                 ) : !driveStatus.configured ? (
-                  <div className="rounded-2xl bg-[#FFFFFF] p-3.5 text-xs space-y-1.5">
-                    <div className="font-semibold text-[#D97706]">
+                  <div
+                    className="rounded-2xl p-3.5 text-xs space-y-1.5"
+                    style={{
+                      backgroundColor: "var(--bg-sheet)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div className="font-semibold text-[#F59E0B]">
                       Google OAuth keys not set yet
                     </div>
-                    <p className="text-[#6B7482]">
+                    <p style={{ color: "var(--text-secondary)" }}>
                       Add <code>AUTH_GOOGLE_ID</code>, <code>AUTH_GOOGLE_SECRET</code>, and{" "}
                       <code>AUTH_SECRET</code> to <code>.env.local</code> / Vercel to enable Google Sign-In &amp; Drive backup.
                     </p>
@@ -634,18 +757,28 @@ export function FamilyBackupModal({
                 ) : !driveStatus.signedIn ? (
                   <a
                     href="/api/auth/signin/google"
-                    className="tap-press w-full py-3 rounded-full bg-[#0C1419] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-2"
+                    className="tap-press w-full py-3 rounded-full text-xs font-semibold flex items-center justify-center gap-2"
+                    style={{
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }}
                   >
                     <LogIn className="w-4 h-4" /> Sign in with Google for Drive Backup
                   </a>
                 ) : (
                   <div className="space-y-3">
-                    <div className="rounded-2xl bg-[#FFFFFF] px-3.5 py-2.5 flex items-center justify-between text-xs">
+                    <div
+                      className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs"
+                      style={{
+                        backgroundColor: "var(--bg-sheet)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
                       <div>
-                        <div className="font-semibold text-[#15803D]">
+                        <div className="font-semibold text-[#16A34A]">
                           Google Drive Connected
                         </div>
-                        <div className="text-[#6B7482]">
+                        <div style={{ color: "var(--text-secondary)" }}>
                           {driveStatus.backup
                             ? `Last backup: ${new Date(
                                 driveStatus.backup.modifiedTime || ""
@@ -655,7 +788,8 @@ export function FamilyBackupModal({
                       </div>
                       <a
                         href="/api/auth/signout"
-                        className="text-xs font-semibold text-[#6B7482] flex items-center gap-1"
+                        className="text-xs font-semibold flex items-center gap-1"
+                        style={{ color: "var(--text-secondary)" }}
                       >
                         <LogOut className="w-3.5 h-3.5" /> Sign out
                       </a>
@@ -666,11 +800,16 @@ export function FamilyBackupModal({
                       value={driveVaultPass}
                       onChange={(e) => setDriveVaultPass(e.target.value)}
                       placeholder="Confirm Vault PIN/Passphrase to encrypt/decrypt"
-                      className="w-full px-3.5 py-2.5 rounded-full bg-[#FFFFFF] text-base font-medium"
+                      className="w-full px-3.5 py-2.5 rounded-full text-base font-medium focus:outline-none"
+                      style={{
+                        backgroundColor: "var(--bg-sheet)",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
                     />
 
                     {driveErr && (
-                      <p className="text-xs text-[#B91C1C] font-medium">{driveErr}</p>
+                      <p className="text-xs text-[#EF4444] font-medium">{driveErr}</p>
                     )}
 
                     <div className="grid grid-cols-2 gap-2">
@@ -678,7 +817,7 @@ export function FamilyBackupModal({
                         type="button"
                         disabled={driveBusy}
                         onClick={handleDriveUpload}
-                        className="tap-press py-2.5 rounded-full bg-[#326AFD] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5"
+                        className="tap-press py-2.5 rounded-full bg-[#326AFD] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         <span>{driveBusy ? "..." : "Backup Now"}</span>
@@ -687,7 +826,11 @@ export function FamilyBackupModal({
                         type="button"
                         disabled={driveBusy || !driveStatus.backup}
                         onClick={handleDriveRestore}
-                        className="tap-press py-2.5 rounded-full bg-[#0C1419] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        className="tap-press py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        style={{
+                          backgroundColor: "var(--accent-fab-bg)",
+                          color: "var(--accent-fab-icon)",
+                        }}
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Restore</span>
@@ -698,10 +841,16 @@ export function FamilyBackupModal({
               </div>
 
               {/* Manual Offline Full Vault Download */}
-              <div className="rounded-[22px] bg-[#F3F5FA] p-4 flex items-center justify-between gap-3">
+              <div
+                className="rounded-[22px] p-4 flex items-center justify-between gap-3"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
                 <div>
                   <div className="text-xs font-semibold">Manual Offline Full Backup</div>
-                  <div className="text-xs text-[#6B7482]">
+                  <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                     Save encrypted .docvault file to Files / iCloud
                   </div>
                 </div>
@@ -711,7 +860,12 @@ export function FamilyBackupModal({
                     setExportProfileId("all");
                     setTab("family");
                   }}
-                  className="px-3.5 py-2 rounded-full bg-[#FFFFFF] text-xs font-semibold"
+                  className="px-3.5 py-2 rounded-full text-xs font-semibold shrink-0"
+                  style={{
+                    backgroundColor: "var(--bg-sheet)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
                 >
                   Export All
                 </button>

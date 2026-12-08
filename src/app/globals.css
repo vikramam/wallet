@@ -69,6 +69,18 @@ html[data-theme="dark"],
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
+
+  input,
+  select,
+  textarea {
+    color: var(--text-primary);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.75;
+  }
 }
 
 .cascade-card {
@@ -145,4 +157,32 @@ html[data-theme="dark"],
 
 .modal-sheet-out {
   animation: modalSheetOut 180ms ease-in forwards;
+}
+
+/* Leather Wallet Vault Pockets */
+.leather-sleeve {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 -8px 16px -4px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.leather-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.15' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E");
+}
+
+.leather-stitch {
+  position: absolute;
+  inset: 5px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-top-color: rgba(255, 255, 255, 0.26);
+  border-radius: 16px;
+  pointer-events: none;
 }

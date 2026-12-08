@@ -1,6 +1,11 @@
 import type { DocCategory, DocType, ExtractedField } from "@/types/vault";
 import { parseAadhaarQr } from "@/lib/aadhaar-qr";
 import { luhnValidate, parsePassportMrz, verhoeffValidate } from "@/lib/checksums";
+import {
+  BANK_ACCOUNT_TYPES,
+  detectBankTheme,
+  maskAccountNumber,
+} from "@/lib/bank-themes";
 
 export interface ParsedDocumentDraft {
   type: DocType;
@@ -79,7 +84,41 @@ export function deriveMaskedNumber(type: DocType, primary: string): string {
   if (type === "dl") {
     return maskKeepLast4(trimmed, "•");
   }
+  if (type === "bank") {
+    return maskAccountNumber(trimmed);
+  }
   return trimmed;
+}
+
+function findIfscCode(upperText: string): string {
+  const direct = upperText.match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/)?.[0];
+  if (direct) return direct;
+  // Common OCR typo where 5th char '0' is read as 'O'
+  const near = upperText.match(/\b([A-Z]{4})O([A-Z0-9]{6})\b/);
+  if (near) return `${near[1]}0${near[2]}`;
+  return "";
+}
+
+function findBankAccountNumber(lines: string[], fullText: string): string {
+  const labeled = pickBestLineAfterKeyword(
+    lines,
+    /ACCOUNT\s*(?:NO|NUMBER)|A\/C\s*(?:NO|NUMBER)?|ACC\s*NO/i
+  );
+  const labeledDigits = labeled.replace(/[^0-9]/g, "");
+  if (labeledDigits.length >= 9 && labeledDigits.length <= 18) {
+    return labeledDigits;
+  }
+  // Look for standalone 9-18 digit numbers (excluding 12-digit Aadhaar spaced/plain if possible when labeled)
+  const matches = fullText.replace(/[- ]/g, "").match(/\b\d{9,18}\b/g);
+  return matches?.[0] || "";
+}
+
+function detectBankAccountType(upperText: string): string {
+  if (/\bNRE\b/.test(upperText)) return "NRE";
+  if (/\bNRO\b/.test(upperText)) return "NRO";
+  if (/\bCURRENT\b/.test(upperText)) return "Current";
+  if (/\bSAVINGS\b|\bSB\b/.test(upperText)) return "Savings";
+  return BANK_ACCOUNT_TYPES[0]; // Default: "Savings"
 }
 
 function normalizeDigitLikeToken(token: string): string {
@@ -397,6 +436,76 @@ export function classifyAndExtractDocument(
         { key: "owner", label: "Owner Name", value: owner, confidence: owner ? "checksum_ok" : "review" },
         { key: "chassis", label: "Chassis No", value: chassis, confidence: chassis ? "checksum_ok" : "review" },
         { key: "engine", label: "Engine No", value: engine, confidence: engine ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
+  // 5b. Bank Account Details check (when preferredType === "bank" or IFSC/account passbook clues appear)
+  const ifscFound = findIfscCode(upper);
+  const hasBankAccountClues =
+    Boolean(ifscFound) ||
+    /\b(?:IFSC|ACCOUNT\s*NO|A\/C\s*NO|PASSBOOK|CHEQUE|MICR|BRANCH\s*CODE|NRE|NRO)\b/.test(
+      upper
+    );
+
+  if (preferredType === "bank" || (hasBankAccountClues && preferredType !== "card")) {
+    const accNo = findBankAccountNumber(lines, fullText);
+    const holder =
+      pickBestLineAfterKeyword(
+        lines,
+        /ACCOUNT\s*HOLDER|HOLDER\s*NAME|A\/C\s*NAME|CUSTOMER\s*NAME|NAME/i
+      ) || "";
+    const branch = pickBestLineAfterKeyword(lines, /BRANCH/i) || "";
+    const accType = detectBankAccountType(upper);
+    const bankTheme = detectBankTheme(ifscFound || upper, detectBankName(upper));
+    const maskedAcc = accNo ? maskAccountNumber(accNo) : "•••• •••• ••••";
+    const ifscOk = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscFound);
+
+    return {
+      type: "bank",
+      category: "bank",
+      title: bankTheme.bankName,
+      issuer: `${bankTheme.bankName.toUpperCase()} • ${accType.toUpperCase()}`,
+      holderName: holder,
+      primaryNumber: accNo,
+      maskedNumber: maskedAcc,
+      badge: accType,
+      statusLabel: ifscOk && accNo ? "IFSC Valid" : "Enter Details",
+      ocrSource: lines.length > 0 ? "ocr" : "manual",
+      fields: [
+        {
+          key: "account_no",
+          label: "Account Number",
+          value: accNo,
+          maskedValue: maskedAcc,
+          sensitive: true,
+          confidence: accNo ? "checksum_ok" : "review",
+        },
+        {
+          key: "ifsc",
+          label: "IFSC Code",
+          value: ifscFound,
+          confidence: ifscOk ? "checksum_ok" : "review",
+        },
+        {
+          key: "account_type",
+          label: "Account Type",
+          value: accType,
+          confidence: "checksum_ok",
+        },
+        {
+          key: "branch",
+          label: "Branch",
+          value: branch,
+          confidence: branch ? "checksum_ok" : "review",
+        },
+        {
+          key: "bank_name",
+          label: "Bank Name",
+          value:
+            bankTheme.id !== "generic" ? bankTheme.bankName : "",
+          confidence: bankTheme.id !== "generic" ? "checksum_ok" : "review",
+        },
       ],
     };
   }

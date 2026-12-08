@@ -10,14 +10,12 @@ import {
   Fingerprint,
   Home,
   Lock,
-  Moon,
   Plus,
-  ScanLine,
-  ShieldCheck,
+  Settings,
   Smartphone,
   Sparkles,
-  Sun,
   Upload,
+  User,
 } from "lucide-react";
 import type {
   DocType,
@@ -48,14 +46,21 @@ import { VaultCategoriesView } from "@/components/VaultCategoriesView";
 import { LockGate } from "@/components/LockGate";
 import { ScannerModal } from "@/components/ScannerModal";
 import { DocumentDetailModal } from "@/components/DocumentDetailModal";
-import { FamilyBackupModal } from "@/components/FamilyBackupModal";
+import { ProfileView } from "@/components/ProfileView";
+import { SettingsView } from "@/components/SettingsView";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-type HomeCategoryId = "all" | "identity" | "travel" | "vehicle" | "cards";
+type HomeCategoryId =
+  | "all"
+  | "identity"
+  | "travel"
+  | "vehicle"
+  | "cards"
+  | "bank";
 
 const HOME_CATEGORIES: Array<{
   id: HomeCategoryId;
@@ -73,6 +78,7 @@ const HOME_CATEGORIES: Array<{
   { id: "travel", label: "Travel", dot: "#4F46E5", matchTypes: ["passport"] },
   { id: "vehicle", label: "Vehicle", dot: "#059669", matchTypes: ["dl", "rc"] },
   { id: "cards", label: "Cards", dot: "#7C3AED", matchTypes: ["card"] },
+  { id: "bank", label: "Bank", dot: "#0891B2", matchTypes: ["bank"] },
 ];
 
 export function VaultApp() {
@@ -83,7 +89,10 @@ export function VaultApp() {
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [activeTab, setActiveTab] = useState<"home" | "vault">("home");
+  const [autoLockMinutes, setAutoLockMinutes] = useState<number>(5);
+  const [activeTab, setActiveTab] = useState<
+    "home" | "vault" | "profile" | "settings"
+  >("home");
   const [activeCategory, setActiveCategory] = useState<HomeCategoryId>("all");
   const [isDropped, setIsDropped] = useState(false);
   const [revealIds, setRevealIds] = useState(false);
@@ -94,9 +103,6 @@ export function VaultApp() {
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
-  const [familyModalTab, setFamilyModalTab] = useState<"family" | "drive" | null>(
-    null
-  );
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
@@ -185,21 +191,21 @@ export function VaultApp() {
   }, [theme]);
 
   useEffect(() => {
-    if (vaultKey && pendingImportFile && !familyModalTab) {
-      setFamilyModalTab("family");
+    if (vaultKey && pendingImportFile) {
+      setActiveTab("profile");
     }
-  }, [vaultKey, pendingImportFile, familyModalTab]);
+  }, [vaultKey, pendingImportFile]);
 
-  // Auto-lock after 5 minutes of inactivity
+  // Auto-lock after configured minutes of inactivity
   useEffect(() => {
     if (!vaultKey) return;
+    const ms = autoLockMinutes * 60 * 1000;
     let timer = setTimeout(() => {
       setVaultKey(null);
       setSelectedDoc(null);
       setScannerOpen(false);
-      setFamilyModalTab(null);
       notify("Vault auto-locked for safety");
-    }, 5 * 60 * 1000);
+    }, ms);
 
     const resetTimer = () => {
       clearTimeout(timer);
@@ -207,8 +213,7 @@ export function VaultApp() {
         setVaultKey(null);
         setSelectedDoc(null);
         setScannerOpen(false);
-        setFamilyModalTab(null);
-      }, 5 * 60 * 1000);
+      }, ms);
     };
 
     window.addEventListener("pointerdown", resetTimer);
@@ -218,7 +223,7 @@ export function VaultApp() {
       window.removeEventListener("pointerdown", resetTimer);
       window.removeEventListener("keydown", resetTimer);
     };
-  }, [vaultKey, notify]);
+  }, [vaultKey, autoLockMinutes, notify]);
 
   const refreshVault = useCallback(async (key: CryptoKey) => {
     const data = await loadVaultData(key);
@@ -334,6 +339,13 @@ export function VaultApp() {
     return documents.filter((d) => cat.matchTypes!.includes(d.type));
   }, [documents, activeCategory]);
 
+  const primaryOwnerName = useMemo(() => {
+    const owner = profiles.find((p) => p.relation === "Self") || profiles[0];
+    const name = owner?.name?.trim();
+    if (!name || name.toLowerCase() === "me") return "me";
+    return name;
+  }, [profiles]);
+
   if (booting) {
     return (
       <div
@@ -393,10 +405,11 @@ export function VaultApp() {
         <div className="flex items-end justify-between gap-2 pb-2.5">
           <div className="min-w-0">
             <div
-              className="text-sm font-extrabold tracking-tight leading-none mb-1.5 select-none"
+              className="text-sm font-extrabold tracking-tight leading-none mb-1.5 select-none truncate"
               style={{ color: "var(--text-primary)" }}
             >
-              me<span className="opacity-60">.</span>
+              {primaryOwnerName}
+              <span className="opacity-60">.</span>
             </div>
             {activeTab === "home" ? (
               <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
@@ -414,7 +427,7 @@ export function VaultApp() {
                   ID wallet
                 </span>
               </h1>
-            ) : (
+            ) : activeTab === "vault" ? (
               <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
                 <span
                   className="font-light"
@@ -429,18 +442,48 @@ export function VaultApp() {
                   Vault
                 </span>
               </h1>
+            ) : activeTab === "profile" ? (
+              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+                <span
+                  className="font-light"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Family &amp;{" "}
+                </span>
+                <span
+                  className="font-bold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Profile
+                </span>
+              </h1>
+            ) : (
+              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+                <span
+                  className="font-light"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Wallet{" "}
+                </span>
+                <span
+                  className="font-bold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Settings
+                </span>
+              </h1>
             )}
           </div>
 
-          {/* Unified Compact Action Capsule */}
-          <div
-            className="inline-flex items-center p-1 rounded-full gap-0.5 pb-1 mb-0.5 shrink-0"
-            style={{
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
-            {activeTab === "home" && (
+          {/* Cleaner Top Utility Capsule */}
+          {activeTab === "home" ? (
+            <div
+              className="inline-flex items-center p-1 rounded-full gap-0.5 mb-0.5 shrink-0"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
               <button
                 type="button"
                 onClick={() => setIsDropped((d) => !d)}
@@ -464,76 +507,98 @@ export function VaultApp() {
                   <ChevronsUpDown className="w-4 h-4" />
                 )}
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => setRevealIds((r) => !r)}
-              aria-label={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
-              title={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
-              className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
-              style={
-                revealIds
-                  ? {
-                      backgroundColor: "var(--accent-fab-bg)",
-                      color: "var(--accent-fab-icon)",
-                    }
-                  : {
-                      color: "var(--text-primary)",
-                    }
-              }
-            >
-              {revealIds ? (
-                <Eye className="w-4 h-4" />
-              ) : (
-                <EyeOff className="w-4 h-4" />
+              <button
+                type="button"
+                onClick={() => setRevealIds((r) => !r)}
+                aria-label={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
+                title={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
+                className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+                style={
+                  revealIds
+                    ? {
+                        backgroundColor: "var(--accent-fab-bg)",
+                        color: "var(--accent-fab-icon)",
+                      }
+                    : {
+                        color: "var(--text-primary)",
+                      }
+                }
+              >
+                {revealIds ? (
+                  <Eye className="w-4 h-4" />
+                ) : (
+                  <EyeOff className="w-4 h-4" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultKey(null);
+                  setSelectedDoc(null);
+                  setRevealIds(false);
+                }}
+                aria-label="Lock Vault"
+                title="Lock Wallet"
+                className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <Lock className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 mb-0.5 shrink-0">
+              {activeTab === "vault" && (
+                <button
+                  type="button"
+                  onClick={() => setRevealIds((r) => !r)}
+                  aria-label={
+                    revealIds ? "Hide ID numbers" : "Show all ID numbers"
+                  }
+                  title={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
+                  className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+                  style={
+                    revealIds
+                      ? {
+                          backgroundColor: "var(--accent-fab-bg)",
+                          color: "var(--accent-fab-icon)",
+                        }
+                      : {
+                          backgroundColor: "var(--bg-card)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                        }
+                  }
+                >
+                  {revealIds ? (
+                    <Eye className="w-4 h-4" />
+                  ) : (
+                    <EyeOff className="w-4 h-4" />
+                  )}
+                </button>
               )}
-            </button>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle Light/Dark Mode"
-              title={theme === "light" ? "Dark Mode" : "Light Mode"}
-              className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {theme === "light" ? (
-                <Moon className="w-4 h-4" />
-              ) : (
-                <Sun className="w-4 h-4" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setVaultKey(null);
-                setSelectedDoc(null);
-                setRevealIds(false);
-              }}
-              aria-label="Lock Vault"
-              title="Lock Wallet"
-              className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
-              style={{ color: "var(--text-primary)" }}
-            >
-              <Lock className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScannerOpen(true)}
-              aria-label="Scan or Add Document"
-              title="Scan Document"
-              className="tap-press w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition ml-0.5"
-              style={{
-                backgroundColor: "var(--accent-fab-bg)",
-                color: "var(--accent-fab-icon)",
-              }}
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultKey(null);
+                  setSelectedDoc(null);
+                  setRevealIds(false);
+                }}
+                aria-label="Lock Vault"
+                className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Lock</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Minimal Tabs Category Strip (pinned at bottom of sticky header) */}
@@ -720,7 +785,7 @@ export function VaultApp() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setFamilyModalTab("family")}
+                    onClick={() => setActiveTab("profile")}
                     className="tap-press py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1"
                     style={{
                       backgroundColor: "var(--bg-thumb)",
@@ -786,7 +851,7 @@ export function VaultApp() {
             )}
           </div>
         </main>
-      ) : (
+      ) : activeTab === "vault" ? (
         /* SCREEN 2: VAULT (Categories Collection Carousel) */
         <VaultCategoriesView
           documents={documents}
@@ -795,36 +860,99 @@ export function VaultApp() {
           revealIds={revealIds}
           onSelectProfile={setActiveProfileId}
           onOpenDoc={(doc) => setSelectedDoc(doc)}
-          onOpenFamilyManager={() => setFamilyModalTab("family")}
+          onOpenFamilyManager={() => setActiveTab("profile")}
           onOpenScanner={() => setScannerOpen(true)}
+        />
+      ) : activeTab === "profile" ? (
+        /* SCREEN 3: PROFILE & FAMILY */
+        <ProfileView
+          vaultKey={vaultKey}
+          profiles={profiles}
+          documents={documents}
+          biometricEnabled={biometricEnabled}
+          pendingImportFile={pendingImportFile}
+          onClearPendingImport={() => setPendingImportFile(null)}
+          onAddProfile={async (name, relation: ProfileRelation) => {
+            await saveProfile(vaultKey, {
+              id: `profile-${crypto.randomUUID().slice(0, 8)}`,
+              name,
+              relation,
+              createdAt: Date.now(),
+            });
+            await refreshVault(vaultKey);
+          }}
+          onRenameProfile={async (profile, newName) => {
+            await saveProfile(vaultKey, {
+              ...profile,
+              name: newName,
+            });
+            await refreshVault(vaultKey);
+          }}
+          onDeleteProfile={async (profileId) => {
+            await deleteProfile(vaultKey, profileId);
+            if (activeProfileId === profileId) setActiveProfileId("all");
+            await refreshVault(vaultKey);
+            notify("Profile removed");
+          }}
+          onViewProfileInVault={(profileId) => {
+            setActiveProfileId(profileId);
+            setActiveTab("vault");
+          }}
+          onGoToSettings={() => setActiveTab("settings")}
+          onRefreshVault={() => refreshVault(vaultKey)}
+          onNotify={notify}
+        />
+      ) : (
+        /* SCREEN 4: SETTINGS */
+        <SettingsView
+          theme={theme}
+          onSetTheme={(next) => {
+            setTheme(next);
+            localStorage.setItem("docvault-theme", next);
+          }}
+          autoLockMinutes={autoLockMinutes}
+          onChangeAutoLockMinutes={(mins) => {
+            setAutoLockMinutes(mins);
+            notify(`Auto-lock set to ${mins} min`);
+          }}
+          biometricSupported={biometricSupported}
+          biometricEnabled={biometricEnabled}
+          onToggleBiometrics={handleToggleBiometrics}
+          vaultKey={vaultKey}
+          onRefreshVault={() => refreshVault(vaultKey)}
+          onLockNow={() => {
+            setVaultKey(null);
+            setSelectedDoc(null);
+            setRevealIds(false);
+          }}
+          onGoToProfileTransfer={() => setActiveTab("profile")}
+          onNotify={notify}
         />
       )}
 
-      {/* Detached Floating Bottom Pill Dock */}
-      <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[416px] z-30">
+      {/* Modern 5-Slot Floating Bottom Pill Dock (Home | Vault | Center + Pill | Profile | Settings) */}
+      <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-1.75rem)] max-w-[420px] z-30">
         <nav
-          className="rounded-full px-3 py-2 flex items-center justify-around shadow-xl"
+          className="rounded-full px-2 py-1.5 grid grid-cols-5 items-center shadow-2xl"
           style={{
             backgroundColor: "var(--dock-bg)",
             border: "1px solid var(--dock-border)",
-            backdropFilter: "blur(16px)",
-            WebkitBackdropFilter: "blur(16px)",
+            backdropFilter: "blur(18px)",
+            WebkitBackdropFilter: "blur(18px)",
           }}
         >
           <button
             type="button"
             onClick={() => setActiveTab("home")}
-            className="relative flex flex-col items-center gap-1 px-4 py-1 text-xs font-medium transition"
+            className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
               color:
                 activeTab === "home"
                   ? "var(--dock-active)"
                   : "var(--dock-inactive)",
+              fontWeight: activeTab === "home" ? 700 : 500,
             }}
           >
-            {activeTab === "home" && (
-              <span className="w-5 h-[2px] rounded-full bg-white mb-0.5" />
-            )}
             <Home className="w-5 h-5" />
             <span>Home</span>
           </button>
@@ -832,39 +960,61 @@ export function VaultApp() {
           <button
             type="button"
             onClick={() => setActiveTab("vault")}
-            className="relative flex flex-col items-center gap-1 px-4 py-1 text-xs font-medium transition"
+            className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
               color:
                 activeTab === "vault"
                   ? "var(--dock-active)"
                   : "var(--dock-inactive)",
+              fontWeight: activeTab === "vault" ? 700 : 500,
             }}
           >
-            {activeTab === "vault" && (
-              <span className="w-5 h-[2px] rounded-full bg-white mb-0.5" />
-            )}
             <FileText className="w-5 h-5" />
             <span>Vault</span>
           </button>
 
+          {/* Center Flush Pill + Button */}
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              aria-label="Scan or Add Document"
+              className="tap-press w-12 h-10 rounded-full bg-white text-[#0F1115] flex items-center justify-center shadow-md"
+            >
+              <Plus className="w-5 h-5" strokeWidth={2.5} />
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setScannerOpen(true)}
-            className="relative flex flex-col items-center gap-1 px-4 py-1 text-xs font-medium transition"
-            style={{ color: "var(--dock-inactive)" }}
+            onClick={() => setActiveTab("profile")}
+            className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
+            style={{
+              color:
+                activeTab === "profile"
+                  ? "var(--dock-active)"
+                  : "var(--dock-inactive)",
+              fontWeight: activeTab === "profile" ? 700 : 500,
+            }}
           >
-            <ScanLine className="w-5 h-5" />
-            <span>Scan</span>
+            <User className="w-5 h-5" />
+            <span>Profile</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setFamilyModalTab("drive")}
-            className="relative flex flex-col items-center gap-1 px-4 py-1 text-xs font-medium transition"
-            style={{ color: "var(--dock-inactive)" }}
+            onClick={() => setActiveTab("settings")}
+            className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
+            style={{
+              color:
+                activeTab === "settings"
+                  ? "var(--dock-active)"
+                  : "var(--dock-inactive)",
+              fontWeight: activeTab === "settings" ? 700 : 500,
+            }}
           >
-            <ShieldCheck className="w-5 h-5" />
-            <span>Security</span>
+            <Settings className="w-5 h-5" />
+            <span>Settings</span>
           </button>
         </nav>
       </div>
@@ -918,41 +1068,6 @@ export function VaultApp() {
             notify("Document deleted from device");
           }}
           onClose={() => setSelectedDoc(null)}
-          onNotify={notify}
-        />
-      )}
-
-      {/* Family Profiles + .docvault Transfer + Security & Drive Modal */}
-      {familyModalTab && (
-        <FamilyBackupModal
-          initialTab={familyModalTab}
-          vaultKey={vaultKey}
-          profiles={profiles}
-          documents={documents}
-          pendingImportFile={pendingImportFile}
-          biometricSupported={biometricSupported}
-          biometricEnabled={biometricEnabled}
-          onToggleBiometrics={handleToggleBiometrics}
-          onAddProfile={async (name, relation: ProfileRelation) => {
-            await saveProfile(vaultKey, {
-              id: `profile-${crypto.randomUUID().slice(0, 8)}`,
-              name,
-              relation,
-              createdAt: Date.now(),
-            });
-            await refreshVault(vaultKey);
-          }}
-          onDeleteProfile={async (profileId) => {
-            await deleteProfile(vaultKey, profileId);
-            if (activeProfileId === profileId) setActiveProfileId("all");
-            await refreshVault(vaultKey);
-            notify("Profile removed");
-          }}
-          onRefreshVault={() => refreshVault(vaultKey)}
-          onClose={() => {
-            setFamilyModalTab(null);
-            setPendingImportFile(null);
-          }}
           onNotify={notify}
         />
       )}

@@ -3,6 +3,7 @@
 import React from "react";
 import type { DocType, VaultDocument } from "@/types/vault";
 import { detectCardNetwork, formatAadhaarGroups } from "@/lib/doc-parsers";
+import { detectBankTheme } from "@/lib/bank-themes";
 
 function findFieldVal(
   doc: VaultDocument,
@@ -96,6 +97,8 @@ export function getCategoryAccentColor(type: DocType): string {
       return "#059669";
     case "card":
       return "#7C3AED";
+    case "bank":
+      return "#0891B2";
     case "aadhaar":
     case "pan":
     case "other":
@@ -138,6 +141,11 @@ export function getCardStyle(type: DocType): {
       return {
         bg: "linear-gradient(135deg, #FEF3C7 0%, #FDE68A 55%, #F59E0B 100%)",
         color: "#291802",
+      };
+    case "bank":
+      return {
+        bg: "linear-gradient(135deg, #0F2942 0%, #0E4D64 58%, #0A2533 100%)",
+        color: "#FFFFFF",
       };
     default:
       return {
@@ -185,21 +193,48 @@ export function SpatialCardArt({
   const cardCvv = doc.type === "card" ? findFieldVal(doc, ["cvv"], /cvv|cvc/i) : "";
   const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
 
-  const borderColor =
-    doc.type === "aadhaar"
-      ? "rgba(245, 158, 11, 0.35)"
-      : doc.type === "pan"
-      ? "rgba(14, 116, 144, 0.3)"
-      : doc.type === "dl"
-      ? "rgba(180, 83, 9, 0.35)"
-      : "rgba(255, 255, 255, 0.16)";
+  const bankIfsc =
+    doc.type === "bank" ? findFieldVal(doc, ["ifsc"], /ifsc/i) : "";
+  const bankBranch =
+    doc.type === "bank" ? findFieldVal(doc, ["branch"], /branch/i) : "";
+  const bankAccType =
+    doc.type === "bank"
+      ? findFieldVal(doc, ["account_type"], /account\s*type|type/i) ||
+        doc.badge ||
+        "Savings"
+      : "";
+  const bankName =
+    doc.type === "bank"
+      ? findFieldVal(doc, ["bank_name"], /bank\s*name/i) || doc.title
+      : "";
+  const bankTheme =
+    doc.type === "bank"
+      ? detectBankTheme(`${bankIfsc} ${doc.issuer}`, bankName)
+      : null;
+
+  const effectiveBg = bankTheme ? bankTheme.bg : bg;
+  const effectiveColor = bankTheme ? bankTheme.color : color;
+  const borderColor = bankTheme
+    ? bankTheme.borderColor
+    : doc.type === "aadhaar"
+    ? "rgba(245, 158, 11, 0.35)"
+    : doc.type === "pan"
+    ? "rgba(14, 116, 144, 0.3)"
+    : doc.type === "dl"
+    ? "rgba(180, 83, 9, 0.35)"
+    : "rgba(255, 255, 255, 0.16)";
+
+  const formattedBankNumber =
+    doc.type === "bank" && revealed
+      ? displayNumber.replace(/(.{4})(?=.)/g, "$1 ").trim()
+      : displayNumber;
 
   return (
     <div
       className="w-full h-full rounded-[22px] px-4 pt-2.5 pb-3.5 flex flex-col justify-between relative overflow-hidden"
       style={{
-        background: bg,
-        color,
+        background: effectiveBg,
+        color: effectiveColor,
         border: `1px solid ${borderColor}`,
       }}
     >
@@ -210,6 +245,14 @@ export function SpatialCardArt({
           <span className="flex-1 bg-[#FFFFFF]" />
           <span className="flex-1 bg-[#138808]" />
         </div>
+      )}
+
+      {/* Bank Branded Top Accent Bar */}
+      {bankTheme && (
+        <div
+          className="absolute top-0 left-0 right-0 h-1"
+          style={{ backgroundColor: bankTheme.accent }}
+        />
       )}
 
       {/* Subtle Diagonal Glass Sheen */}
@@ -245,7 +288,9 @@ export function SpatialCardArt({
         <span
           className="text-xs font-semibold px-2.5 py-0.5 rounded-full shrink-0"
           style={
-            doc.type === "aadhaar"
+            bankTheme
+              ? { backgroundColor: bankTheme.badgeBg, color: bankTheme.badgeColor }
+              : doc.type === "aadhaar"
               ? { backgroundColor: "rgba(224, 62, 45, 0.12)", color: "#B91C1C" }
               : doc.type === "pan"
               ? { backgroundColor: "rgba(12, 42, 68, 0.12)", color: "#0C2A44" }
@@ -254,7 +299,7 @@ export function SpatialCardArt({
               : { backgroundColor: "rgba(255, 255, 255, 0.16)", color: "#FFFFFF" }
           }
         >
-          {doc.badge}
+          {bankTheme ? bankAccType : doc.badge}
         </span>
       </div>
 
@@ -548,6 +593,64 @@ export function SpatialCardArt({
               <circle cx="12" cy="12" r="2.5" />
               <path d="M3 12h6.5M14.5 12H21M12 14.5V21" />
             </svg>
+          </div>
+        </div>
+      )}
+
+      {doc.type === "bank" && bankTheme && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div
+                className="text-[11px] font-semibold tracking-wider uppercase truncate"
+                style={{ color: bankTheme.subColor }}
+              >
+                Account Holder
+              </div>
+              <div className="text-sm font-bold text-white truncate mt-0.5">
+                {doc.holderName}
+              </div>
+            </div>
+            {/* Respective Bank Emblem Monogram */}
+            <div
+              className="px-2.5 py-1 rounded-lg text-xs font-black tracking-wider shrink-0 shadow-sm"
+              style={{
+                backgroundColor: bankTheme.badgeBg,
+                color: bankTheme.color,
+                border: `1px solid ${bankTheme.accent}`,
+              }}
+            >
+              {bankTheme.shortMark}
+            </div>
+          </div>
+
+          <div className="font-mono text-base font-bold tracking-wider text-white">
+            {formattedBankNumber}
+          </div>
+
+          <div className="pt-1.5 border-t border-white/15 grid grid-cols-2 gap-2">
+            <div className="min-w-0 text-left">
+              <div
+                className="text-[10px] font-semibold uppercase tracking-wider"
+                style={{ color: bankTheme.subColor }}
+              >
+                IFSC Code
+              </div>
+              <div className="font-mono text-xs font-bold text-white truncate">
+                {bankIfsc || "—"}
+              </div>
+            </div>
+            <div className="min-w-0 text-right">
+              <div
+                className="text-[10px] font-semibold uppercase tracking-wider"
+                style={{ color: bankTheme.subColor }}
+              >
+                Branch
+              </div>
+              <div className="text-xs font-semibold text-white truncate">
+                {bankBranch || "—"}
+              </div>
+            </div>
           </div>
         </div>
       )}
