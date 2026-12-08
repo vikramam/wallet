@@ -323,11 +323,16 @@ export function VaultApp() {
     [profiles]
   );
 
-  // Pick a document for the proactive alert pill (e.g., RC insurance / Passport expiry)
+  // Pick a document for the proactive renewal alert pill (expiring within 60 days or due)
   const alertDoc = useMemo(() => {
+    const soonThresholdMs = Date.now() + 60 * 24 * 60 * 60 * 1000;
     return (
       documents.find((d) => /due|exp/i.test(d.statusLabel)) ||
-      documents.find((d) => d.expiryDate) ||
+      documents.find((d) => {
+        if (!d.expiryDate) return false;
+        const ms = new Date(d.expiryDate).getTime();
+        return !Number.isNaN(ms) && ms <= soonThresholdMs;
+      }) ||
       null
     );
   }, [documents]);
@@ -812,7 +817,16 @@ export function VaultApp() {
                   color: "var(--alert-text)",
                 }}
               >
-                {alertDoc.title}: {alertDoc.statusLabel}
+                {alertDoc.title}:{" "}
+                {alertDoc.expiryDate && /format ok|review/i.test(alertDoc.statusLabel)
+                  ? (() => {
+                      const days = Math.ceil(
+                        (new Date(alertDoc.expiryDate).getTime() - Date.now()) /
+                          (1000 * 60 * 60 * 24)
+                      );
+                      return days < 0 ? "Expired" : `Expires in ${days}d`;
+                    })()
+                  : alertDoc.statusLabel}
               </button>
             ) : biometricSupported && !biometricEnabled ? (
               <button

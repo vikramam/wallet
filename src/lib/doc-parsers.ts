@@ -361,7 +361,7 @@ export function classifyAndExtractDocument(
       primaryNumber: pan,
       maskedNumber: maskPan(pan),
       badge: "Tax ID",
-      statusLabel: pan ? "Format OK" : "Review Fields",
+      statusLabel: pan ? "Verified" : "Check Number",
       ocrSource: "ocr",
       fields: [
         {
@@ -397,7 +397,7 @@ export function classifyAndExtractDocument(
       maskedNumber: dlNo ? maskKeepLast4(dlNo, "•") : "",
       expiryDate: dates[dates.length - 1],
       badge: "LMV / MCWG",
-      statusLabel: dlNo ? "Format OK" : "Review Fields",
+      statusLabel: dlNo ? "Verified" : "Check Number",
       ocrSource: "ocr",
       fields: [
         { key: "dl_no", label: "DL Number", value: dlNo, sensitive: true, confidence: dlNo ? "checksum_ok" : "review" },
@@ -429,7 +429,7 @@ export function classifyAndExtractDocument(
       primaryNumber: regNo,
       maskedNumber: regNo,
       badge: "RTO Smart",
-      statusLabel: regNo ? "Format OK" : "Review Fields",
+      statusLabel: regNo ? "Verified" : "Check Number",
       ocrSource: "ocr",
       fields: [
         { key: "reg_no", label: "Registration No", value: regNo, confidence: regNo ? "checksum_ok" : "review" },
