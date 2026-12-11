@@ -345,6 +345,10 @@ export function DocumentDetailModal({
       await onUpdateDoc(updated);
       setEditing(false);
       onNotify(`Updated ${updated.title}`);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not save changes"
+      );
     } finally {
       setSavingEdit(false);
     }
@@ -509,7 +513,19 @@ export function DocumentDetailModal({
                   <input
                     type="text"
                     value={editPrimary}
-                    onChange={(e) => setEditPrimary(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditPrimary(val);
+                      if (
+                        editFields.length > 0 &&
+                        editFields[0].sensitive &&
+                        !isCvvField(editFields[0])
+                      ) {
+                        const next = [...editFields];
+                        next[0] = { ...next[0], value: val };
+                        setEditFields(next);
+                      }
+                    }}
                     className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold"
                     style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
                   />
@@ -705,9 +721,20 @@ export function DocumentDetailModal({
                         placeholder={`Enter ${field.label}`}
                         value={field.value}
                         onChange={(e) => {
+                          const val = e.target.value;
                           const next = [...editFields];
-                          next[idx] = { ...field, value: e.target.value };
+                          next[idx] = { ...field, value: val };
                           setEditFields(next);
+                          if (
+                            idx === 0 &&
+                            field.sensitive &&
+                            !isCvvField(field)
+                          ) {
+                            setEditPrimary(val);
+                          }
+                          if (field.key === "expiry" || field.key === "valid_till") {
+                            setEditExpiry(val);
+                          }
                         }}
                         className="w-full px-2.5 py-2 rounded-xl text-sm font-medium"
                         style={{

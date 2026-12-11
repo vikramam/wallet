@@ -392,16 +392,23 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 4. Driving Licence check (Karnataka Sarathi Form 7 & All-India formats)
+  // 4. Driving Licence check (guard against Vehicle RC keywords!)
+  const hasStrongRcSignals =
+    /\b(REGISTRATION\s*CERT|CERTIFICATE OF REGISTRATION|REGN\.?\s*NO|CHASSIS|ENGINE\s*NO|UNLADEN|CUBIC\s*CAP|FUEL|MAKER|MODEL|FORM\s*23A?)\b/.test(
+      upper
+    );
+  const hasStrongDlSignals =
+    /\b(DRIVING\s*LICEN|INDIAN\s*UNION\s*DRIVING|DL\s*NO|FORM\s*7|SARATHI|VALIDITY\s*\(?NT)\b/.test(
+      upper
+    );
   const dlMatch = upper.match(
     /\b([A-Z]{2})[-\s/]?(\d{2})[-\s/]?([A-Z]?)[-\s/]?((?:19|20)\d{2})[-\s/]?(\d{5,7})\b/
   );
   if (
-    dlMatch ||
     preferredType === "dl" ||
-    /DRIVING LICEN|INDIAN UNION DRIVING|SARATHI|DL\s*NO|TRANSPORT DEPARTMENT|VALIDITY\s*\(?NT|FORM\s*7|LMV|MCWG/.test(
-      upper
-    )
+    (!hasStrongRcSignals &&
+      preferredType !== "rc" &&
+      (Boolean(dlMatch) || hasStrongDlSignals))
   ) {
     const dlNo = dlMatch
       ? `${dlMatch[1]}${dlMatch[2]}${dlMatch[3]}${dlMatch[4]}${dlMatch[5]}`
@@ -553,17 +560,22 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 6. Credit / Debit Card check (MUST run before 12-digit Aadhaar fallback so 16-digit cards aren't misclassified!)
+  // 6. Credit / Debit Card check (never hijack Aadhaar / VID unless explicit card keywords or preferredType === "card")
+  const hasAadhaarSignals =
+    /\b(AADHAAR|UIDAI|UNIQUE\s*IDENTIFICATION|MERA\s*AADHAAR)\b/.test(upper) ||
+    /\bVID\s*[:\-]?\s*\d{4}/.test(upper);
   const cardDigits = findCardNumber(lines);
-  const expiryMatch = fullText.match(/\b(0[1-9]|1[0-2])\s?[/-]\s?(\d{2,4})\b/);
+  const expiryMatch = fullText.match(/(?<!\d[/-])\b(0[1-9]|1[0-2])\s?[/-]\s?(\d{2}(?!\d)|\d{4})\b/);
   const hasCardKeywords = /\b(VISA|MASTERCARD|RUPAY|AMEX|CREDIT|DEBIT|VALID\s*THRU|EXPIRES|PLATINUM|REGALIA|MILLENNIA|CORAL)\b/.test(
     upper
   );
 
   if (
     preferredType === "card" ||
-    (cardDigits && (luhnValidate(cardDigits) || hasCardKeywords || Boolean(expiryMatch))) ||
-    (expiryMatch && hasCardKeywords)
+    (preferredType !== "aadhaar" &&
+      !(hasAadhaarSignals && !hasCardKeywords) &&
+      ((cardDigits && (luhnValidate(cardDigits) || hasCardKeywords || Boolean(expiryMatch))) ||
+        (expiryMatch && hasCardKeywords)))
   ) {
     const digits = cardDigits;
     const luhnOk = digits ? luhnValidate(digits) : false;
