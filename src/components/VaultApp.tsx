@@ -112,6 +112,21 @@ export function VaultApp() {
 
   const deferredInstallRef = useRef<BeforeInstallPromptEvent | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vaultBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const ignoringPopRef = useRef(false);
+  const backStateRef = useRef({
+    selectedDoc: null as VaultDocument | null,
+    scannerOpen: false,
+    activeTab: "home" as "home" | "vault" | "profile" | "settings",
+  });
+  backStateRef.current = { selectedDoc, scannerOpen, activeTab };
+
+  const registerVaultBackHandler = useCallback(
+    (fn: (() => boolean) | null) => {
+      vaultBackHandlerRef.current = fn;
+    },
+    []
+  );
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -161,6 +176,51 @@ export function VaultApp() {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
     };
   }, []);
+
+  // Handle Android hardware/gesture Back button inside SPA/TWA instead of exiting immediately
+  useEffect(() => {
+    const onPopState = () => {
+      if (ignoringPopRef.current) {
+        ignoringPopRef.current = false;
+        return;
+      }
+      const { selectedDoc: doc, scannerOpen: scan, activeTab: tab } =
+        backStateRef.current;
+      if (doc) {
+        setSelectedDoc(null);
+        return;
+      }
+      if (scan) {
+        setScannerOpen(false);
+        return;
+      }
+      if (tab === "vault" && vaultBackHandlerRef.current?.()) {
+        window.history.pushState({ docvaultGuard: true }, "");
+        return;
+      }
+      if (tab !== "home") {
+        setActiveTab("home");
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const hasBackableState = Boolean(
+    selectedDoc || scannerOpen || activeTab !== "home"
+  );
+
+  useEffect(() => {
+    if (hasBackableState) {
+      if (!window.history.state?.docvaultGuard) {
+        window.history.pushState({ docvaultGuard: true }, "");
+      }
+    } else if (window.history.state?.docvaultGuard) {
+      ignoringPopRef.current = true;
+      window.history.back();
+    }
+  }, [hasBackableState, selectedDoc, scannerOpen, activeTab]);
 
   // Keep root HTML, body, color-scheme, and iOS/Android <meta name="theme-color"> synced with active theme
   useEffect(() => {
@@ -876,6 +936,7 @@ export function VaultApp() {
           onOpenDoc={(doc) => setSelectedDoc(doc)}
           onOpenFamilyManager={() => setActiveTab("profile")}
           onOpenScanner={() => setScannerOpen(true)}
+          onRegisterBackHandler={registerVaultBackHandler}
         />
       ) : activeTab === "profile" ? (
         /* SCREEN 3: PROFILE & FAMILY */

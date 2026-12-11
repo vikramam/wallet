@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { getCardStyle } from "@/components/SpatialCardArt";
@@ -111,6 +111,7 @@ interface VaultCategoriesViewProps {
   onOpenDoc: (doc: VaultDocument) => void;
   onOpenFamilyManager: () => void;
   onOpenScanner: () => void;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 interface CategoryBucket {
@@ -166,6 +167,7 @@ export function VaultCategoriesView({
   onSelectProfile,
   onOpenDoc,
   onOpenScanner,
+  onRegisterBackHandler,
 }: VaultCategoriesViewProps) {
   const defaultMineId = useMemo(
     () =>
@@ -183,6 +185,20 @@ export function VaultCategoriesView({
     null
   );
   const [copiedDocId, setCopiedDocId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    onRegisterBackHandler(() => {
+      if (showAllTable || selectedCategoryId || searchQuery.trim()) {
+        setShowAllTable(false);
+        setSelectedCategoryId(null);
+        setSearchQuery("");
+        return true;
+      }
+      return false;
+    });
+    return () => onRegisterBackHandler(null);
+  }, [onRegisterBackHandler, showAllTable, selectedCategoryId, searchQuery]);
 
   const handleCopyDoc = (doc: VaultDocument) => {
     const value = doc.primaryNumber || doc.maskedNumber;

@@ -295,17 +295,26 @@ export function classifyAndExtractDocument(
   const fullText = lines.join("\n");
   const upper = fullText.toUpperCase();
 
-  // 2. Passport MRZ check
+  // 2. Passport MRZ & Visual Inspection Zone check (Standard & e-Passport)
   const mrz = parsePassportMrz(lines);
-  if (mrz || preferredType === "passport" || /PASSPORT|REPUBLIC OF INDIA/.test(upper)) {
+  if (
+    mrz ||
+    preferredType === "passport" ||
+    /PASSPORT|REPUBLIC OF INDIA|MINISTRY OF EXTERNAL AFFAIRS/.test(upper)
+  ) {
     const fullName = mrz
       ? `${mrz.givenNames} ${mrz.surname}`.trim()
       : pickBestLineAfterKeyword(lines, /GIVEN NAME|NAME|SURNAME/i) || "Passport Holder";
+    const vizPassMatch = upper.match(/\b([A-Z])\s?([1-9]\d{6})\b/);
     const passNo =
       mrz?.passportNumber ||
-      (upper.match(/\b[A-Z]\d{7}\b/)?.[0] ?? "");
-    const dob = mrz?.dateOfBirth || (fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] ?? "");
-    const exp = mrz?.expiryDate || "";
+      (vizPassMatch ? `${vizPassMatch[1]}${vizPassMatch[2]}` : "");
+    const dob = mrz?.dateOfBirth || (fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ?? "");
+    const vizExpiry =
+      pickBestLineAfterKeyword(lines, /DATE OF EXPIRY|VALID UPTO|DOE/i).match(
+        /\b\d{2}[-/]\d{2}[-/]\d{4}\b/
+      )?.[0] || "";
+    const exp = mrz?.expiryDate || vizExpiry;
     const issueDate =
       pickBestLineAfterKeyword(lines, /DATE OF ISSUE|ISSUED ON|DOI/i).match(
         /\b\d{2}[-/]\d{2}[-/]\d{4}\b/
@@ -341,11 +350,15 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 3. PAN Card check
+  // 3. PAN Card check (Old, New & PAN 2.0)
   const panFound = findPanNumber(upper);
-  if (panFound || preferredType === "pan" || /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT/.test(upper)) {
+  if (
+    panFound ||
+    preferredType === "pan" ||
+    /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper)
+  ) {
     const pan = panFound;
-    const dob = fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] || "";
+    const dob = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] || "";
     const name =
       pickBestLineAfterKeyword(lines, /NAME(?!.*FATHER)/i) ||
       lines.find((l) => /^[A-Z\s]{5,}$/.test(l) && !/INCOME|TAX|INDIA|GOVT|PERMANENT|ACCOUNT/.test(l)) ||
@@ -379,30 +392,60 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 4. Driving Licence check
-  const dlMatch = upper.match(/\b[A-Z]{2}[-\s]?\d{2}[-\s]?(?:19|20)\d{2}\d{7}\b/);
-  if (dlMatch || preferredType === "dl" || /DRIVING LICEN|SARATHI|LMV|MCWG/.test(upper)) {
-    const dlNo = dlMatch?.[0] || "";
+  // 4. Driving Licence check (Karnataka Sarathi Form 7 & All-India formats)
+  const dlMatch = upper.match(
+    /\b([A-Z]{2})[-\s/]?(\d{2})[-\s/]?([A-Z]?)[-\s/]?((?:19|20)\d{2})[-\s/]?(\d{5,7})\b/
+  );
+  if (
+    dlMatch ||
+    preferredType === "dl" ||
+    /DRIVING LICEN|INDIAN UNION DRIVING|SARATHI|DL\s*NO|TRANSPORT DEPARTMENT|VALIDITY\s*\(?NT|FORM\s*7|LMV|MCWG/.test(
+      upper
+    )
+  ) {
+    const dlNo = dlMatch
+      ? `${dlMatch[1]}${dlMatch[2]}${dlMatch[3]}${dlMatch[4]}${dlMatch[5]}`
+      : "";
     const dates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
-    const name = pickBestLineAfterKeyword(lines, /^NAME\b/i);
+    const validTill =
+      pickBestLineAfterKeyword(lines, /VALID\s*TILL|VALIDITY|NT|TO/i).match(
+        /\b\d{2}[-/]\d{2}[-/]\d{4}\b/
+      )?.[0] ||
+      dates[dates.length - 1] ||
+      "";
+    const name =
+      pickBestLineAfterKeyword(lines, /^NAME\b/i) ||
+      lines.find(
+        (l) =>
+          /^[A-Za-z\s.]{4,32}$/.test(l) &&
+          !/INDIAN|UNION|DRIVING|LICEN|KARNATAKA|TRANSPORT|SARATHI|ADDRESS|VALID|BLOOD|HOLDER|AUTHORITY/i.test(
+            l
+          )
+      ) ||
+      "";
     const blood = upper.match(/\b(A|B|AB|O)[+-]\b/)?.[0] || "";
+    const covList = ["MCWG", "MCWOG", "LMV", "TRANS", "3W-NT"].filter((c) =>
+      new RegExp(`\\b${c}\\b`).test(upper)
+    );
+    const covBadge = covList.length > 0 ? covList.join(" / ") : "LMV / MCWG";
 
     return {
       type: "dl",
       category: "vehicle",
       title: "Driving Licence",
-      issuer: "RTO • SARATHI",
+      issuer: dlNo.startsWith("KA") ? "KARNATAKA RTO • SARATHI" : "RTO • SARATHI",
       holderName: name || "Licence Holder",
       primaryNumber: dlNo,
       maskedNumber: dlNo ? maskKeepLast4(dlNo, "•") : "",
-      expiryDate: dates[dates.length - 1],
-      badge: "LMV / MCWG",
+      expiryDate: validTill || undefined,
+      badge: covBadge,
       statusLabel: dlNo ? "Verified" : "Check Number",
       ocrSource: "ocr",
       fields: [
         { key: "dl_no", label: "DL Number", value: dlNo, sensitive: true, confidence: dlNo ? "checksum_ok" : "review" },
         { key: "name", label: "Holder Name", value: name, confidence: name ? "checksum_ok" : "review" },
-        { key: "valid_till", label: "Valid Till", value: dates[dates.length - 1] || "", confidence: dates.length ? "checksum_ok" : "review" },
+        { key: "valid_till", label: "Valid Till", value: validTill, confidence: validTill ? "checksum_ok" : "review" },
+        { key: "cov", label: "Vehicle Class", value: covBadge, confidence: covList.length ? "checksum_ok" : "review" },
         { key: "blood_group", label: "Blood Group", value: blood, confidence: blood ? "checksum_ok" : "review" },
       ],
     };
@@ -597,24 +640,34 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 7. Aadhaar OCR fallback (no QR read; negative lookahead avoids matching 16-digit numbers)
+  // 7. Aadhaar OCR fallback (PVC, e-Aadhaar, Masked Aadhaar & 16-digit VID)
   const aadhaarMatch = fullText.match(/\b\d{4}\s?\d{4}\s?\d{4}(?!\s?\d{4}\b)\b/);
+  const maskedAadhaarMatch = upper.match(/\b[X*]{4}\s?[X*]{4}\s?(\d{4})\b/);
+  const vidMatch = upper.match(/\bVID\s*[:\-]?\s*(\d{4}\s?\d{4}\s?\d{4}\s?\d{4})\b/);
   if (
     aadhaarMatch ||
+    maskedAadhaarMatch ||
+    vidMatch ||
     preferredType === "aadhaar" ||
-    /AADHAAR|UNIQUE IDENTIFICATION|UIDAI/.test(upper)
+    /AADHAAR|UNIQUE IDENTIFICATION|UIDAI|MERA AADHAAR/.test(upper)
   ) {
     const rawNum = aadhaarMatch?.[0]?.replace(/\s+/g, "") || "";
     const valid = rawNum ? verhoeffValidate(rawNum) : false;
     const formatted = rawNum
       ? rawNum.replace(/(\d{4})(\d{4})(\d{4})/, "$1 $2 $3")
+      : maskedAadhaarMatch
+      ? `XXXX XXXX ${maskedAadhaarMatch[1]}`
       : "";
-    const dob = fullText.match(/\b\d{2}\/\d{2}\/\d{4}\b/)?.[0] || "";
+    const dob =
+      fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ||
+      upper.match(/(?:YOB|YEAR OF BIRTH)\s*[:\-]?\s*(\d{4})\b/)?.[1] ||
+      "";
     const gender = /FEMALE/i.test(fullText)
       ? "Female"
       : /MALE/i.test(fullText)
       ? "Male"
       : "";
+    const vid = vidMatch?.[1]?.replace(/\s+/g, "").replace(/(\d{4})(?=\d)/g, "$1 ") || "";
 
     return {
       type: "aadhaar",
@@ -624,13 +677,15 @@ export function classifyAndExtractDocument(
       holderName:
         lines.find(
           (l) =>
-            /^[A-Za-z\s]{4,}$/.test(l) &&
-            !/GOVERNMENT|INDIA|AADHAAR|MALE|FEMALE|DOB/i.test(l)
+            /^[A-Za-z\s.]{4,32}$/.test(l) &&
+            !/GOVERNMENT|INDIA|UNIQUE|IDENTIFICATION|AADHAAR|MERA|MALE|FEMALE|DOB|YEAR OF BIRTH|ISSUE|DOWNLOAD|ADDRESS|HELP/i.test(
+              l
+            )
         ) || "Cardholder",
       primaryNumber: formatted,
       maskedNumber: formatted ? maskKeepLast4(formatted, "X") : "XXXX XXXX ••••",
-      badge: valid ? "Verhoeff OK" : "Aadhaar",
-      statusLabel: valid ? "Checksum OK" : "Review Digits",
+      badge: valid ? "Verhoeff OK" : maskedAadhaarMatch ? "Masked ID" : "Aadhaar",
+      statusLabel: valid ? "Checksum OK" : maskedAadhaarMatch ? "Masked" : "Review Digits",
       ocrSource: "ocr",
       fields: [
         {
@@ -641,6 +696,9 @@ export function classifyAndExtractDocument(
           sensitive: true,
           confidence: valid ? "checksum_ok" : "review",
         },
+        ...(vid
+          ? [{ key: "vid", label: "Virtual ID (VID)", value: vid, confidence: "checksum_ok" as const }]
+          : []),
         {
           key: "dob",
           label: "DOB",
