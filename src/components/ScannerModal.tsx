@@ -75,6 +75,18 @@ export function ScannerModal({
   const [draft, setDraft] = useState<ParsedDocumentDraft | null>(null);
   const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
   const [saving, setSaving] = useState(false);
+  const [previewSide, setPreviewSide] = useState<"front" | "back" | null>(null);
+  const [closingPreview, setClosingPreview] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
+
+  function closePreviewLightbox() {
+    if (closingPreview) return;
+    setClosingPreview(true);
+    window.setTimeout(() => {
+      setPreviewSide(null);
+      setClosingPreview(false);
+    }, 180);
+  }
 
   // Live camera state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -777,11 +789,24 @@ export function ScannerModal({
                   >
                     <div className="font-semibold">Front Image</div>
                     {frontPreviewUrl ? (
-                      <img
-                        src={frontPreviewUrl}
-                        alt="Front preview"
-                        className="w-full h-20 object-cover rounded-xl"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewZoom(1);
+                          setPreviewSide("front");
+                        }}
+                        className="tap-press relative w-full block rounded-xl overflow-hidden group"
+                        title="Tap to inspect full image"
+                      >
+                        <img
+                          src={frontPreviewUrl}
+                          alt="Front preview"
+                          className="w-full h-20 object-cover"
+                        />
+                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-semibold">
+                          Zoom
+                        </span>
+                      </button>
                     ) : (
                       <label
                         className="cursor-pointer block py-4 text-center rounded-xl border border-dashed"
@@ -814,11 +839,24 @@ export function ScannerModal({
                   >
                     <div className="font-semibold">Back Image (Optional)</div>
                     {backPreviewUrl ? (
-                      <img
-                        src={backPreviewUrl}
-                        alt="Back preview"
-                        className="w-full h-20 object-cover rounded-xl"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewZoom(1);
+                          setPreviewSide("back");
+                        }}
+                        className="tap-press relative w-full block rounded-xl overflow-hidden group"
+                        title="Tap to inspect full image"
+                      >
+                        <img
+                          src={backPreviewUrl}
+                          alt="Back preview"
+                          className="w-full h-20 object-cover"
+                        />
+                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-semibold">
+                          Zoom
+                        </span>
+                      </button>
                     ) : (
                       <label
                         className="cursor-pointer block py-4 text-center rounded-xl border border-dashed"
@@ -1251,6 +1289,96 @@ export function ScannerModal({
           )}
         </div>
       </div>
+
+      {/* Full-Screen Scan Preview Lightbox for Verifying Extracted Fields */}
+      {previewSide && (previewSide === "front" ? frontPreviewUrl : backPreviewUrl) && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closePreviewLightbox();
+          }}
+          className={`fixed inset-0 z-50 bg-black/95 flex flex-col select-none ${
+            closingPreview ? "modal-backdrop-out" : "modal-backdrop-in"
+          }`}
+          role="dialog"
+          aria-label="Inspect scanned image"
+        >
+          <div className="px-4 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-2 text-white border-b border-white/10">
+            <div className="flex items-center gap-1.5">
+              {frontPreviewUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewSide("front");
+                    setPreviewZoom(1);
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                    previewSide === "front" ? "bg-white text-black" : "bg-white/10 text-white"
+                  }`}
+                >
+                  Front
+                </button>
+              )}
+              {backPreviewUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewSide("back");
+                    setPreviewZoom(1);
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                    previewSide === "back" ? "bg-white text-black" : "bg-white/10 text-white"
+                  }`}
+                >
+                  Back
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPreviewZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
+                className="px-2.5 py-1 rounded-full bg-white/15 text-xs font-bold"
+              >
+                −
+              </button>
+              <span className="text-xs font-mono w-10 text-center">
+                {Math.round(previewZoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))}
+                className="px-2.5 py-1 rounded-full bg-white/15 text-xs font-bold"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={closePreviewLightbox}
+                className="ml-1 px-3 py-1 rounded-full bg-white text-black text-xs font-bold"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closePreviewLightbox();
+            }}
+            className={`flex-1 overflow-auto flex items-center justify-center p-4 ${
+              closingPreview ? "lightbox-zoom-out" : "lightbox-zoom-in"
+            }`}
+          >
+            <img
+              src={(previewSide === "front" ? frontPreviewUrl : backPreviewUrl) || ""}
+              alt={`${previewSide} full scan`}
+              className="max-w-full max-h-full object-contain rounded-xl transition-transform duration-200 ease-out"
+              style={{ transform: `scale(${previewZoom})` }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

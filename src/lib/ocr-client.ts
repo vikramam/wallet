@@ -18,7 +18,7 @@ export async function runLocalDocumentScan(
   onProgress?: (stage: string) => void
 ): Promise<{ qrText: string | null; lines: string[]; timingMs: number }> {
   onProgress?.("Preparing image...");
-  const { width, height, rgba } = await prepareImageForOcr(imageBlob, 1600);
+  const { width, height, rgba } = await prepareImageForOcr(imageBlob, 2200);
   const worker = getOcrWorker();
   const id = crypto.randomUUID();
 

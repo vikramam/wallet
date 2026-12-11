@@ -708,6 +708,7 @@ export function VaultApp() {
         )}
       </header>
 
+      <div key={activeTab} className="page-enter flex-1 flex flex-col">
       {/* SCREEN 1: HOME (Spatial Wallet Stack pinned cleanly below sticky header) */}
       {activeTab === "home" ? (
         <main className="flex-1 flex flex-col px-5 pt-3.5 pb-28 space-y-4">
@@ -1004,6 +1005,7 @@ export function VaultApp() {
           onNotify={notify}
         />
       )}
+      </div>
 
       {/* Modern 5-Slot Floating Bottom Pill Dock (Home | Vault | Center + Pill | Profile | Settings) */}
       <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-1.75rem)] max-w-[420px] z-30">

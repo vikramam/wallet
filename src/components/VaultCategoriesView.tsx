@@ -377,7 +377,7 @@ export function VaultCategoriesView({
 
       {showingGroupedTable ? (
         /* Grouped Table Format (Show All / Search) */
-        <section className="space-y-3.5">
+        <section key="grouped-table" className="page-enter space-y-3.5">
           <div className="flex items-center justify-between">
             <span
               className="text-xs font-semibold uppercase tracking-wider"
@@ -534,7 +534,7 @@ export function VaultCategoriesView({
         </section>
       ) : selectedBucket ? (
         /* Single Pocket Drill-Down View (Variant B: Compact Slips) */
-        <section className="space-y-3">
+        <section key={selectedBucket.id} className="page-enter space-y-3">
           <div
             className="leather-sleeve rounded-[20px] px-4 py-3 text-white flex items-center justify-between"
             style={{ background: selectedBucket.leatherBg }}
@@ -678,7 +678,7 @@ export function VaultCategoriesView({
         </section>
       ) : (
         /* Heritage Hide 2-Column Leather Pockets */
-        <section className="grid grid-cols-2 gap-3.5">
+        <section key="pockets-grid" className="page-enter grid grid-cols-2 gap-3.5">
           {CATEGORY_BUCKETS.map((bucket, idx) => {
             const bucketDocs = profileFilteredDocs.filter((d) =>
               bucket.matchTypes.includes(d.type)

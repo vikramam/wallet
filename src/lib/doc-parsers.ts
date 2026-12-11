@@ -670,8 +670,18 @@ export function classifyAndExtractDocument(
       : maskedAadhaarMatch
       ? `XXXX XXXX ${maskedAadhaarMatch[1]}`
       : "";
+    const dobLabeled = fullText.match(
+      /(?:DOB|D\.O\.B|BIRTH)\s*[:\-]?\s*(\d{2}[-/]\d{2}[-/]\d{4})/i
+    )?.[1];
+    const allDates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
+    const issueOrDetailsDates = new Set(
+      [...fullText.matchAll(/(?:ISSUED|DETAILS\s*AS\s*ON)\s*[:\-]?\s*(\d{2}[-/]\d{2}[-/]\d{4})/gi)].map(
+        (m) => m[1]
+      )
+    );
     const dob =
-      fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ||
+      dobLabeled ||
+      allDates.find((d) => !issueOrDetailsDates.has(d)) ||
       upper.match(/(?:YOB|YEAR OF BIRTH)\s*[:\-]?\s*(\d{4})\b/)?.[1] ||
       "";
     const gender = /FEMALE/i.test(fullText)
@@ -681,19 +691,39 @@ export function classifyAndExtractDocument(
       : "";
     const vid = vidMatch?.[1]?.replace(/\s+/g, "").replace(/(\d{4})(?=\d)/g, "$1 ") || "";
 
+    const aadhaarNoiseRe =
+      /GOVERNMENT|INDIA|UNIQUE|IDENTIFICATION|AUTHORITY|AADHAAR|MERA|PEHCHAN|MALE|FEMALE|DOB|YEAR OF BIRTH|ISSUE|ISSUED|DETAILS AS ON|DOWNLOAD|ADDRESS|HELP|PROOF|CITIZENSHIP|VERIFICATION|AUTHENTICATION|SCANNING|OFFLINE|XML|SHOULD BE USED|WWW\.|UIDAI/i;
+    const dobIdx = lines.findIndex((l) => /DOB|BIRTH|\d{2}[-/]\d{2}[-/]\d{4}/i.test(l) && !/ISSUED|DETAILS/i.test(l));
+    const nameNearDob =
+      dobIdx > 0
+        ? lines
+            .slice(Math.max(0, dobIdx - 3), dobIdx)
+            .reverse()
+            .find((l) => /^[A-Za-z][A-Za-z\s.]{2,32}$/.test(l.trim()) && !aadhaarNoiseRe.test(l))
+        : undefined;
+    const extractedName =
+      nameNearDob?.trim() ||
+      lines.find(
+        (l) => /^[A-Za-z][A-Za-z\s.]{3,32}$/.test(l.trim()) && !aadhaarNoiseRe.test(l)
+      )?.trim() ||
+      "Cardholder";
+
+    const addrIdx = lines.findIndex((l) => /\bADDRESS\s*[:\-]/i.test(l));
+    const extractedAddress =
+      addrIdx >= 0
+        ? lines
+            .slice(addrIdx, addrIdx + 4)
+            .join(", ")
+            .replace(/^.*?\bADDRESS\s*[:\-]?\s*/i, "")
+            .trim()
+        : "";
+
     return {
       type: "aadhaar",
       category: "identity",
       title: "Aadhaar Card",
       issuer: "UIDAI • Government of India",
-      holderName:
-        lines.find(
-          (l) =>
-            /^[A-Za-z\s.]{4,32}$/.test(l) &&
-            !/GOVERNMENT|INDIA|UNIQUE|IDENTIFICATION|AADHAAR|MERA|MALE|FEMALE|DOB|YEAR OF BIRTH|ISSUE|DOWNLOAD|ADDRESS|HELP/i.test(
-              l
-            )
-        ) || "Cardholder",
+      holderName: extractedName,
       primaryNumber: formatted,
       maskedNumber: formatted ? maskKeepLast4(formatted, "X") : "XXXX XXXX ••••",
       badge: valid ? "Verhoeff OK" : maskedAadhaarMatch ? "Masked ID" : "Aadhaar",
@@ -723,6 +753,9 @@ export function classifyAndExtractDocument(
           value: gender,
           confidence: gender ? "checksum_ok" : "review",
         },
+        ...(extractedAddress
+          ? [{ key: "address", label: "Address", value: extractedAddress, confidence: "review" as const }]
+          : []),
       ],
     };
   }
