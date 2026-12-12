@@ -220,7 +220,7 @@ function extractBoxesFromProbMap(
     return a.y0 - b.y0;
   });
 
-  return boxes.slice(0, 60);
+  return boxes.slice(0, 110);
 }
 
 function cropRgba(

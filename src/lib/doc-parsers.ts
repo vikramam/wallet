@@ -364,11 +364,61 @@ export function classifyAndExtractDocument(
   ) {
     const pan = panFound;
     const dob = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] || "";
+
+    const stripPanBackText = (s: string) =>
+      s
+        .replace(
+          /\b(?:INCOME\s*TAX\s*PAN|PROTEAN|NSDL|SAPPHIRE|BANER|PUNE|TEL\s*:|TININFO|IF\s+THIS\s+CARD|HOLO\s*GRAM|PLEASE\s+INFORM|FORMERLY|RETURN\s+TO|4TH\s+FLOOR|E-?MAIL|PAN\s+APPLICATION|CARD\s+NOT\s+VALID)\b.*$/i,
+          ""
+        )
+        .replace(/^[:/\-\s.'’]+|[:/\-\s.'’]+$/g, "")
+        .trim();
+
+    const isPanNoiseLine = (s: string) => {
+      const cleaned = stripPanBackText(s);
+      if (cleaned.length < 3 || /\d/.test(cleaned)) return true;
+      if (pan && cleaned.replace(/\s+/g, "").toUpperCase() === pan) return true;
+      if (
+        /\b(?:INCOME|TAX|DEPT|DEPARTMENT|GOVT|GOVERNMENT|INDIA|PERMANENT|ACCOUNT|NUMBER|CARD|SIGNATURE|DIGITALLY|SIGNED|APPLICATION|UNLESS|PHYSICALLY|DATE\s*OF\s*BIRTH|DOB|FATHER|NAME|PROTEAN|NSDL|SAPPHIRE|BANER|PUNE|HOLO|GRAM|RETURN|LOST|FOLD|CUT|SECTION|RULE|ELECTRONICALLY|AMENDMENT|EXPLANATION|GOOGLE\s*PLAY|ENHANCED\s*QR|VALID\s*MODE|CLICK\s*HERE)\b/i.test(
+          cleaned
+        )
+      ) {
+        return true;
+      }
+      return !/^[A-Za-z][A-Za-z\s.'-]{2,}$/.test(cleaned);
+    };
+
+    const extractPanField = (
+      matchLine: (line: string) => boolean,
+      stripLabel: (line: string) => string
+    ): string => {
+      for (let i = 0; i < lines.length; i++) {
+        if (!matchLine(lines[i])) continue;
+        const inline = stripPanBackText(stripLabel(lines[i]));
+        if (inline.length >= 3 && !isPanNoiseLine(inline)) {
+          return inline;
+        }
+        for (let j = i + 1; j < Math.min(lines.length, i + 3); j++) {
+          const cand = stripPanBackText(lines[j]);
+          if (!isPanNoiseLine(cand)) return cand;
+        }
+      }
+      return "";
+    };
+
+    const father = extractPanField(
+      (l) => /\bFATHER/i.test(l),
+      (l) => l.replace(/^.*?\bFATHER(?:'?S|’?S)?\s*(?:NAME)?[:/\-\s.]*/i, "")
+    );
     const name =
-      pickBestLineAfterKeyword(lines, /NAME(?!.*FATHER)/i) ||
-      lines.find((l) => /^[A-Z\s]{5,}$/.test(l) && !/INCOME|TAX|INDIA|GOVT|PERMANENT|ACCOUNT/.test(l)) ||
+      extractPanField(
+        (l) => /\bNAME\b/i.test(l) && !/\bFATHER/i.test(l),
+        (l) => l.replace(/^.*?\bNAME\b[:/\-\s.]*/i, "")
+      ) ||
+      lines
+        .map(stripPanBackText)
+        .find((l) => !isPanNoiseLine(l) && l !== father && /^[A-Z\s.]{5,}$/.test(l)) ||
       "";
-    const father = pickBestLineAfterKeyword(lines, /FATHER/i);
 
     return {
       type: "pan",

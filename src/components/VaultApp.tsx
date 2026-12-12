@@ -1106,11 +1106,16 @@ export function VaultApp() {
               : profiles[0]?.id || "profile-self"
           }
           nextOrderIndex={documents.length}
+          existingDocuments={documents}
           onClose={() => setScannerOpen(false)}
-          onSave={async (doc, frontBlob, backBlob) => {
+          onSave={async (doc, frontBlob, backBlob, isUpdate) => {
             await saveDocument(vaultKey, doc, frontBlob, backBlob);
             await refreshVault(vaultKey);
-            notify(`Saved ${doc.title} locally`);
+            notify(
+              isUpdate
+                ? `Updated existing ${doc.title} locally`
+                : `Saved ${doc.title} locally`
+            );
           }}
         />
       )}

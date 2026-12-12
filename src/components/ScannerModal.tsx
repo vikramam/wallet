@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
   ChevronLeft,
@@ -33,12 +33,48 @@ interface ScannerModalProps {
   profiles: FamilyProfile[];
   defaultProfileId: string;
   nextOrderIndex: number;
+  existingDocuments?: VaultDocument[];
   onClose: () => void;
   onSave: (
     doc: VaultDocument,
     frontBlob: Blob | null,
-    backBlob: Blob | null
+    backBlob: Blob | null,
+    isUpdate?: boolean
   ) => Promise<void>;
+}
+
+function normalizeDocMatchKey(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function isMatchableDocKey(type: DocType, key: string): boolean {
+  if (!key || key.length < 4) return false;
+  // Avoid falsely merging two different masked Aadhaar cards that share only last 4 digits
+  if (type === "aadhaar") {
+    const unmasked = key.replace(/X/g, "");
+    if (key.startsWith("XXXX") || unmasked.length < 12) return false;
+  }
+  return true;
+}
+
+function findExistingMatchingDoc(
+  existingDocs: VaultDocument[],
+  type: DocType,
+  rawNumber: string,
+  profileId: string
+): VaultDocument | null {
+  const targetKey = normalizeDocMatchKey(rawNumber);
+  if (!isMatchableDocKey(type, targetKey)) return null;
+
+  const matches = existingDocs.filter((d) => {
+    if (d.type !== type) return false;
+    const candidateRaw = d.primaryNumber || d.fields[0]?.value || "";
+    const candidateKey = normalizeDocMatchKey(candidateRaw);
+    return isMatchableDocKey(type, candidateKey) && candidateKey === targetKey;
+  });
+
+  if (matches.length === 0) return null;
+  return matches.find((d) => d.profileId === profileId) || matches[0];
 }
 
 const DOC_TYPE_OPTIONS: Array<{ type: DocType; label: string; hint: string }> = [
@@ -56,6 +92,7 @@ export function ScannerModal({
   profiles,
   defaultProfileId,
   nextOrderIndex,
+  existingDocuments = [],
   onClose,
   onSave,
 }: ScannerModalProps) {
@@ -296,6 +333,12 @@ export function ScannerModal({
     });
   }
 
+  const matchingExistingDoc = useMemo(() => {
+    if (!draft) return null;
+    const rawNum = draft.primaryNumber || draft.fields[0]?.value || "";
+    return findExistingMatchingDoc(existingDocuments, draft.type, rawNum, profileId);
+  }, [draft, existingDocuments, profileId]);
+
   async function handleSaveDocument(e: React.FormEvent) {
     e.preventDefault();
     if (!draft) return;
@@ -322,8 +365,9 @@ export function ScannerModal({
     try {
       const now = Date.now();
       const primaryField = draft.fields[0]?.value || draft.primaryNumber;
+      const existing = matchingExistingDoc;
       const doc: VaultDocument = {
-        id: `doc-${crypto.randomUUID().slice(0, 8)}`,
+        id: existing ? existing.id : `doc-${crypto.randomUUID().slice(0, 8)}`,
         profileId,
         type: draft.type,
         category: draft.category,
@@ -337,14 +381,14 @@ export function ScannerModal({
         badge: draft.badge,
         statusLabel: draft.statusLabel,
         fields: draft.fields.filter((f) => f.label.trim()),
-        hasFrontImage: Boolean(frontBlob),
-        hasBackImage: Boolean(backBlob),
+        hasFrontImage: Boolean(frontBlob) || Boolean(existing?.hasFrontImage),
+        hasBackImage: Boolean(backBlob) || Boolean(existing?.hasBackImage),
         ocrSource: draft.ocrSource,
-        createdAt: now,
+        createdAt: existing ? existing.createdAt : now,
         updatedAt: now,
-        orderIndex: nextOrderIndex,
+        orderIndex: existing ? existing.orderIndex : nextOrderIndex,
       };
-      await onSave(doc, frontBlob, backBlob);
+      await onSave(doc, frontBlob, backBlob, Boolean(existing));
       onClose();
     } finally {
       setSaving(false);
@@ -1304,6 +1348,14 @@ export function ScannerModal({
                   )}
                 </div>
 
+                {matchingExistingDoc && (
+                  <div className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200">
+                    <strong>Already in vault:</strong> Same {draft.title} number found. Saving
+                    will update your existing <strong>{matchingExistingDoc.title}</strong> instead
+                    of creating a duplicate.
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={saving}
@@ -1313,7 +1365,13 @@ export function ScannerModal({
                     color: "var(--accent-fab-icon)",
                   }}
                 >
-                  {saving ? "Encrypting & Saving..." : "Save to Encrypted Vault"}
+                  {saving
+                    ? matchingExistingDoc
+                      ? "Encrypting & Updating..."
+                      : "Encrypting & Saving..."
+                    : matchingExistingDoc
+                    ? `Update Existing ${draft.title || "Document"}`
+                    : "Save to Encrypted Vault"}
                 </button>
               </form>
             )
