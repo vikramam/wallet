@@ -50,6 +50,7 @@ async function refreshGoogleAccessToken(
 export const isGoogleAuthConfigured = googleConfigured;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost: true,
   secret: process.env.AUTH_SECRET || "local-dev-only-secret-change-in-vercel",
   session: { strategy: "jwt" },
   providers: googleConfigured
