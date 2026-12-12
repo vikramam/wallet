@@ -410,11 +410,52 @@ self.onmessage = async (event: MessageEvent<OcrWorkerRequest>) => {
 
     postProgress("Checking QR / Barcode locally...");
     await ensureZXing();
+
+    const cropRgba = (
+      src: Uint8ClampedArray,
+      srcW: number,
+      srcH: number,
+      x0: number,
+      y0: number,
+      cw: number,
+      ch: number
+    ): Uint8ClampedArray => {
+      const out = new Uint8ClampedArray(cw * ch * 4);
+      for (let y = 0; y < ch; y++) {
+        const srcStart = ((y0 + y) * srcW + x0) * 4;
+        out.set(src.subarray(srcStart, srcStart + cw * 4), y * cw * 4);
+      }
+      return out;
+    };
+
     const imgData = new ImageData(new Uint8ClampedArray(rgba), width, height);
-    const barcodes = await readBarcodes(imgData, {
+    let barcodes = await readBarcodes(imgData, {
       tryHarder: true,
       formats: ["QRCode", "PDF417", "DataMatrix"],
     });
+
+    // Multi-region QR pass for dense Secure QRs (e.g. combined Front+Back PVC Aadhaar)
+    if (!barcodes[0]?.text && width >= 300 && height >= 300) {
+      const regions: Array<[number, number, number, number]> = [
+        // Bottom-right quadrant (back side QR in stacked Front+Back photos)
+        [Math.floor(width * 0.45), Math.floor(height * 0.45), Math.floor(width * 0.55), Math.floor(height * 0.55)],
+        // Right half (single-side back card QR)
+        [Math.floor(width * 0.4), 0, Math.floor(width * 0.6), height],
+      ];
+      for (const [rx, ry, rw, rh] of regions) {
+        if (rw < 64 || rh < 64) continue;
+        const sub = cropRgba(rgba, width, height, rx, ry, rw, rh);
+        const subRes = await readBarcodes(new ImageData(new Uint8ClampedArray(sub), rw, rh), {
+          tryHarder: true,
+          formats: ["QRCode", "PDF417", "DataMatrix"],
+        });
+        if (subRes[0]?.text) {
+          barcodes = subRes;
+          break;
+        }
+      }
+    }
+
     const qrText = barcodes[0]?.text || null;
 
     const isFullAadhaarQr =

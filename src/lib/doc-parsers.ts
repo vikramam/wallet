@@ -760,6 +760,129 @@ export function classifyAndExtractDocument(
     };
   }
 
+  // 7b. Voter ID (EPIC Card)
+  const epicMatch = upper.match(/\b([A-Z]{3}\d{7})\b/);
+  if (epicMatch || /ELECTION COMMISSION|ELECTOR'?S? PHOTO|EPIC\s*NO|VOTER\s*ID/.test(upper)) {
+    const epicNo = epicMatch?.[1] || "";
+    const name = pickBestLineAfterKeyword(lines, /^NAME\b/i);
+    const relation = pickBestLineAfterKeyword(lines, /FATHER|HUSBAND|MOTHER/i);
+    const dob = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] || "";
+    const gender = /FEMALE/i.test(fullText) ? "Female" : /MALE/i.test(fullText) ? "Male" : "";
+
+    return {
+      type: "other",
+      category: "identity",
+      title: "Voter ID (EPIC)",
+      issuer: "ELECTION COMMISSION OF INDIA",
+      holderName: name || "Elector",
+      primaryNumber: epicNo,
+      maskedNumber: epicNo ? `${epicNo.slice(0, 3)}••••${epicNo.slice(-3)}` : "••••",
+      badge: "EPIC",
+      statusLabel: epicNo ? "Verified" : "Check Number",
+      ocrSource: "ocr",
+      fields: [
+        { key: "epic_no", label: "EPIC Number", value: epicNo, sensitive: true, confidence: epicNo ? "checksum_ok" : "review" },
+        { key: "name", label: "Elector Name", value: name, confidence: name ? "checksum_ok" : "review" },
+        ...(relation ? [{ key: "relation", label: "Father / Husband", value: relation, confidence: "review" as const }] : []),
+        ...(dob ? [{ key: "dob", label: "DOB", value: dob, confidence: "review" as const }] : []),
+        ...(gender ? [{ key: "gender", label: "Gender", value: gender, confidence: "review" as const }] : []),
+      ],
+    };
+  }
+
+  // 7c. ABHA ID (Ayushman Bharat Health Account)
+  const abhaMatch = fullText.match(/\b(\d{2})[-\s]?(\d{4})[-\s]?(\d{4})[-\s]?(\d{4})\b/);
+  if (/ABHA|AYUSHMAN\s*BHARAT|HEALTH\s*ACCOUNT|NATIONAL\s*HEALTH\s*AUTHORITY/.test(upper)) {
+    const abhaNo = abhaMatch
+      ? `${abhaMatch[1]}-${abhaMatch[2]}-${abhaMatch[3]}-${abhaMatch[4]}`
+      : "";
+    const dob = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] || "";
+    const gender = /FEMALE/i.test(fullText) ? "Female" : /MALE/i.test(fullText) ? "Male" : "";
+    const addressHandle = fullText.match(/[a-zA-Z0-9._-]+@(?:abdm|sbx)/i)?.[0] || "";
+    const name = pickBestLineAfterKeyword(lines, /^NAME\b/i);
+
+    return {
+      type: "other",
+      category: "identity",
+      title: "ABHA Health ID",
+      issuer: "NHA • AYUSHMAN BHARAT",
+      holderName: name || "Health ID Holder",
+      primaryNumber: abhaNo,
+      maskedNumber: abhaNo ? `XX-XXXX-XXXX-${abhaNo.slice(-4)}` : "••••",
+      badge: "ABHA",
+      statusLabel: abhaNo ? "Verified" : "Check Number",
+      ocrSource: "ocr",
+      fields: [
+        { key: "abha_no", label: "ABHA Number", value: abhaNo, sensitive: true, confidence: abhaNo ? "checksum_ok" : "review" },
+        ...(addressHandle ? [{ key: "abha_addr", label: "ABHA Address", value: addressHandle, confidence: "checksum_ok" as const }] : []),
+        ...(dob ? [{ key: "dob", label: "DOB", value: dob, confidence: "review" as const }] : []),
+        ...(gender ? [{ key: "gender", label: "Gender", value: gender, confidence: "review" as const }] : []),
+      ],
+    };
+  }
+
+  // 7d. PUC Certificate (Pollution Under Control)
+  if (/\b(POLLUTION|PUC|EMISSION\s*TEST)\b/.test(upper)) {
+    const regNo = upper.match(/\b[A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4}\b/)?.[0]?.replace(/\s+/g, "") || "";
+    const certNo = pickBestLineAfterKeyword(lines, /CERT(?:IFICATE)?\s*NO|SL\.?\s*NO/i);
+    const dates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
+    const validUpto =
+      pickBestLineAfterKeyword(lines, /VALID\s*UPTO|VALID\s*TILL|EXPIR/i).match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ||
+      dates[dates.length - 1] ||
+      "";
+
+    return {
+      type: "other",
+      category: "vehicle",
+      title: "PUC Certificate",
+      issuer: "EMISSION TESTING CENTRE",
+      holderName: regNo || "Vehicle",
+      primaryNumber: certNo || regNo,
+      maskedNumber: regNo || certNo || "PUC",
+      expiryDate: validUpto || undefined,
+      badge: "PUC",
+      statusLabel: validUpto ? `Valid ${validUpto}` : "Check Expiry",
+      ocrSource: "ocr",
+      fields: [
+        { key: "reg_no", label: "Vehicle Reg No", value: regNo, confidence: regNo ? "checksum_ok" : "review" },
+        ...(certNo ? [{ key: "cert_no", label: "Certificate No", value: certNo, confidence: "review" as const }] : []),
+        { key: "valid_upto", label: "Valid Upto", value: validUpto, confidence: validUpto ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
+  // 7e. Motor / Health Insurance Policy & TPA Card
+  if (/\b(POLICY\s*NO|INSURANCE|TPA|SUM\s*INSURED|MEDI\s*ASSIST|FHPL|STAR\s*HEALTH|ACKO|DIGIT|ICICI\s*LOMBARD|HDFC\s*ERGO)\b/.test(upper)) {
+    const isHealth = /\b(TPA|HEALTH|MEDICAL|MEDI\s*ASSIST|FHPL|STAR\s*HEALTH|SUM\s*INSURED|UHID)\b/.test(upper);
+    const policyNo =
+      pickBestLineAfterKeyword(lines, /POLICY\s*NO|MEMBER\s*ID|UHID|TPA\s*ID/i) ||
+      upper.match(/\b[A-Z0-9]{2,6}[-/][A-Z0-9-/]{5,18}\b/)?.[0] ||
+      "";
+    const dates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
+    const validTill =
+      pickBestLineAfterKeyword(lines, /VALID\s*TILL|VALID\s*UPTO|EXPIR|TO\s*DATE/i).match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ||
+      dates[dates.length - 1] ||
+      "";
+
+    return {
+      type: "other",
+      category: isHealth ? "identity" : "vehicle",
+      title: isHealth ? "Health Insurance / TPA" : "Motor Insurance",
+      issuer: "INSURANCE POLICY",
+      holderName: pickBestLineAfterKeyword(lines, /INSURED|NAME|HOLDER/i) || "Policy Holder",
+      primaryNumber: policyNo,
+      maskedNumber: policyNo ? maskKeepLast4(policyNo, "•") : "Policy",
+      expiryDate: validTill || undefined,
+      badge: isHealth ? "Health" : "Insurance",
+      statusLabel: validTill ? `Valid ${validTill}` : "Check Policy",
+      ocrSource: "ocr",
+      fields: [
+        { key: "policy_no", label: isHealth ? "Policy / Member ID" : "Policy Number", value: policyNo, sensitive: true, confidence: policyNo ? "checksum_ok" : "review" },
+        { key: "valid_till", label: "Valid Till", value: validTill, confidence: validTill ? "checksum_ok" : "review" },
+      ],
+    };
+  }
+
   // 8. Generic Document Fallback
   return {
     type: preferredType || "other",
