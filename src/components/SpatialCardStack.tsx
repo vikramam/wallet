@@ -73,7 +73,7 @@ export function SpatialCardStack({
 
   // Generous vertical peek (36-42px per card) so every back card's title & badge is readable & clickable
   const stepY = n <= 4 ? 42 : 36;
-  const stepX = n <= 4 ? 6 : 4;
+  const stepX = 0;
   const cardHeight = 186;
   const dropGap = 14;
 

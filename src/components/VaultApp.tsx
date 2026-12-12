@@ -11,11 +11,13 @@ import {
   Home,
   Lock,
   Plus,
+  Search,
   Settings,
   Smartphone,
   Sparkles,
   Upload,
   User,
+  X,
 } from "lucide-react";
 import type {
   DocType,
@@ -100,6 +102,9 @@ export function VaultApp() {
   const [profiles, setProfiles] = useState<FamilyProfile[]>([]);
   const [documents, setDocuments] = useState<VaultDocument[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>("all");
+  const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const [homeSearchQuery, setHomeSearchQuery] = useState("");
+  const homeSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
@@ -398,11 +403,38 @@ export function VaultApp() {
   }, [documents]);
 
   const homeDocs = useMemo(() => {
-    if (activeCategory === "all") return documents.filter((d) => d.type !== "card");
-    const cat = HOME_CATEGORIES.find((c) => c.id === activeCategory);
-    if (!cat?.matchTypes) return documents;
-    return documents.filter((d) => cat.matchTypes!.includes(d.type));
-  }, [documents, activeCategory]);
+    const q = homeSearchQuery.trim().toLowerCase();
+    return documents.filter((d) => {
+      if (activeCategory === "all") {
+        if (d.type === "card") return false;
+      } else {
+        const cat = HOME_CATEGORIES.find((c) => c.id === activeCategory);
+        if (cat?.matchTypes && !cat.matchTypes.includes(d.type)) return false;
+      }
+      if (activeProfileId !== "all" && d.profileId !== activeProfileId) {
+        return false;
+      }
+      if (q) {
+        const ownerName = profileMap.get(d.profileId)?.name || "";
+        const fieldText = d.fields.map((f) => f.value).join(" ");
+        const haystack = [
+          d.title,
+          d.type,
+          d.primaryNumber,
+          d.maskedNumber,
+          d.holderName,
+          d.issuer,
+          d.badge,
+          ownerName,
+          fieldText,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [documents, activeCategory, activeProfileId, homeSearchQuery, profileMap]);
 
   const primaryOwnerName = useMemo(() => {
     const owner = profiles.find((p) => p.relation === "Self") || profiles[0];
@@ -705,6 +737,136 @@ export function VaultApp() {
               );
             })}
           </nav>
+        )}
+
+        {/* Option B Member Chips + Inline Search Pill (Design 3) */}
+        {activeTab === "home" && (
+          <div className="pt-2.5 pb-1">
+            {homeSearchOpen ? (
+              <div
+                className="flex items-center gap-2 px-3 py-2 rounded-full"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <Search
+                  className="w-3.5 h-3.5 shrink-0"
+                  style={{ color: "var(--text-secondary)" }}
+                />
+                <input
+                  ref={homeSearchInputRef}
+                  type="text"
+                  value={homeSearchQuery}
+                  onChange={(e) => setHomeSearchQuery(e.target.value)}
+                  placeholder="Search name, ID type, number..."
+                  className="w-full bg-transparent text-xs font-medium focus:outline-none"
+                  style={{ color: "var(--text-primary)" }}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHomeSearchQuery("");
+                    setHomeSearchOpen(false);
+                  }}
+                  aria-label="Close search"
+                  className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                  style={{
+                    backgroundColor: "var(--bg-sheet)",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHomeSearchOpen(true);
+                    setTimeout(() => homeSearchInputRef.current?.focus(), 20);
+                  }}
+                  aria-label="Search documents"
+                  title="Search documents"
+                  className="tap-press w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  <Search className="w-3.5 h-3.5" />
+                </button>
+
+                {profiles.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setActiveProfileId("all")}
+                      className="tap-press px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition"
+                      style={
+                        activeProfileId === "all"
+                          ? {
+                              backgroundColor: "var(--accent-fab-bg)",
+                              color: "var(--accent-fab-icon)",
+                              border: "1px solid transparent",
+                            }
+                          : {
+                              backgroundColor: "var(--bg-card)",
+                              color: "var(--text-secondary)",
+                              border: "1px solid var(--border-subtle)",
+                            }
+                      }
+                    >
+                      All
+                    </button>
+                    {profiles.map((p) => {
+                      const active = activeProfileId === p.id;
+                      const initial = (p.name?.trim()[0] || "?").toUpperCase();
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setActiveProfileId(p.id)}
+                          className="tap-press inline-flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--accent-fab-bg)",
+                                  color: "var(--accent-fab-icon)",
+                                  border: "1px solid transparent",
+                                }
+                              : {
+                                  backgroundColor: "var(--bg-card)",
+                                  color: "var(--text-secondary)",
+                                  border: "1px solid var(--border-subtle)",
+                                }
+                          }
+                        >
+                          <span
+                            className="w-4.5 h-4.5 rounded-full inline-flex items-center justify-center text-[9px] font-bold"
+                            style={{
+                              backgroundColor: active
+                                ? "rgba(255,255,255,0.22)"
+                                : "var(--bg-sheet)",
+                              color: active
+                                ? "var(--accent-fab-icon)"
+                                : "var(--text-primary)",
+                            }}
+                          >
+                            {initial}
+                          </span>
+                          <span>{p.name}</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         )}
       </header>
 
