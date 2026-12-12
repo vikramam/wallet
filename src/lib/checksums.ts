@@ -93,9 +93,11 @@ function formatMrzDate(yymmdd: string, isExpiry = false): string {
 export function parsePassportMrz(lines: string[]): ParsedMrzResult | null {
   const cleanLines = lines
     .map((l) => l.replace(/\s+/g, "").toUpperCase())
-    .filter((l) => l.length >= 36 && l.includes("<"));
+    .filter((l) => l.length >= 20 && (l.includes("<") || l.includes("IND")));
 
-  const line1Idx = cleanLines.findIndex((l) => l.startsWith("P"));
+  const line1Idx = cleanLines.findIndex(
+    (l) => l.startsWith("P<") || (l.startsWith("P") && l.includes("IND"))
+  );
   if (line1Idx === -1 || line1Idx + 1 >= cleanLines.length) return null;
 
   const l1 = cleanLines[line1Idx].padEnd(44, "<").slice(0, 44);

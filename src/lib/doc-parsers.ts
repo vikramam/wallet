@@ -305,10 +305,15 @@ export function classifyAndExtractDocument(
     const fullName = mrz
       ? `${mrz.givenNames} ${mrz.surname}`.trim()
       : pickBestLineAfterKeyword(lines, /GIVEN NAME|NAME|SURNAME/i) || "Passport Holder";
-    const vizPassMatch = upper.match(/\b([A-Z])\s?([1-9]\d{6})\b/);
+    const passAfterLabel = pickBestLineAfterKeyword(lines, /PASSPORT\s*NO\.?/i)
+      .toUpperCase()
+      .replace(/\s+/g, "")
+      .match(/^([A-Z]{2}\d{6}|[A-Z][1-9]\d{6})\b/)?.[1];
+    const vizPassMatch = upper.match(/\b([A-Z]{2}\s?\d{6}|[A-Z]\s?[1-9]\d{6})\b/);
     const passNo =
       mrz?.passportNumber ||
-      (vizPassMatch ? `${vizPassMatch[1]}${vizPassMatch[2]}` : "");
+      passAfterLabel ||
+      (vizPassMatch ? vizPassMatch[1].replace(/\s+/g, "") : "");
     const dob = mrz?.dateOfBirth || (fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ?? "");
     const vizExpiry =
       pickBestLineAfterKeyword(lines, /DATE OF EXPIRY|VALID UPTO|DOE/i).match(
@@ -458,34 +463,185 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 5. Vehicle RC check
+  // 5. Vehicle RC check (DigiLocker A4, New Indian Union Chip RC, & Classic FORM-23A Smart Card)
   const regMatch = upper.match(/\b[A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4}\b/);
   if (
     preferredType === "rc" ||
-    /REGISTRATION CERTIFICATE|CHASSIS|ENGINE NO|PARIVAHAN|FUEL/.test(upper) ||
+    /REGISTRATION\s*CERT|REGN\.?\s*NUMBER|REG\s*NO|FORM-?23A?|CHAS+IS|ENGINE\.?\s*NO|PARIVAHAN|FUEL\s*TYPE/.test(
+      upper
+    ) ||
     (regMatch && !/DRIVING/.test(upper))
   ) {
+    const anyDateRe = /\b\d{2}[-/](?:[A-Za-z]{3}|\d{2})[-/]\d{4}\b/;
+    const findDateAfter = (kw: RegExp): string => {
+      const val = pickBestLineAfterKeyword(lines, kw);
+      const m = val.match(anyDateRe);
+      if (m) return m[0];
+      // Check fullText inline (handles 2-column cards)
+      const inline = fullText.match(new RegExp(`${kw.source}[^\\n\\r]{0,20}?(${anyDateRe.source})`, "i"));
+      return inline?.[1] || "";
+    };
+    const cleanVal = (raw: string): string =>
+      raw
+        .replace(/\b(?:MFR|CLASS|COLOUR|COLOR|O\.?SL\.?NO|S\/W\/D|OWNER\s*SNO|CUBIC\s*CAP|ENGINE|UNLADEN|SEATING|CC)\b.*$/i, "")
+        .replace(/^[:\-\s.]+|[:\-\s]+$/g, "")
+        .trim();
+
     const regNo = regMatch?.[0]?.replace(/\s+/g, "") || "";
-    const chassis = upper.match(/\b[A-HJ-NPR-Z0-9]{17}\b/)?.[0] || pickBestLineAfterKeyword(lines, /CHASSIS/i);
-    const engine = pickBestLineAfterKeyword(lines, /ENGINE/i);
-    const owner = pickBestLineAfterKeyword(lines, /OWNER|NAME/i);
+    const isAlnumId = (tok: string, minLen: number) =>
+      tok.length >= minLen &&
+      tok.length <= 20 &&
+      /\d/.test(tok) &&
+      !/^(?:COLOUR|COLOR|CHASSIS|ENGINE|NUMBER|CLASS|MOTOR|SILVER|OWNER|SERIAL|PETROL|DIESEL)$/i.test(
+        tok
+      );
+
+    const chassisByLabel = (() => {
+      const idx = lines.findIndex((l) => /[CG]HAS+[I1]S/i.test(l));
+      if (idx === -1) return "";
+      const after = lines[idx]
+        .replace(/^.*?[CG]HAS+[I1]S\.?\s*(?:NO|NUMBER)?[:\-\s.]*/i, "")
+        .split(/\bENGINE\b/i)[0]
+        .trim();
+      const inlineTok = after.split(/\s+/)[0]?.replace(/[^A-Za-z0-9]/g, "") || "";
+      if (isAlnumId(inlineTok, 10)) return inlineTok.toUpperCase();
+      for (let j = idx + 1; j < Math.min(lines.length, idx + 3); j++) {
+        const nextTok = lines[j].split(/\s+/)[0]?.replace(/[^A-Za-z0-9]/g, "") || "";
+        if (isAlnumId(nextTok, 10)) return nextTok.toUpperCase();
+      }
+      return "";
+    })();
+    const chassis =
+      chassisByLabel ||
+      upper.match(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{17}\b/)?.[0] ||
+      "";
+    const engineByLabel = (() => {
+      const idx = lines.findIndex((l) => /ENG[I1]N[E3]?/i.test(l));
+      if (idx === -1) return "";
+      const after = lines[idx]
+        .replace(/^.*?ENG[I1]N[E3]?\s*(?:\/\s*MOTOR)?\.?\s*(?:NO|NUMBER)?[:\-\s.]*/i, "")
+        .split(/\b(?:CLASS|COLOUR|COLOR|CUBIC|MFR)\b/i)[0]
+        .trim();
+      const inlineTok = after.split(/\s+/)[0]?.replace(/[^A-Za-z0-9]/g, "") || "";
+      if (isAlnumId(inlineTok, 6)) return inlineTok.toUpperCase();
+      for (let j = idx + 1; j < Math.min(lines.length, idx + 4); j++) {
+        const words = lines[j].split(/\s+/);
+        for (const w of words) {
+          const tok = w.replace(/[^A-Za-z0-9]/g, "");
+          if (isAlnumId(tok, 6) && tok.toUpperCase() !== chassis) {
+            return tok.toUpperCase();
+          }
+        }
+      }
+      return "";
+    })();
+    const engine = engineByLabel || "";
+    const isBadOwnerLine = (s: string) =>
+      /\b(?:SERIAL|SNO|INDIVIDUAL|SON|WIFE|DAUGHTER|CHASSIS|ENGINE|FUEL|PETROL|DIESEL|EMISSION|ADDRESS|ISSUED|VALIDITY|NUMBER|DATE)\b/i.test(
+        s
+      ) || /^\d+$/.test(s.trim());
+
+    const ownerNameIdx = lines.findIndex((l) =>
+      /[O0]WNER\s*NA[MN]E|OWNERNAME/i.test(l)
+    );
+    let owner = "";
+    if (ownerNameIdx >= 0) {
+      const inline = cleanVal(
+        lines[ownerNameIdx].replace(/^.*?([O0]WNER\s*NA[MN]E|OWNERNAME)[:\-\s.]*/i, "")
+      );
+      if (inline.length >= 3 && !isBadOwnerLine(inline)) {
+        owner = inline;
+      } else {
+        for (let j = ownerNameIdx + 1; j < Math.min(lines.length, ownerNameIdx + 3); j++) {
+          const cand = cleanVal(lines[j]);
+          if (cand.length >= 3 && !isBadOwnerLine(cand)) {
+            owner = cand;
+            break;
+          }
+        }
+      }
+    }
+    // Fallback for Chip RC when "Owner Name" label is garbled: line right above "Son / Wife / Daughter of"
+    if (!owner) {
+      const relIdx = lines.findIndex((l) =>
+        /SON\s*\/\s*WIFE|S\s*\/\s*W\s*\/\s*D|S\/W\/D/i.test(l)
+      );
+      if (relIdx > 0) {
+        const prev = cleanVal(lines[relIdx - 1]);
+        if (prev.length >= 3 && !isBadOwnerLine(prev) && /^[A-Za-z][A-Za-z\s.]{2,40}$/.test(prev)) {
+          owner = prev;
+        }
+      }
+    }
+
+    // Collect all dates on the card (handles DD/MM/YYYY, DD-MM-YYYY, DD-MMM-YYYY)
+    const allRcDates = fullText.match(new RegExp(anyDateRe.source, "g")) || [];
+    const labeledRegDate = findDateAfter(
+      /(?:REG\.?\s*DATE|REGN\.?\s*DATE|DATE\s*OF\s*REGN\.?|REGISTRATION\s*DATE)/i
+    );
+    const labeledValidity =
+      findDateAfter(/(?:REG\/FC\s*UPTO|REG\.?\s*UPTO|REGN\.?\s*VALIDITY\*?|FITNESS\s*CERTIFICATE[^]*?VALID\s*UPTO)/i) ||
+      findDateAfter(/TAX\s*UP\s*TO/i);
+
+    // On 3-column header rows (Chip RC: Regn No | Date of Regn | Regn Validity),
+    // the row underneath holds [regDate, validity] in order.
+    const regDate =
+      labeledRegDate && labeledRegDate !== labeledValidity
+        ? labeledRegDate
+        : allRcDates[0] || labeledRegDate || "";
+    const validUpto =
+      labeledValidity && labeledValidity !== regDate
+        ? labeledValidity
+        : allRcDates.find((d) => d !== regDate) || labeledValidity || "";
+
+    const modelIdx = lines.findIndex((l) => /(?:VEHICLE\s*)?MODEL\b/i.test(l));
+    let model = "";
+    if (modelIdx >= 0) {
+      const afterModel = lines[modelIdx]
+        .replace(/^.*?(?:VEHICLE\s*)?MODEL\b[:\-\s.]*/i, "")
+        .replace(/\b(?:VEHICLE\s*COLOR|COLOUR|COLOR|BODY|NO\.?\s*OF\s*CYL|UNLADEN|SEATING|MFR|CLASS)\b.*$/i, "")
+        .replace(/^[:\-\s.]+|[:\-\s]+$/g, "")
+        .trim();
+      if (afterModel.length >= 2) {
+        model = afterModel;
+      } else if (modelIdx + 1 < lines.length) {
+        model = lines[modelIdx + 1]
+          .replace(/\b(?:VEHICLE\s*COLOR|COLOUR|COLOR|BODY|NO\.?\s*OF\s*CYL|UNLADEN|SEATING)\b.*$/i, "")
+          .replace(/^[:\-\s.]+|[:\-\s]+$/g, "")
+          .trim();
+      }
+    }
+
+    const authority = cleanVal(
+      pickBestLineAfterKeyword(lines, /ISSUING\s*AUTHORITY|REGISTERING\s*AUTHORITY/i)
+    );
+
+    const badge = /DIGILOCKER/i.test(upper)
+      ? "DigiLocker"
+      : /FORM-?23A?/i.test(upper)
+      ? "FORM-23A"
+      : "RTO Smart";
 
     return {
       type: "rc",
       category: "vehicle",
       title: "Vehicle RC",
-      issuer: "PARIVAHAN • REGISTRATION CERTIFICATE",
+      issuer: authority || (regNo.startsWith("KA") ? "KARNATAKA RTO • PARIVAHAN" : "PARIVAHAN • REGISTRATION CERTIFICATE"),
       holderName: owner || "Vehicle Owner",
       primaryNumber: regNo,
       maskedNumber: regNo,
-      badge: "RTO Smart",
+      expiryDate: validUpto || undefined,
+      badge,
       statusLabel: regNo ? "Verified" : "Check Number",
       ocrSource: "ocr",
       fields: [
-        { key: "reg_no", label: "Registration No", value: regNo, confidence: regNo ? "checksum_ok" : "review" },
+        { key: "reg_no", label: "Registration Number", value: regNo, confidence: regNo ? "checksum_ok" : "review" },
+        { key: "reg_date", label: "Date of Registration", value: regDate, confidence: regDate ? "checksum_ok" : "review" },
+        { key: "valid_upto", label: "Validity", value: validUpto, confidence: validUpto ? "checksum_ok" : "review" },
         { key: "owner", label: "Owner Name", value: owner, confidence: owner ? "checksum_ok" : "review" },
         { key: "chassis", label: "Chassis No", value: chassis, confidence: chassis ? "checksum_ok" : "review" },
         { key: "engine", label: "Engine No", value: engine, confidence: engine ? "checksum_ok" : "review" },
+        ...(model ? [{ key: "model", label: "Model", value: model, confidence: "checksum_ok" as const }] : []),
       ],
     };
   }
@@ -692,17 +848,35 @@ export function classifyAndExtractDocument(
     const vid = vidMatch?.[1]?.replace(/\s+/g, "").replace(/(\d{4})(?=\d)/g, "$1 ") || "";
 
     const aadhaarNoiseRe =
-      /GOVERNMENT|INDIA|UNIQUE|IDENTIFICATION|AUTHORITY|AADHAAR|MERA|PEHCHAN|MALE|FEMALE|DOB|YEAR OF BIRTH|ISSUE|ISSUED|DETAILS AS ON|DOWNLOAD|ADDRESS|HELP|PROOF|CITIZENSHIP|VERIFICATION|AUTHENTICATION|SCANNING|OFFLINE|XML|SHOULD BE USED|WWW\.|UIDAI/i;
-    const dobIdx = lines.findIndex((l) => /DOB|BIRTH|\d{2}[-/]\d{2}[-/]\d{4}/i.test(l) && !/ISSUED|DETAILS/i.test(l));
+      /GOVERNMENT|INDIA|UNIQUE|IDENTIFICATION|AUTHORITY|AADHAAR|MERA|PEHCHAN|MALE|FEMALE|DOB|YEAR OF BIRTH|ISSUE|ISSUED|DETAILS AS ON|DOWNLOAD|ADDRESS|HELP|PROOF|CITIZENSHIP|VERIFICATION|AUTHENTICATION|SCANNING|OFFLINE|XML|SHOULD BE USED|WWW\.|UIDAI|ENROLMENT|SIGNATURE|NOT VERIFIED|INFORMATION|MAADHAAR|BIOMETRICS|CONSENT|ENTITIES|OBLIGATED|SERVICES|VIRTUAL|YEARS|EQUALLY|LETTER|FORMS|UPDATE|EMAIL|MOBILE|SECURE|LOCK|UNLOCK|YOUR AADHAAR|GALLI|LANE|ROAD|STREET|NEAR|COLONY|NAGAR|LAYOUT|CROSS|SECTOR|TALUK|DIST|PARK|AVENUE|FLOOR|CHOWK/i;
+    const dobIdx = lines.findIndex(
+      (l) => /DOB|BIRTH|\d{2}[-/]\d{2}[-/]\d{4}/i.test(l) && !/ISSUED|DETAILS/i.test(l)
+    );
+    const extractLeadingName = (raw: string): string | null => {
+      // Handle side-by-side Front+Back Aadhaar where back address/digits merge onto the same line
+      const trimmed = raw.trim();
+      const m = trimmed.match(/^([A-Za-z][A-Za-z.']*(?:\s+[A-Za-z][A-Za-z.']*){1,3})\b/);
+      if (m && !aadhaarNoiseRe.test(m[1]) && m[1].length >= 4 && m[1].length <= 36) {
+        return m[1].trim();
+      }
+      // Fallback: find a clean multi-word English name token sequence inside the line
+      const inner = trimmed.match(/\b([A-Z][a-z]{2,}(?:\s+[A-Z][a-zA-Z.']*){1,3})\b/);
+      if (inner && !aadhaarNoiseRe.test(inner[1]) && inner[1].length >= 4 && inner[1].length <= 36) {
+        return inner[1].trim();
+      }
+      return null;
+    };
+
     const nameNearDob =
       dobIdx > 0
         ? lines
             .slice(Math.max(0, dobIdx - 3), dobIdx)
             .reverse()
-            .find((l) => /^[A-Za-z][A-Za-z\s.]{2,32}$/.test(l.trim()) && !aadhaarNoiseRe.test(l))
+            .map(extractLeadingName)
+            .find(Boolean)
         : undefined;
     const extractedName =
-      nameNearDob?.trim() ||
+      nameNearDob ||
       lines.find(
         (l) => /^[A-Za-z][A-Za-z\s.]{3,32}$/.test(l.trim()) && !aadhaarNoiseRe.test(l)
       )?.trim() ||

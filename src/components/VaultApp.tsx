@@ -398,7 +398,7 @@ export function VaultApp() {
   }, [documents]);
 
   const homeDocs = useMemo(() => {
-    if (activeCategory === "all") return documents;
+    if (activeCategory === "all") return documents.filter((d) => d.type !== "card");
     const cat = HOME_CATEGORIES.find((c) => c.id === activeCategory);
     if (!cat?.matchTypes) return documents;
     return documents.filter((d) => cat.matchTypes!.includes(d.type));

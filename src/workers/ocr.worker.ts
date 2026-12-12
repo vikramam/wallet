@@ -437,8 +437,10 @@ self.onmessage = async (event: MessageEvent<OcrWorkerRequest>) => {
     // Multi-region QR pass for dense Secure QRs (e.g. combined Front+Back PVC Aadhaar)
     if (!barcodes[0]?.text && width >= 300 && height >= 300) {
       const regions: Array<[number, number, number, number]> = [
-        // Bottom-right quadrant (back side QR in stacked Front+Back photos)
+        // Bottom-right quadrant (back side QR in stacked Front+Back PVC or e-Aadhaar bottom-right)
         [Math.floor(width * 0.45), Math.floor(height * 0.45), Math.floor(width * 0.55), Math.floor(height * 0.55)],
+        // Center-left region (large Secure QR on full-page A4 e-Aadhaar PDF/printout)
+        [Math.floor(width * 0.15), Math.floor(height * 0.38), Math.floor(width * 0.42), Math.floor(height * 0.36)],
         // Right half (single-side back card QR)
         [Math.floor(width * 0.4), 0, Math.floor(width * 0.6), height],
       ];

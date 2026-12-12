@@ -27,6 +27,7 @@ import {
 } from "@/lib/bank-themes";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { runLocalDocumentScan } from "@/lib/ocr-client";
+import { ImageCropModal } from "@/components/ImageCropModal";
 
 interface ScannerModalProps {
   profiles: FamilyProfile[];
@@ -63,6 +64,7 @@ export function ScannerModal({
   const [profileId, setProfileId] = useState<string>(defaultProfileId);
 
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
+  const [originalFrontBlob, setOriginalFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
   const [frontPreviewUrl, setFrontPreviewUrl] = useState<string | null>(null);
   const [backPreviewUrl, setBackPreviewUrl] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export function ScannerModal({
   const [previewSide, setPreviewSide] = useState<"front" | "back" | null>(null);
   const [closingPreview, setClosingPreview] = useState(false);
   const [previewZoom, setPreviewZoom] = useState(1);
+  const [cropPendingBlob, setCropPendingBlob] = useState<Blob | null>(null);
 
   function closePreviewLightbox() {
     if (closingPreview) return;
@@ -152,31 +155,38 @@ export function ScannerModal({
     );
     stopCamera();
     if (blob) {
+      setOriginalFrontBlob(blob);
       await processCapturedBlob(blob, "front");
     }
   }
 
-  async function processCapturedBlob(blob: Blob, side: "front" | "back") {
+  async function processCapturedBlob(
+    blob: Blob,
+    side: "front" | "back",
+    scanOnly = false
+  ) {
     setScanError("");
-    const compressed = await compressImageForVault(blob, 1600, 0.85);
-    const url = URL.createObjectURL(compressed);
+    if (!scanOnly) {
+      const compressed = await compressImageForVault(blob, 1600, 0.85);
+      const url = URL.createObjectURL(compressed);
 
-    if (side === "back") {
-      if (backPreviewUrl) URL.revokeObjectURL(backPreviewUrl);
-      setBackBlob(compressed);
-      setBackPreviewUrl(url);
-      return;
+      if (side === "back") {
+        if (backPreviewUrl) URL.revokeObjectURL(backPreviewUrl);
+        setBackBlob(compressed);
+        setBackPreviewUrl(url);
+        return;
+      }
+
+      if (frontPreviewUrl) URL.revokeObjectURL(frontPreviewUrl);
+      setFrontBlob(compressed);
+      setFrontPreviewUrl(url);
     }
-
-    if (frontPreviewUrl) URL.revokeObjectURL(frontPreviewUrl);
-    setFrontBlob(compressed);
-    setFrontPreviewUrl(url);
 
     setScanning(true);
     setScanStatus("Running local QR & PP-OCR...");
     setRawOcrLines([]);
     try {
-      const result = await runLocalDocumentScan(compressed, (stage) =>
+      const result = await runLocalDocumentScan(blob, (stage) =>
         setScanStatus(stage)
       );
       setRawOcrLines(result.lines);
@@ -687,7 +697,10 @@ export function ScannerModal({
                     disabled={scanning}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) processCapturedBlob(f, "front");
+                      if (f) {
+                        setOriginalFrontBlob(f);
+                        void processCapturedBlob(f, "front");
+                      }
                       e.target.value = "";
                     }}
                   />
@@ -709,7 +722,10 @@ export function ScannerModal({
                     disabled={scanning}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) processCapturedBlob(f, "front");
+                      if (f) {
+                        setOriginalFrontBlob(f);
+                        void processCapturedBlob(f, "front");
+                      }
                       e.target.value = "";
                     }}
                   />
@@ -889,32 +905,47 @@ export function ScannerModal({
                     border: "1px solid var(--border-subtle)",
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="text-xs font-bold uppercase tracking-wide"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {draft.ocrSource === "qr" ? "QR Decoded" : draft.ocrSource === "manual" ? "Manual Entry" : "OCR Extracted"} •{" "}
-                      {draft.statusLabel}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      {rawOcrLines.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowRawOcr((v) => !v)}
-                          className="text-xs font-semibold"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
-                          {showRawOcr ? "Hide OCR" : `OCR (${rawOcrLines.length})`}
-                        </button>
-                      )}
+                  <div
+                    className="rounded-2xl p-3 space-y-2.5"
+                    style={{
+                      backgroundColor: "rgba(50, 106, 253, 0.08)",
+                      border: "1px solid rgba(50, 106, 253, 0.18)",
+                    }}
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="w-6 h-6 rounded-lg bg-[#326AFD] text-white flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold">
+                        i
+                      </span>
+                      <p
+                        className="text-[11px] leading-snug"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        Review the fields below. If anything looks wrong, crop just the card for better reading — your full photo stays saved.
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => setStep("capture")}
-                        className="text-xs font-semibold text-[#326AFD] flex items-center gap-1"
+                        className="tap-press px-3 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1"
+                        style={{
+                          backgroundColor: "var(--bg-sheet)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
                       >
-                        <RotateCcw className="w-3 h-3" /> Rescan
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Rescan</span>
                       </button>
+                      {originalFrontBlob && (
+                        <button
+                          type="button"
+                          onClick={() => setCropPendingBlob(originalFrontBlob)}
+                          className="tap-press px-3 py-1 rounded-full bg-[#326AFD] text-white text-[11px] font-semibold"
+                        >
+                          Crop &amp; Re-read
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1289,6 +1320,24 @@ export function ScannerModal({
           )}
         </div>
       </div>
+
+      {/* Full-Screen Crop & Rotate Modal before OCR */}
+      {cropPendingBlob && (
+        <ImageCropModal
+          blob={cropPendingBlob}
+          onCancel={() => setCropPendingBlob(null)}
+          onUseFull={() => {
+            const b = cropPendingBlob;
+            setCropPendingBlob(null);
+            void processCapturedBlob(b, "front");
+          }}
+          onConfirm={(cropped) => {
+            setCropPendingBlob(null);
+            // Use cropped image only for sharper QR/OCR scanning; keep full original image saved
+            void processCapturedBlob(cropped, "front", true);
+          }}
+        />
+      )}
 
       {/* Full-Screen Scan Preview Lightbox for Verifying Extracted Fields */}
       {previewSide && (previewSide === "front" ? frontPreviewUrl : backPreviewUrl) && (
