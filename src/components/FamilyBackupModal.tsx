@@ -236,14 +236,30 @@ export function FamilyBackupModal({
       const bytes = await exportEncryptedBundle(vaultKey, driveVaultPass.trim(), {
         kind: "full_backup",
       });
+      const blob = new Blob([bytes.buffer as ArrayBuffer], {
+        type: "application/octet-stream",
+      });
+      const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
       const res = await fetch("/api/drive/backup", {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
-        body: new TextDecoder().decode(bytes),
+        body: blob,
       });
-      const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Drive upload failed");
+        if (res.status === 413) {
+          throw new Error(
+            `Backup (${sizeMb} MB) exceeds the 4.5 MB server upload limit. Use Manual Offline Backup instead.`
+          );
+        }
+        const errText = await res.text().catch(() => "");
+        let message = `Drive upload failed (${res.status})`;
+        try {
+          const parsed = JSON.parse(errText);
+          if (parsed?.error) message = parsed.error;
+        } catch {
+          // Keep clean fallback message for non-JSON error pages
+        }
+        throw new Error(message);
       }
       await fetchDriveStatus();
       onNotify("Encrypted backup saved to Google Drive!");

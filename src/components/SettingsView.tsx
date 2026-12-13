@@ -69,6 +69,8 @@ export function SettingsView({
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
   const [driveVaultPass, setDriveVaultPass] = useState("");
   const [driveBusy, setDriveBusy] = useState(false);
+  const [driveProgress, setDriveProgress] = useState<number | null>(null);
+  const [driveStage, setDriveStage] = useState<string>("");
   const [driveErr, setDriveErr] = useState("");
 
   const [backupSheetOpen, setBackupSheetOpen] = useState(false);
@@ -99,25 +101,79 @@ export function SettingsView({
     }
     setDriveErr("");
     setDriveBusy(true);
+    setDriveProgress(5);
+    setDriveStage("Encrypting vault on-device...");
     try {
       const bytes = await exportEncryptedBundle(vaultKey, driveVaultPass.trim(), {
         kind: "full_backup",
       });
-      const res = await fetch("/api/drive/backup", {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: new TextDecoder().decode(bytes),
+      const blob = new Blob([bytes.buffer as ArrayBuffer], {
+        type: "application/octet-stream",
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Drive upload failed");
-      }
+      const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+      setDriveStage(`Uploading ${sizeMb} MB to Google Drive...`);
+      setDriveProgress(10);
+
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/drive/backup");
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            const pct = Math.min(95, Math.round(10 + (ev.loaded / ev.total) * 85));
+            setDriveProgress(pct);
+            const loadedMb = (ev.loaded / (1024 * 1024)).toFixed(2);
+            setDriveStage(`Uploading ${loadedMb} / ${sizeMb} MB...`);
+          }
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            setDriveProgress(100);
+            setDriveStage("Saved to Google Drive!");
+            resolve();
+            return;
+          }
+          if (xhr.status === 413) {
+            reject(
+              new Error(
+                `Backup (${sizeMb} MB) exceeds the 4.5 MB server upload limit. Use Manual Offline Backup below to save the full file.`
+              )
+            );
+            return;
+          }
+          try {
+            const parsed = JSON.parse(xhr.responseText || "{}");
+            reject(new Error(parsed.error || `Drive upload failed (${xhr.status})`));
+          } catch {
+            reject(
+              new Error(
+                xhr.statusText
+                  ? `Drive upload failed: ${xhr.status} ${xhr.statusText}`
+                  : `Drive upload failed (${xhr.status})`
+              )
+            );
+          }
+        };
+
+        xhr.onerror = () => {
+          reject(new Error("Network error while uploading to Google Drive."));
+        };
+
+        xhr.send(blob);
+      });
+
       await fetchDriveStatus();
       onNotify("Encrypted backup saved to Google Drive!");
     } catch (err) {
       setDriveErr(err instanceof Error ? err.message : "Drive backup failed");
     } finally {
       setDriveBusy(false);
+      setTimeout(() => {
+        setDriveProgress(null);
+        setDriveStage("");
+      }, 900);
     }
   }
 
@@ -553,6 +609,28 @@ export function SettingsView({
                   }}
                 />
 
+                {driveProgress !== null && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-semibold">
+                      <span style={{ color: "var(--text-secondary)" }}>
+                        {driveStage || "Uploading..."}
+                      </span>
+                      <span style={{ color: "var(--text-primary)" }}>
+                        {driveProgress}%
+                      </span>
+                    </div>
+                    <div
+                      className="w-full h-2 rounded-full overflow-hidden"
+                      style={{ backgroundColor: "var(--bg-thumb)" }}
+                    >
+                      <div
+                        className="h-full rounded-full bg-[#326AFD] transition-all duration-200"
+                        style={{ width: `${driveProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {driveErr && (
                   <p className="text-xs text-[#EF4444] font-medium">
                     {driveErr}
@@ -567,7 +645,13 @@ export function SettingsView({
                     className="tap-press py-2 rounded-xl bg-[#326AFD] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{driveBusy ? "..." : "Backup Now"}</span>
+                    <span>
+                      {driveBusy
+                        ? driveProgress !== null
+                          ? `${driveProgress}%`
+                          : "..."
+                        : "Backup Now"}
+                    </span>
                   </button>
                   <button
                     type="button"
