@@ -239,23 +239,39 @@ export function FamilyBackupModal({
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
         type: "application/octet-stream",
       });
-      const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
-      const res = await fetch("/api/drive/backup", {
+      const initRes = await fetch("/api/drive/backup?action=init-upload", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          size: blob.size,
+          origin: window.location.origin,
+        }),
+      });
+      const initText = await initRes.text();
+      let initData: { uploadUrl?: string; error?: string } = {};
+      try {
+        initData = JSON.parse(initText);
+      } catch {
+        // Keep clean fallback below
+      }
+      if (!initRes.ok || !initData.uploadUrl) {
+        throw new Error(
+          initData.error || `Could not start Drive upload (${initRes.status})`
+        );
+      }
+
+      const res = await fetch(initData.uploadUrl, {
+        method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
         body: blob,
       });
       if (!res.ok) {
-        if (res.status === 413) {
-          throw new Error(
-            `Backup (${sizeMb} MB) exceeds the 4.5 MB server upload limit. Use Manual Offline Backup instead.`
-          );
-        }
         const errText = await res.text().catch(() => "");
         let message = `Drive upload failed (${res.status})`;
         try {
           const parsed = JSON.parse(errText);
-          if (parsed?.error) message = parsed.error;
+          if (parsed?.error?.message) message = parsed.error.message;
+          else if (parsed?.error) message = parsed.error;
         } catch {
           // Keep clean fallback message for non-JSON error pages
         }

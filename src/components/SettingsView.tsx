@@ -111,17 +111,41 @@ export function SettingsView({
         type: "application/octet-stream",
       });
       const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+      setDriveStage(`Preparing Drive upload (${sizeMb} MB)...`);
+      setDriveProgress(8);
+
+      const initRes = await fetch("/api/drive/backup?action=init-upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          size: blob.size,
+          origin: window.location.origin,
+        }),
+      });
+      const initText = await initRes.text();
+      let initData: { uploadUrl?: string; error?: string } = {};
+      try {
+        initData = JSON.parse(initText);
+      } catch {
+        // Ignore parse failure and show status below
+      }
+      if (!initRes.ok || !initData.uploadUrl) {
+        throw new Error(
+          initData.error || `Could not start Drive upload (${initRes.status})`
+        );
+      }
+
       setDriveStage(`Uploading ${sizeMb} MB to Google Drive...`);
       setDriveProgress(10);
 
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("POST", "/api/drive/backup");
+        xhr.open("PUT", initData.uploadUrl!);
         xhr.setRequestHeader("Content-Type", "application/octet-stream");
 
         xhr.upload.onprogress = (ev) => {
           if (ev.lengthComputable && ev.total > 0) {
-            const pct = Math.min(95, Math.round(10 + (ev.loaded / ev.total) * 85));
+            const pct = Math.min(98, Math.round(10 + (ev.loaded / ev.total) * 88));
             setDriveProgress(pct);
             const loadedMb = (ev.loaded / (1024 * 1024)).toFixed(2);
             setDriveStage(`Uploading ${loadedMb} / ${sizeMb} MB...`);
@@ -135,17 +159,15 @@ export function SettingsView({
             resolve();
             return;
           }
-          if (xhr.status === 413) {
-            reject(
-              new Error(
-                `Backup (${sizeMb} MB) exceeds the 4.5 MB server upload limit. Use Manual Offline Backup below to save the full file.`
-              )
-            );
-            return;
-          }
           try {
             const parsed = JSON.parse(xhr.responseText || "{}");
-            reject(new Error(parsed.error || `Drive upload failed (${xhr.status})`));
+            reject(
+              new Error(
+                parsed?.error?.message ||
+                  parsed?.error ||
+                  `Drive upload failed (${xhr.status})`
+              )
+            );
           } catch {
             reject(
               new Error(

@@ -92,6 +92,8 @@ export function VaultApp() {
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [showSplash, setShowSplash] = useState(true);
+  const [splashFading, setSplashFading] = useState(false);
   const [autoLockMinutes, setAutoLockMinutes] = useState<number>(5);
   const [activeTab, setActiveTab] = useState<
     "home" | "vault" | "profile" | "settings"
@@ -166,6 +168,8 @@ export function VaultApp() {
         .catch(() => {});
     }
 
+    const fadeTimer = setTimeout(() => setSplashFading(true), 920);
+    const hideTimer = setTimeout(() => setShowSplash(false), 1240);
     const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
     if (!isStandalone && isIOS) {
@@ -179,6 +183,8 @@ export function VaultApp() {
     };
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
     };
   }, []);
@@ -444,23 +450,43 @@ export function VaultApp() {
     return name;
   }, [profiles]);
 
-  if (booting) {
-    return (
-      <div
-        className="min-h-screen flex items-center justify-center text-sm font-medium"
-        style={{
-          backgroundColor: "var(--bg-canvas)",
-          color: "var(--text-secondary)",
-        }}
-      >
-        Loading encrypted vault...
+  const splashOverlay = showSplash ? (
+    <div
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center transition-opacity duration-300 ${
+        splashFading ? "opacity-0 pointer-events-none" : "opacity-100"
+      }`}
+      style={{
+        backgroundColor: "var(--bg-canvas)",
+        color: "var(--text-primary)",
+      }}
+    >
+      <div className="splash-wordmark text-[46px] font-extrabold tracking-[-0.045em] leading-none flex items-baseline">
+        <span>DocVault</span>
+        <span className="splash-dot">.</span>
       </div>
-    );
+      <div
+        className="splash-tag mt-3 text-[11px] font-semibold tracking-[0.12em] uppercase"
+        style={{ color: "var(--text-secondary)" }}
+      >
+        Encrypted • On-Device
+      </div>
+      <div
+        className="splash-foot absolute bottom-[max(1.75rem,env(safe-area-inset-bottom))] text-[10px] font-semibold tracking-[0.08em] uppercase opacity-55"
+        style={{ color: "var(--text-secondary)" }}
+      >
+        AES-256-GCM Local Vault
+      </div>
+    </div>
+  ) : null;
+
+  if (booting) {
+    return splashOverlay;
   }
 
   if (!vaultKey) {
     return (
       <>
+        {splashOverlay}
         <LockGate
           initialized={initialized}
           biometricEnabled={biometricEnabled && biometricSupported}

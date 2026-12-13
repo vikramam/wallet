@@ -232,3 +232,57 @@ html[data-theme="dark"],
 .lightbox-zoom-out {
   animation: lightboxZoomOut 180ms ease-in forwards;
 }
+
+/* DocVault. Launch Splash Animations */
+@keyframes splashPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes splashDotPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.38);
+  }
+}
+
+@keyframes splashFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.splash-wordmark {
+  opacity: 0;
+  animation: splashPopIn 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.splash-dot {
+  display: inline-block;
+  margin-left: 1px;
+  color: #326AFD;
+  animation: splashDotPulse 850ms ease-in-out 260ms both;
+}
+
+.splash-tag {
+  opacity: 0;
+  animation: splashFadeUp 480ms ease 260ms forwards;
+}
+
+.splash-foot {
+  opacity: 0;
+  animation: splashFadeUp 480ms ease 360ms forwards;
+}

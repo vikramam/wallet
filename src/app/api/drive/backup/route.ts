@@ -84,14 +84,13 @@ export async function GET(req: NextRequest) {
           cache: "no-store",
         }
       );
-      if (!fileRes.ok) {
+      if (!fileRes.ok || !fileRes.body) {
         return Response.json(
           { error: "Failed to download backup from Google Drive." },
           { status: 502 }
         );
       }
-      const bytes = await fileRes.arrayBuffer();
-      return new Response(bytes, {
+      return new Response(fileRes.body, {
         status: 200,
         headers: {
           "Content-Type": "application/octet-stream",
@@ -139,7 +138,74 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const action = req.nextUrl.searchParams.get("action") || "upload";
+
   try {
+    if (action === "init-upload") {
+      const body = (await req.json().catch(() => ({}))) as {
+        size?: number;
+        origin?: string;
+      };
+      const origin =
+        body.origin ||
+        req.headers.get("origin") ||
+        `${req.headers.get("x-forwarded-proto") || "https"}://${req.headers.get("host") || ""}`;
+
+      const existing = await findExistingBackup(accessToken);
+      const initHeaders: Record<string, string> = {
+        Authorization: `Bearer ${accessToken}`,
+        "X-Upload-Content-Type": "application/octet-stream",
+      };
+      if (typeof body.size === "number" && body.size > 0) {
+        initHeaders["X-Upload-Content-Length"] = String(body.size);
+      }
+      if (origin) {
+        initHeaders["Origin"] = origin;
+      }
+
+      const initRes = existing
+        ? await fetch(
+            `${DRIVE_UPLOAD_API}/${existing.id}?uploadType=resumable&fields=id,modifiedTime,size`,
+            {
+              method: "PATCH",
+              headers: initHeaders,
+            }
+          )
+        : await fetch(
+            `${DRIVE_UPLOAD_API}?uploadType=resumable&fields=id,modifiedTime,size`,
+            {
+              method: "POST",
+              headers: {
+                ...initHeaders,
+                "Content-Type": "application/json; charset=UTF-8",
+              },
+              body: JSON.stringify({
+                name: DRIVE_BACKUP_NAME,
+                parents: ["appDataFolder"],
+                mimeType: "application/octet-stream",
+              }),
+            }
+          );
+
+      if (!initRes.ok) {
+        const errText = await initRes.text();
+        return Response.json(
+          { error: `Failed to initialize Drive upload: ${errText}` },
+          { status: 502 }
+        );
+      }
+
+      const uploadUrl = initRes.headers.get("location");
+      if (!uploadUrl) {
+        return Response.json(
+          { error: "Google Drive did not return a resumable upload URL." },
+          { status: 502 }
+        );
+      }
+
+      return Response.json({ ok: true, uploadUrl });
+    }
+
     const encryptedPayload = await req.text();
     if (!encryptedPayload.includes('"DOCVAULT_V1"')) {
       return Response.json(
