@@ -411,7 +411,7 @@ export async function importEncryptedBundle(
   const profileIdMap = new Map<string, string>();
   let importedProfiles = 0;
 
-  if (options.targetProfileName?.trim()) {
+  if (options.targetProfileName?.trim() && payload.profiles.length <= 1) {
     const cleanName = options.targetProfileName.trim();
     const matched = existingProfileByName.get(cleanName.toLowerCase());
     let targetId: string;
@@ -422,7 +422,7 @@ export async function importEncryptedBundle(
       await saveProfile(vaultKey, {
         id: targetId,
         name: cleanName,
-        relation: "Spouse",
+        relation: payload.profiles[0]?.relation || "Spouse",
         createdAt: Date.now(),
       });
       importedProfiles++;
@@ -432,17 +432,23 @@ export async function importEncryptedBundle(
     }
   } else {
     for (const p of payload.profiles) {
-      const existingSameId = existing.profiles.find((ep) => ep.id === p.id);
       const existingSameName = existingProfileByName.get(p.name.toLowerCase());
-      if (existingSameId) {
-        profileIdMap.set(p.id, existingSameId.id);
-      } else if (existingSameName) {
+      const existingSameIdSameName = existing.profiles.find(
+        (ep) => ep.id === p.id && ep.name.toLowerCase() === p.name.toLowerCase()
+      );
+      if (existingSameName) {
         profileIdMap.set(p.id, existingSameName.id);
+      } else if (existingSameIdSameName) {
+        profileIdMap.set(p.id, existingSameIdSameName.id);
       } else {
-        const newId = options.replaceAll
-          ? p.id
-          : `profile-${crypto.randomUUID().slice(0, 8)}`;
-        await saveProfile(vaultKey, { ...p, id: newId });
+        const newId =
+          options.replaceAll ||
+          !existing.profiles.some((ep) => ep.id === p.id)
+            ? p.id
+            : `profile-${crypto.randomUUID().slice(0, 8)}`;
+        const nextProfile = { ...p, id: newId };
+        await saveProfile(vaultKey, nextProfile);
+        existingProfileByName.set(nextProfile.name.toLowerCase(), nextProfile);
         profileIdMap.set(p.id, newId);
         importedProfiles++;
       }

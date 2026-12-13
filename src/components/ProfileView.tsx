@@ -313,7 +313,11 @@ export function ProfileView({
     try {
       const preview = await previewEncryptedBundle(importFileBytes, importPass.trim());
       setImportPreview(preview);
-      setImportTargetProfileName(preview.payload.profiles[0]?.name || "");
+      setImportTargetProfileName(
+        preview.payload.profiles.length === 1
+          ? preview.payload.profiles[0]?.name || ""
+          : ""
+      );
     } catch (err) {
       setImportErr(
         err instanceof Error ? err.message : "Could not decrypt this file."
@@ -327,11 +331,18 @@ export function ProfileView({
     if (!importPreview) return;
     setImportBusy(true);
     try {
+      const isSingleProfile = importPreview.payload.profiles.length <= 1;
       const res = await importEncryptedBundle(vaultKey, importPreview.payload, {
-        targetProfileName: importTargetProfileName.trim() || undefined,
+        targetProfileName: isSingleProfile
+          ? importTargetProfileName.trim() || undefined
+          : undefined,
       });
       await onRefreshVault();
-      onNotify(`Imported ${res.importedDocs} encrypted documents`);
+      onNotify(
+        res.importedProfiles > 0
+          ? `Imported ${res.importedDocs} IDs across ${importPreview.payload.profiles.length} member${importPreview.payload.profiles.length === 1 ? "" : "s"}`
+          : `Imported ${res.importedDocs} encrypted documents`
+      );
       setImportFileBytes(null);
       setImportFileName("");
       setImportPass("");
@@ -1315,18 +1326,53 @@ export function ProfileView({
                       Decrypted {importPreview.payload.documents.length} documents &amp;{" "}
                       {importPreview.imageCount} images!
                     </div>
-                    <input
-                      type="text"
-                      value={importTargetProfileName}
-                      onChange={(e) => setImportTargetProfileName(e.target.value)}
-                      placeholder="Target profile name"
-                      className="w-full px-3.5 py-2.5 rounded-xl font-semibold focus:outline-none"
-                      style={{
-                        backgroundColor: "var(--bg-card)",
-                        color: "var(--text-primary)",
-                        border: "1px solid var(--border-subtle)",
-                      }}
-                    />
+                    {importPreview.payload.profiles.length > 1 ? (
+                      <div
+                        className="rounded-xl p-3 space-y-1.5"
+                        style={{
+                          backgroundColor: "var(--bg-card)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        <div className="font-bold text-[11px]">
+                          Members will be kept separate:
+                        </div>
+                        {importPreview.payload.profiles.map((p) => {
+                          const cnt = importPreview.payload.documents.filter(
+                            (d) => d.profileId === p.id
+                          ).length;
+                          return (
+                            <div
+                              key={p.id}
+                              className="flex items-center justify-between text-[11px]"
+                            >
+                              <span className="font-semibold">
+                                {p.name}{" "}
+                                <span style={{ color: "var(--text-secondary)" }}>
+                                  ({p.relation})
+                                </span>
+                              </span>
+                              <span style={{ color: "var(--text-secondary)" }}>
+                                {cnt} ID{cnt === 1 ? "" : "s"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        value={importTargetProfileName}
+                        onChange={(e) => setImportTargetProfileName(e.target.value)}
+                        placeholder="Target profile name"
+                        className="w-full px-3.5 py-2.5 rounded-xl font-semibold focus:outline-none"
+                        style={{
+                          backgroundColor: "var(--bg-card)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      />
+                    )}
                     <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"

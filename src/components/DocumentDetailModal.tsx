@@ -442,7 +442,7 @@ export function DocumentDetailModal({
                 {profiles.length > 1 && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold block" style={{ color: "var(--text-secondary)" }}>
-                      Profile
+                      Assigned Member / Transfer to
                     </label>
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                       {profiles.map((p) => (
@@ -956,6 +956,47 @@ export function DocumentDetailModal({
                     </label>
                   </div>
                 </div>
+
+                {profiles.length > 1 && (
+                  <div
+                    className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <span
+                      className="text-xs font-semibold shrink-0"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Move to member
+                    </span>
+                    <select
+                      value={doc.profileId}
+                      onChange={async (e) => {
+                        const nextProfileId = e.target.value;
+                        if (nextProfileId === doc.profileId) return;
+                        const targetMember = profiles.find((p) => p.id === nextProfileId);
+                        await onUpdateDoc({
+                          ...doc,
+                          profileId: nextProfileId,
+                          updatedAt: Date.now(),
+                        });
+                        onNotify(
+                          `Moved ${doc.title} to ${targetMember?.name || "member"}`
+                        );
+                      }}
+                      className="text-xs font-bold bg-transparent focus:outline-none text-right max-w-[55%]"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      {profiles.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.relation})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <button
                   type="button"
