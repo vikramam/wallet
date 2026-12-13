@@ -22,6 +22,8 @@ export interface FamilyProfile {
   id: string;
   name: string;
   relation: ProfileRelation;
+  color?: string;
+  note?: string;
   createdAt: number;
 }
 

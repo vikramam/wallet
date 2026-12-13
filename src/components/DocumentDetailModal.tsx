@@ -363,12 +363,12 @@ export function DocumentDetailModal({
         onClick={(e) => {
           if (e.target === e.currentTarget) handleSmoothClose();
         }}
-        className={`fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 ${
+        className={`fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 ${
           closing ? "modal-backdrop-out" : "modal-backdrop-in"
         }`}
       >
         <div
-          className={`w-full max-w-md rounded-t-[32px] sm:rounded-[32px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl ${
+          className={`w-full max-w-md rounded-t-[32px] sm:rounded-[32px] max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl ${
             closing ? "modal-sheet-out" : "modal-sheet-in"
           }`}
           style={{
@@ -1067,7 +1067,7 @@ export function DocumentDetailModal({
       {/* FULL-SCREEN SCANNED PHOTO LIGHTBOX WITH ZOOM IN / ZOOM OUT / PAN / PINCH */}
       {lightboxSide && lightboxUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/95 flex flex-col select-none modal-backdrop-in"
+          className="fixed inset-0 z-[60] bg-black/95 flex flex-col select-none modal-backdrop-in"
           role="dialog"
           aria-label="Full screen document photo"
         >

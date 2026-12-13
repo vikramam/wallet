@@ -403,10 +403,10 @@ export function ScannerModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
     >
       <div
-        className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl modal-sheet-in"
+        className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl modal-sheet-in"
         style={{
           backgroundColor: "var(--bg-sheet)",
           color: "var(--text-primary)",
@@ -1403,7 +1403,7 @@ export function ScannerModal({
           onClick={(e) => {
             if (e.target === e.currentTarget) closePreviewLightbox();
           }}
-          className={`fixed inset-0 z-50 bg-black/95 flex flex-col select-none ${
+          className={`fixed inset-0 z-[60] bg-black/95 flex flex-col select-none ${
             closingPreview ? "modal-backdrop-out" : "modal-backdrop-in"
           }`}
           role="dialog"

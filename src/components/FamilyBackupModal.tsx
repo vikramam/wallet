@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { signIn } from "next-auth/react";
 import {
   Cloud,
   Download,
@@ -288,10 +289,10 @@ export function FamilyBackupModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
     >
       <div
-        className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl modal-sheet-in"
+        className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl modal-sheet-in"
         style={{
           backgroundColor: "var(--bg-sheet)",
           color: "var(--text-primary)",
@@ -755,8 +756,9 @@ export function FamilyBackupModal({
                     </p>
                   </div>
                 ) : !driveStatus.signedIn ? (
-                  <a
-                    href="/api/auth/signin/google"
+                  <button
+                    type="button"
+                    onClick={() => void signIn("google", { redirectTo: window.location.origin })}
                     className="tap-press w-full py-3 rounded-full text-xs font-semibold flex items-center justify-center gap-2"
                     style={{
                       backgroundColor: "var(--accent-fab-bg)",
@@ -764,7 +766,7 @@ export function FamilyBackupModal({
                     }}
                   >
                     <LogIn className="w-4 h-4" /> Sign in with Google for Drive Backup
-                  </a>
+                  </button>
                 ) : (
                   <div className="space-y-3">
                     <div

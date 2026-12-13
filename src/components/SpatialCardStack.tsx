@@ -55,6 +55,7 @@ export function SpatialCardStack({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [activeIndex, setActiveIndex] = useState(Math.max(0, n - 1));
+  const lastHapticIdxRef = useRef<number>(Math.max(0, n - 1));
 
   useEffect(() => {
     droppedRef.current = dropped;
@@ -68,6 +69,7 @@ export function SpatialCardStack({
     const initial = Math.max(0, n - 1);
     targetPosRef.current = initial;
     renderPosRef.current = initial;
+    lastHapticIdxRef.current = initial;
     setActiveIndex(initial);
   }, [n]);
 
@@ -114,6 +116,18 @@ export function SpatialCardStack({
       }
 
       const rounded = mod(Math.round(next), n);
+      if (rounded !== lastHapticIdxRef.current) {
+        lastHapticIdxRef.current = rounded;
+        if (!droppedRef.current && n > 1 && spread < 0.25) {
+          if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+            try {
+              navigator.vibrate(10);
+            } catch {
+              // Ignore browsers that block vibration
+            }
+          }
+        }
+      }
       setActiveIndex((prev) => (prev === rounded ? prev : rounded));
 
       const frontX = (n - 1) * stepX;

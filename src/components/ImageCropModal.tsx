@@ -163,7 +163,7 @@ export function ImageCropModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/95 flex flex-col select-none modal-backdrop-in"
+      className="fixed inset-0 z-[60] bg-black/95 flex flex-col select-none modal-backdrop-in"
       role="dialog"
       aria-label="Crop and rotate document"
     >

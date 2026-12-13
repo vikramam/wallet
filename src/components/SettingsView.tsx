@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { signIn } from "next-auth/react";
 import {
   ChevronRight,
   Clock,
@@ -488,8 +489,9 @@ export function SettingsView({
                     </div>
                   </div>
                 </div>
-                <a
-                  href="/api/auth/signin/google"
+                <button
+                  type="button"
+                  onClick={() => void signIn("google", { redirectTo: window.location.origin })}
                   className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 shrink-0"
                   style={{
                     backgroundColor: "var(--accent-fab-bg)",
@@ -498,7 +500,7 @@ export function SettingsView({
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Connect</span>
-                </a>
+                </button>
               </div>
             ) : (
               <>
@@ -634,10 +636,10 @@ export function SettingsView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setBackupSheetOpen(false);
           }}
-          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
         >
           <div
-            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 space-y-4 shadow-2xl modal-sheet-in"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl modal-sheet-in"
             style={{
               backgroundColor: "var(--bg-sheet)",
               color: "var(--text-primary)",

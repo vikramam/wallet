@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { signIn } from "next-auth/react";
 import {
   ChevronsDownUp,
   ChevronsUpDown,
@@ -340,7 +341,7 @@ export function VaultApp() {
       return;
     }
     if (!status.signedIn) {
-      window.location.href = "/api/auth/signin/google";
+      await signIn("google", { redirectTo: window.location.origin });
       return;
     }
     if (!status.backup) {
@@ -475,7 +476,7 @@ export function VaultApp() {
           onRestoreFromDrive={handleRestoreDriveOnboarding}
         />
         {toast && (
-          <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#0F1115] text-[#FFFFFF] text-xs font-semibold shadow-xl whitespace-nowrap">
+          <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full bg-[#0F1115] text-[#FFFFFF] text-xs font-semibold shadow-xl whitespace-nowrap">
             {toast}
           </div>
         )}
@@ -1119,11 +1120,8 @@ export function VaultApp() {
             });
             await refreshVault(vaultKey);
           }}
-          onRenameProfile={async (profile, newName) => {
-            await saveProfile(vaultKey, {
-              ...profile,
-              name: newName,
-            });
+          onUpdateProfile={async (updatedProfile: FamilyProfile) => {
+            await saveProfile(vaultKey, updatedProfile);
             await refreshVault(vaultKey);
           }}
           onDeleteProfile={async (profileId) => {
@@ -1319,7 +1317,7 @@ export function VaultApp() {
       {/* Toast */}
       {toast && (
         <div
-          className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold shadow-xl whitespace-nowrap"
+          className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full text-xs font-semibold shadow-xl whitespace-nowrap"
           style={{
             backgroundColor: "var(--accent-fab-bg)",
             color: "var(--accent-fab-icon)",

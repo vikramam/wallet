@@ -561,120 +561,221 @@ export function VaultCategoriesView({
             </button>
           </div>
 
-          <div
-            className="rounded-[22px] overflow-hidden"
-            style={{
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-subtle)",
-              boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
-            }}
-          >
-            {filteredDocs.length === 0 ? (
-              <div className="p-6 text-center space-y-3">
-                <p
-                  className="text-xs font-medium"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  No saved IDs in this pocket
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenScanner}
-                  className="tap-press px-4 py-2 rounded-full text-xs font-semibold"
-                  style={{
-                    backgroundColor: "var(--accent-fab-bg)",
-                    color: "var(--accent-fab-icon)",
-                  }}
-                >
-                  + Scan Document
-                </button>
-              </div>
-            ) : (
-              filteredDocs.map((doc, idx) => {
-                const profName = profileMap.get(doc.profileId)?.name;
-                const shownNum = revealIds
-                  ? doc.primaryNumber || doc.maskedNumber
-                  : doc.maskedNumber || doc.primaryNumber;
-                const thumbStyle = getThumbStyle(doc, doc.type);
-                const badge = getStatusBadge(doc);
-                const subtitle = getGlanceSubtitle(doc, profName);
-                const isCopied = copiedDocId === doc.id;
+          {filteredDocs.length === 0 ? (
+            <div
+              className="rounded-[22px] overflow-hidden p-6 text-center space-y-3"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-subtle)",
+                boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
+              }}
+            >
+              <p
+                className="text-xs font-medium"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                No saved IDs in this pocket
+              </p>
+              <button
+                type="button"
+                onClick={onOpenScanner}
+                className="tap-press px-4 py-2 rounded-full text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--accent-fab-bg)",
+                  color: "var(--accent-fab-icon)",
+                }}
+              >
+                + Scan Document
+              </button>
+            </div>
+          ) : (() => {
+            const avatarPalette = [
+              "#326AFD",
+              "#7C3AED",
+              "#059669",
+              "#EA580C",
+              "#0891B2",
+              "#DB2777",
+              "#334155",
+            ];
+            const renderPocketRow = (doc: VaultDocument, idx: number, total: number) => {
+              const profName = profileMap.get(doc.profileId)?.name;
+              const shownNum = revealIds
+                ? doc.primaryNumber || doc.maskedNumber
+                : doc.maskedNumber || doc.primaryNumber;
+              const thumbStyle = getThumbStyle(doc, doc.type);
+              const badge = getStatusBadge(doc);
+              const subtitle = getGlanceSubtitle(doc, profName);
+              const isCopied = copiedDocId === doc.id;
 
-                return (
-                  <div
-                    key={doc.id}
-                    className="px-4 py-3.5 flex items-center justify-between gap-3"
-                    style={
-                      idx < filteredDocs.length - 1
-                        ? { borderBottom: "1px solid var(--border-subtle)" }
-                        : undefined
-                    }
+              return (
+                <div
+                  key={doc.id}
+                  className="px-4 py-3.5 flex items-center justify-between gap-3"
+                  style={
+                    idx < total - 1
+                      ? { borderBottom: "1px solid var(--border-subtle)" }
+                      : undefined
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenDoc(doc)}
+                    className="flex items-center gap-3 min-w-0 text-left flex-1"
                   >
-                    <button
-                      type="button"
-                      onClick={() => onOpenDoc(doc)}
-                      className="flex items-center gap-3 min-w-0 text-left flex-1"
-                    >
-                      <div
-                        className="w-11 h-8 rounded-lg shadow-sm shrink-0"
-                        style={{
-                          background: thumbStyle.bg,
-                          border: "1px solid var(--border-subtle)",
-                        }}
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="text-sm font-bold truncate"
-                            style={{ color: "var(--text-primary)" }}
-                          >
-                            {doc.title}
-                          </span>
-                          {badge && (
-                            <span
-                              className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
-                              style={{
-                                backgroundColor: badge.bg,
-                                color: badge.color,
-                              }}
-                            >
-                              {badge.label}
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          className="text-[11px] font-mono truncate mt-0.5"
+                    <div
+                      className="w-11 h-8 rounded-lg shadow-sm shrink-0"
+                      style={{
+                        background: thumbStyle.bg,
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="text-sm font-bold truncate"
                           style={{ color: "var(--text-primary)" }}
                         >
-                          {shownNum}
-                        </div>
-                        {subtitle && (
-                          <div
-                            className="text-[11px] truncate mt-0.5"
-                            style={{ color: "var(--text-secondary)" }}
+                          {doc.title}
+                        </span>
+                        {badge && (
+                          <span
+                            className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
+                            style={{
+                              backgroundColor: badge.bg,
+                              color: badge.color,
+                            }}
                           >
-                            {subtitle}
-                          </div>
+                            {badge.label}
+                          </span>
                         )}
                       </div>
-                    </button>
+                      <div
+                        className="text-[11px] font-mono truncate mt-0.5"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {shownNum}
+                      </div>
+                      {subtitle && (
+                        <div
+                          className="text-[11px] truncate mt-0.5"
+                          style={{ color: "var(--text-secondary)" }}
+                        >
+                          {subtitle}
+                        </div>
+                      )}
+                    </div>
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleCopyDoc(doc)}
-                      className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => handleCopyDoc(doc)}
+                    className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0"
+                    style={{
+                      backgroundColor: "var(--bg-thumb)",
+                      color: isCopied ? "#059669" : "var(--text-primary)",
+                    }}
+                  >
+                    {isCopied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+              );
+            };
+
+            if (effectiveProfileId !== "all") {
+              return (
+                <div
+                  className="rounded-[22px] overflow-hidden"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-subtle)",
+                    boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
+                  }}
+                >
+                  {filteredDocs.map((doc, idx) =>
+                    renderPocketRow(doc, idx, filteredDocs.length)
+                  )}
+                </div>
+              );
+            }
+
+            // Option C: Separate rounded card per family member when filtered by Everyone
+            const groups: Array<{
+              key: string;
+              name: string;
+              relation: string;
+              color: string;
+              docs: VaultDocument[];
+            }> = [];
+
+            profiles.forEach((p, idx) => {
+              const memberDocs = filteredDocs.filter((d) => d.profileId === p.id);
+              if (memberDocs.length > 0) {
+                groups.push({
+                  key: p.id,
+                  name: p.name,
+                  relation: p.note ? `${p.relation} • ${p.note}` : p.relation,
+                  color: p.color || avatarPalette[idx % avatarPalette.length],
+                  docs: memberDocs,
+                });
+              }
+            });
+
+            const knownIds = new Set(profiles.map((p) => p.id));
+            const unassignedDocs = filteredDocs.filter((d) => !knownIds.has(d.profileId));
+            if (unassignedDocs.length > 0) {
+              groups.push({
+                key: "__other__",
+                name: "Other",
+                relation: "Unassigned",
+                color: "#64748B",
+                docs: unassignedDocs,
+              });
+            }
+
+            return (
+              <div className="space-y-4">
+                {groups.map((g) => (
+                  <div key={g.key} className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-5.5 h-5.5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: g.color }}
+                        >
+                          {(g.name.trim()[0] || "?").toUpperCase()}
+                        </span>
+                        <span
+                          className="text-xs font-bold truncate"
+                          style={{ color: "var(--text-primary)" }}
+                        >
+                          {g.name}
+                        </span>
+                      </div>
+                      <span
+                        className="text-[11px] font-semibold shrink-0"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {g.relation} · {g.docs.length} ID{g.docs.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                    <div
+                      className="rounded-[22px] overflow-hidden"
                       style={{
-                        backgroundColor: "var(--bg-thumb)",
-                        color: isCopied ? "#059669" : "var(--text-primary)",
+                        backgroundColor: "var(--bg-card)",
+                        border: "1px solid var(--border-subtle)",
+                        boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
                       }}
                     >
-                      {isCopied ? "Copied" : "Copy"}
-                    </button>
+                      {g.docs.map((doc, idx) =>
+                        renderPocketRow(doc, idx, g.docs.length)
+                      )}
+                    </div>
                   </div>
-                );
-              })
-            )}
-          </div>
+                ))}
+              </div>
+            );
+          })()}
         </section>
       ) : (
         /* Heritage Hide 2-Column Leather Pockets */

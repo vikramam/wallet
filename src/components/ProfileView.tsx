@@ -30,7 +30,7 @@ interface ProfileViewProps {
   pendingImportFile?: File | null;
   onClearPendingImport?: () => void;
   onAddProfile: (name: string, relation: ProfileRelation) => Promise<void>;
-  onRenameProfile: (profile: FamilyProfile, newName: string) => Promise<void>;
+  onUpdateProfile: (profile: FamilyProfile) => Promise<void>;
   onDeleteProfile: (profileId: string) => Promise<void>;
   onViewProfileInVault: (profileId: string) => void;
   onGoToSettings: () => void;
@@ -38,7 +38,15 @@ interface ProfileViewProps {
   onNotify: (msg: string) => void;
 }
 
-const PROFILE_COLORS = ["#326AFD", "#7C3AED", "#059669", "#EA580C", "#0891B2"];
+const PROFILE_COLORS = [
+  "#326AFD",
+  "#7C3AED",
+  "#059669",
+  "#EA580C",
+  "#0891B2",
+  "#DB2777",
+  "#334155",
+];
 const RELATIONS: ProfileRelation[] = ["Spouse", "Parent", "Child", "Vehicle", "Other"];
 
 function generateTransferCode(): string {
@@ -63,16 +71,21 @@ export function ProfileView({
   pendingImportFile,
   onClearPendingImport,
   onAddProfile,
-  onRenameProfile,
+  onUpdateProfile,
   onDeleteProfile,
   onViewProfileInVault,
   onGoToSettings,
   onRefreshVault,
   onNotify,
 }: ProfileViewProps) {
-  const [sheet, setSheet] = useState<"edit-owner" | "add" | "export" | "import" | null>(
-    null
-  );
+  const [sheet, setSheet] = useState<
+    "edit-owner" | "edit-member" | "add" | "export" | "import" | null
+  >(null);
+  const [editingMember, setEditingMember] = useState<FamilyProfile | null>(null);
+  const [memberEditName, setMemberEditName] = useState("");
+  const [memberEditRelation, setMemberEditRelation] = useState<ProfileRelation>("Spouse");
+  const [memberEditColor, setMemberEditColor] = useState(PROFILE_COLORS[0]);
+  const [memberEditNote, setMemberEditNote] = useState("");
   const [howGuideOpen, setHowGuideOpen] = useState(false);
 
   const primaryOwner =
@@ -119,11 +132,38 @@ export function ProfileView({
     setImportFileName(file.name);
   }
 
+  function openEditMemberSheet(profile: FamilyProfile, idx: number) {
+    setEditingMember(profile);
+    setMemberEditName(profile.name);
+    setMemberEditRelation(profile.relation);
+    setMemberEditColor(profile.color || PROFILE_COLORS[idx % PROFILE_COLORS.length]);
+    setMemberEditNote(profile.note || "");
+    setSheet("edit-member");
+  }
+
   async function handleSaveOwnerName(e: React.FormEvent) {
     e.preventDefault();
     if (!primaryOwner || !ownerEditName.trim()) return;
-    await onRenameProfile(primaryOwner, ownerEditName.trim());
+    await onUpdateProfile({
+      ...primaryOwner,
+      name: ownerEditName.trim(),
+    });
     onNotify("Updated profile name");
+    setSheet(null);
+  }
+
+  async function handleSaveMemberEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingMember || !memberEditName.trim()) return;
+    await onUpdateProfile({
+      ...editingMember,
+      name: memberEditName.trim(),
+      relation: editingMember.relation === "Self" ? "Self" : memberEditRelation,
+      color: memberEditColor,
+      note: memberEditNote.trim() || undefined,
+    });
+    onNotify(`Updated "${memberEditName.trim()}"`);
+    setEditingMember(null);
     setSheet(null);
   }
 
@@ -321,7 +361,7 @@ export function ProfileView({
           </div>
 
           {profiles.map((p, idx) => {
-            const color = PROFILE_COLORS[idx % PROFILE_COLORS.length];
+            const color = p.color || PROFILE_COLORS[idx % PROFILE_COLORS.length];
             const count = documents.filter((d) => d.profileId === p.id).length;
             const isLast = idx === profiles.length - 1;
             const canDelete = profiles.length > 1 && p.id !== primaryOwner?.id;
@@ -354,10 +394,11 @@ export function ProfileView({
                       style={{ color: "var(--text-secondary)" }}
                     >
                       {p.relation}
+                      {p.note ? ` • ${p.note}` : ""}
                     </div>
                   </div>
                 </button>
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => onViewProfileInVault(p.id)}
@@ -365,6 +406,16 @@ export function ProfileView({
                     style={{ color: "var(--text-secondary)" }}
                   >
                     {count} ID{count === 1 ? "" : "s"} ›
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditMemberSheet(p, idx)}
+                    aria-label={`Edit ${p.name}`}
+                    title={`Edit ${p.name}`}
+                    className="tap-press p-1.5 rounded-full opacity-75 hover:opacity-100"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
                   </button>
                   {canDelete && (
                     <button
@@ -539,10 +590,10 @@ export function ProfileView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setSheet(null);
           }}
-          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
         >
           <div
-            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 space-y-4 shadow-2xl modal-sheet-in"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl modal-sheet-in"
             style={{
               backgroundColor: "var(--bg-sheet)",
               color: "var(--text-primary)",
@@ -553,6 +604,8 @@ export function ProfileView({
               <h2 className="text-base font-bold">
                 {sheet === "edit-owner"
                   ? "Edit Profile Name"
+                  : sheet === "edit-member"
+                  ? "Edit Family Member"
                   : sheet === "add"
                   ? "Add Family Member"
                   : sheet === "export"
@@ -595,6 +648,128 @@ export function ProfileView({
                   }}
                 >
                   Save Name
+                </button>
+              </form>
+            )}
+
+            {sheet === "edit-member" && editingMember && (
+              <form onSubmit={handleSaveMemberEdit} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <label
+                    className="text-[11px] font-semibold"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    required
+                    value={memberEditName}
+                    onChange={(e) => setMemberEditName(e.target.value)}
+                    placeholder="Member name"
+                    className="w-full px-3.5 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  />
+                </div>
+
+                {editingMember.relation !== "Self" && (
+                  <div className="space-y-1.5">
+                    <label
+                      className="text-[11px] font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Relation
+                    </label>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {RELATIONS.map((rel) => (
+                        <button
+                          key={rel}
+                          type="button"
+                          onClick={() => setMemberEditRelation(rel)}
+                          className="px-3 py-1.5 rounded-full text-xs font-semibold transition"
+                          style={
+                            memberEditRelation === rel
+                              ? {
+                                  backgroundColor: "var(--accent-fab-bg)",
+                                  color: "var(--accent-fab-icon)",
+                                }
+                              : {
+                                  backgroundColor: "var(--bg-card)",
+                                  color: "var(--text-primary)",
+                                  border: "1px solid var(--border-subtle)",
+                                }
+                          }
+                        >
+                          {rel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label
+                    className="text-[11px] font-semibold"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Avatar Color
+                  </label>
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {PROFILE_COLORS.map((hex) => {
+                      const active = memberEditColor === hex;
+                      return (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => setMemberEditColor(hex)}
+                          aria-label={`Select color ${hex}`}
+                          className="tap-press w-7 h-7 rounded-full transition"
+                          style={{
+                            backgroundColor: hex,
+                            outline: active ? "2px solid var(--text-primary)" : "none",
+                            outlineOffset: 2,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    className="text-[11px] font-semibold"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Note (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={memberEditNote}
+                    onChange={(e) => setMemberEditNote(e.target.value)}
+                    placeholder="e.g., Wife, KA26 Scooter, Dad - Gadag"
+                    className="w-full px-3.5 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="tap-press w-full py-3 rounded-full text-xs font-bold"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  Save Changes
                 </button>
               </form>
             )}
