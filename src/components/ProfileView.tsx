@@ -2,6 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  Check,
+  ChevronDown,
+  ChevronRight,
   Download,
   HelpCircle,
   Pencil,
@@ -18,9 +21,10 @@ import type {
 import {
   exportEncryptedBundle,
   importEncryptedBundle,
+  loadDocumentImage,
   previewEncryptedBundle,
 } from "@/lib/vault-db";
-import { shareOrDownloadFile } from "@/lib/pdf-share";
+import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 
 interface ProfileViewProps {
   vaultKey: CryptoKey;
@@ -101,6 +105,9 @@ export function ProfileView({
   );
   const [exportPass, setExportPass] = useState(() => generateTransferCode());
   const [exporting, setExporting] = useState(false);
+  const [sharingPdf, setSharingPdf] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [expandedExportIds, setExpandedExportIds] = useState<string[]>([]);
 
   const [importFileBytes, setImportFileBytes] = useState<Uint8Array | null>(null);
   const [importFileName, setImportFileName] = useState("");
@@ -177,24 +184,107 @@ export function ProfileView({
     setSheet(null);
   }
 
+  function openExportSheet() {
+    setSelectedDocIds(documents.map((d) => d.id));
+    setExpandedExportIds([]);
+    setExportPass(generateTransferCode());
+    setSheet("export");
+  }
+
+  function toggleDocSelection(docId: string) {
+    setSelectedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+    );
+  }
+
+  function toggleMemberSelection(memberDocIds: string[]) {
+    setSelectedDocIds((prev) => {
+      const prevSet = new Set(prev);
+      const allSelected = memberDocIds.every((id) => prevSet.has(id));
+      if (allSelected) {
+        return prev.filter((id) => !memberDocIds.includes(id));
+      }
+      const next = new Set(prev);
+      memberDocIds.forEach((id) => next.add(id));
+      return Array.from(next);
+    });
+  }
+
+  function toggleExpandMember(memberId: string) {
+    setExpandedExportIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId]
+    );
+  }
+
+  async function handleShareSelectedPdf() {
+    if (selectedDocIds.length === 0) {
+      onNotify("Select at least one ID to share.");
+      return;
+    }
+    setSharingPdf(true);
+    try {
+      const idSet = new Set(selectedDocIds);
+      const chosenDocs = documents.filter((d) => idSet.has(d.id));
+      const items = await Promise.all(
+        chosenDocs.map(async (doc) => {
+          const [frontBlob, backBlob] = await Promise.all([
+            doc.hasFrontImage ? loadDocumentImage(vaultKey, doc.id, "front") : Promise.resolve(null),
+            doc.hasBackImage ? loadDocumentImage(vaultKey, doc.id, "back") : Promise.resolve(null),
+          ]);
+          return { doc, frontBlob, backBlob };
+        })
+      );
+      const pdfBlob = await buildSafeSharePdf(items, { maskSensitive: false });
+      const filename =
+        selectedDocIds.length === documents.length
+          ? "All_Family_IDs.pdf"
+          : `Selected_${selectedDocIds.length}_IDs.pdf`;
+      const outcome = await shareOrDownloadFile(pdfBlob, filename, "DocVault IDs");
+      onNotify(
+        outcome === "shared"
+          ? `Shared ${filename}`
+          : `Downloaded ${filename}`
+      );
+      setSheet(null);
+    } catch (err) {
+      if ((err as Error)?.name !== "AbortError") {
+        onNotify("Could not generate PDF — try again.");
+      }
+    } finally {
+      setSharingPdf(false);
+    }
+  }
+
   async function handleExportTransfer() {
+    if (selectedDocIds.length === 0) {
+      onNotify("Select at least one ID to export.");
+      return;
+    }
     if (exportPass.trim().length < 4) {
       onNotify("Use at least 4 characters for the transfer password/PIN.");
       return;
     }
     setExporting(true);
     try {
+      const isAll = selectedDocIds.length === documents.length;
       const bytes = await exportEncryptedBundle(vaultKey, exportPass.trim(), {
-        profileId: exportProfileId,
-        kind: exportProfileId === "all" ? "full_backup" : "family_transfer",
+        docIds: isAll ? undefined : selectedDocIds,
+        profileId: isAll ? "all" : undefined,
+        kind: isAll ? "full_backup" : "family_transfer",
       });
-      const profLabel =
-        exportProfileId === "all"
-          ? "All_Vault"
-          : (profiles.find((p) => p.id === exportProfileId)?.name || "Profile").replace(
-              /\s+/g,
-              "_"
-            );
+      const idSet = new Set(selectedDocIds);
+      const touchedProfileIds = new Set(
+        documents.filter((d) => idSet.has(d.id)).map((d) => d.profileId)
+      );
+      const profLabel = isAll
+        ? "All_Family_Vault"
+        : touchedProfileIds.size === 1
+        ? (
+            profiles.find((p) => touchedProfileIds.has(p.id))?.name || "Profile"
+          ).replace(/\s+/g, "_")
+        : `Selected_${selectedDocIds.length}_IDs`;
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
         type: "application/octet-stream",
       });
@@ -531,7 +621,7 @@ export function ProfileView({
           >
             <button
               type="button"
-              onClick={() => setSheet("export")}
+              onClick={openExportSheet}
               className="w-full px-4 py-3.5 flex items-center justify-between text-left transition hover:opacity-90"
               style={{ borderBottom: "1px solid var(--border-subtle)" }}
             >
@@ -897,87 +987,250 @@ export function ProfileView({
               </form>
             )}
 
-            {sheet === "export" && (
-              <div className="space-y-3">
-                <div
-                  className="rounded-2xl p-3.5 space-y-2"
-                  style={{ backgroundColor: "var(--bg-card)" }}
-                >
-                  <div className="text-xs font-bold text-[#326AFD]">
-                    What is this used for?
+            {sheet === "export" && (() => {
+              const allIds = documents.map((d) => d.id);
+              const selectedSet = new Set(selectedDocIds);
+              const allSelected = allIds.length > 0 && selectedDocIds.length === allIds.length;
+              const memberGroups = profiles
+                .map((p, idx) => ({
+                  profile: p,
+                  color: p.color || PROFILE_COLORS[idx % PROFILE_COLORS.length],
+                  docs: documents.filter((d) => d.profileId === p.id),
+                }))
+                .filter((g) => g.docs.length > 0);
+              const touchedMembers = memberGroups.filter((g) =>
+                g.docs.some((d) => selectedSet.has(d.id))
+              ).length;
+
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {selectedDocIds.length} ID{selectedDocIds.length === 1 ? "" : "s"} selected across{" "}
+                      {touchedMembers} member{touchedMembers === 1 ? "" : "s"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedDocIds(allSelected ? [] : allIds)
+                      }
+                      className="tap-press px-2.5 py-1 rounded-full text-[11px] font-bold"
+                      style={{
+                        backgroundColor: "var(--bg-card)",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      {allSelected ? "Clear All" : "Select All"}
+                    </button>
                   </div>
-                  <p
-                    className="text-xs leading-relaxed"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Safely share selected IDs (including extracted fields &amp; scans) with family or move your wallet to a new phone—without uploading anything to a server.
-                  </p>
-                  <ol
-                    className="text-[11px] space-y-1 pl-4 list-decimal"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    <li>Pick which profile&apos;s cards to include (or all).</li>
-                    <li>
-                      Use or edit the one-time <strong>Transfer Code</strong> (share it separately with the receiver).
-                    </li>
-                    <li>
-                      Tap <strong>Share .docvault File</strong> and send via AirDrop, WhatsApp, or Mail.
-                    </li>
-                  </ol>
+
+                  {/* Option A: Expandable Member & ID Checklist */}
+                  <div className="space-y-2 max-h-[38dvh] overflow-y-auto pr-0.5">
+                    {memberGroups.map(({ profile, color, docs: mDocs }) => {
+                      const mDocIds = mDocs.map((d) => d.id);
+                      const checkedCount = mDocIds.filter((id) =>
+                        selectedSet.has(id)
+                      ).length;
+                      const memberAllOn = checkedCount === mDocIds.length;
+                      const expanded = expandedExportIds.includes(profile.id);
+
+                      return (
+                        <div
+                          key={profile.id}
+                          className="rounded-2xl overflow-hidden"
+                          style={{
+                            backgroundColor: "var(--bg-card)",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        >
+                          <div className="px-3 py-2.5 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleMemberSelection(mDocIds)}
+                              className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                            >
+                              <span
+                                className="w-4.5 h-4.5 rounded-[5px] flex items-center justify-center shrink-0 border"
+                                style={
+                                  memberAllOn
+                                    ? {
+                                        backgroundColor: "var(--accent-fab-bg)",
+                                        borderColor: "var(--accent-fab-bg)",
+                                        color: "var(--accent-fab-icon)",
+                                      }
+                                    : {
+                                        backgroundColor: "transparent",
+                                        borderColor: "var(--border-subtle)",
+                                      }
+                                }
+                              >
+                                {memberAllOn && <Check className="w-3 h-3" />}
+                              </span>
+                              <span
+                                className="w-7 h-7 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                                style={{ backgroundColor: color }}
+                              >
+                                {getInitials(profile.name)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate">
+                                  {profile.name}
+                                </div>
+                                <div
+                                  className="text-[10px] truncate"
+                                  style={{ color: "var(--text-secondary)" }}
+                                >
+                                  {profile.relation} · {checkedCount}/{mDocs.length} IDs
+                                </div>
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleExpandMember(profile.id)}
+                              aria-label={
+                                expanded
+                                  ? `Collapse ${profile.name}`
+                                  : `Expand ${profile.name}`
+                              }
+                              className="tap-press p-1.5 rounded-full shrink-0"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              {expanded ? (
+                                <ChevronDown className="w-4 h-4" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
+
+                          {expanded && (
+                            <div
+                              style={{
+                                borderTop: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-sheet)",
+                              }}
+                            >
+                              {mDocs.map((doc, idx) => {
+                                const on = selectedSet.has(doc.id);
+                                return (
+                                  <button
+                                    key={doc.id}
+                                    type="button"
+                                    onClick={() => toggleDocSelection(doc.id)}
+                                    className="w-full px-4 py-2 flex items-center justify-between gap-2 text-left"
+                                    style={
+                                      idx < mDocs.length - 1
+                                        ? {
+                                            borderBottom:
+                                              "1px solid var(--border-subtle)",
+                                          }
+                                        : undefined
+                                    }
+                                  >
+                                    <span className="text-xs font-medium truncate pl-6">
+                                      {doc.title}
+                                    </span>
+                                    <span
+                                      className="w-4 h-4 rounded-[5px] flex items-center justify-center shrink-0 border"
+                                      style={
+                                        on
+                                          ? {
+                                              backgroundColor:
+                                                "var(--accent-fab-bg)",
+                                              borderColor:
+                                                "var(--accent-fab-bg)",
+                                              color: "var(--accent-fab-icon)",
+                                            }
+                                          : {
+                                              backgroundColor: "transparent",
+                                              borderColor:
+                                                "var(--border-subtle)",
+                                            }
+                                      }
+                                    >
+                                      {on && <Check className="w-2.5 h-2.5" />}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Transfer PIN for encrypted .docvault export */}
+                  <div className="space-y-1">
+                    <div
+                      className="text-[10px] font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Transfer Code (used only for encrypted <code>.docvault</code> file)
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={exportPass}
+                        onChange={(e) => setExportPass(e.target.value)}
+                        placeholder="Transfer PIN / Code"
+                        className="flex-1 px-3.5 py-2 rounded-xl font-mono text-xs font-bold focus:outline-none"
+                        style={{
+                          backgroundColor: "var(--bg-card)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await navigator.clipboard
+                            .writeText(exportPass)
+                            .catch(() => {});
+                          onNotify("Copied transfer code");
+                        }}
+                        className="px-3 py-2 rounded-xl text-xs font-semibold shrink-0"
+                        style={{ backgroundColor: "var(--bg-card)" }}
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      disabled={sharingPdf || selectedDocIds.length === 0}
+                      onClick={handleShareSelectedPdf}
+                      className="tap-press py-3 rounded-full text-xs font-bold disabled:opacity-50"
+                      style={{
+                        backgroundColor: "var(--bg-card)",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      {sharingPdf ? "Building..." : "Share PDF"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={exporting || selectedDocIds.length === 0}
+                      onClick={handleExportTransfer}
+                      className="tap-press py-3 rounded-full bg-[#326AFD] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>
+                        {exporting ? "Sealing..." : "Export .docvault"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
-                <select
-                  value={exportProfileId}
-                  onChange={(e) => setExportProfileId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold focus:outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-card)",
-                    color: "var(--text-primary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  <option value="all">All Profiles ({documents.length} IDs)</option>
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={exportPass}
-                    onChange={(e) => setExportPass(e.target.value)}
-                    placeholder="Transfer PIN / Code"
-                    className="flex-1 px-3.5 py-2.5 rounded-xl font-mono text-sm font-bold focus:outline-none"
-                    style={{
-                      backgroundColor: "var(--bg-card)",
-                      color: "var(--text-primary)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(exportPass).catch(() => {});
-                      onNotify("Copied transfer code");
-                    }}
-                    className="px-3.5 py-2.5 rounded-xl text-xs font-semibold shrink-0"
-                    style={{ backgroundColor: "var(--bg-card)" }}
-                  >
-                    Copy
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  disabled={exporting || documents.length === 0}
-                  onClick={handleExportTransfer}
-                  className="tap-press w-full py-3 rounded-full bg-[#326AFD] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{exporting ? "Sealing..." : "Share .docvault File"}</span>
-                </button>
-              </div>
-            )}
+              );
+            })()}
 
             {sheet === "import" && (
               <div className="space-y-3">
