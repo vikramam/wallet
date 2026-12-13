@@ -99,13 +99,7 @@ export function DocumentDetailModal({
   const [revealed, setRevealed] = useState(initialReveal);
   const [cvvRevealed, setCvvRevealed] = useState(false);
 
-  // Share options
-  const [maskSensitive, setMaskSensitive] = useState(true);
-  const [combinePdf, setCombinePdf] = useState(true);
-  const [addWatermark, setAddWatermark] = useState(false);
-  const [watermarkText, setWatermarkText] = useState(
-    "For KYC Only • " + new Date().toLocaleDateString("en-IN")
-  );
+  // Share state
   const [sharing, setSharing] = useState(false);
 
   // Edit mode state
@@ -213,34 +207,31 @@ export function DocumentDetailModal({
     window.open(waUrl, "_blank", "noopener,noreferrer");
   }
 
-  async function handleShare() {
+  async function handleShare(mode: "pdf" | "image" = "pdf") {
     if (doc.type === "bank") {
       await handleShareBankText();
       return;
     }
     setSharing(true);
     try {
-      const wm = addWatermark ? watermarkText : undefined;
-      if (combinePdf || (!frontBlob && !backBlob)) {
+      if (mode === "pdf" || (!frontBlob && !backBlob)) {
         const pdfBlob = await buildSafeSharePdf(
           [{ doc, frontBlob, backBlob }],
-          { maskSensitive, watermark: wm }
+          { maskSensitive: false }
         );
         const safeName = `${doc.title.replace(/\s+/g, "_")}.pdf`;
         const res = await shareOrDownloadFile(pdfBlob, safeName, doc.title);
-        onNotify(res === "shared" ? "Shared Safe PDF" : "Downloaded Safe PDF");
+        onNotify(res === "shared" ? "Shared PDF" : "Downloaded PDF");
       } else {
         const target = frontBlob || backBlob;
         if (!target) return;
-        const { renderSafeImageBlob } = await import("@/lib/pdf-share");
-        const finalImg = wm ? await renderSafeImageBlob(target, wm) : target;
         const safeName = `${doc.title.replace(/\s+/g, "_")}.jpg`;
-        const res = await shareOrDownloadFile(finalImg, safeName, doc.title);
+        const res = await shareOrDownloadFile(target, safeName, doc.title);
         onNotify(res === "shared" ? "Shared image" : "Downloaded image");
       }
     } catch (err) {
       if ((err as Error)?.name !== "AbortError") {
-        onNotify("Could not open share sheet — try PDF download.");
+        onNotify("Could not open share sheet — try again.");
       }
     } finally {
       setSharing(false);
@@ -417,7 +408,7 @@ export function DocumentDetailModal({
               {!editing && (
                 <button
                   type="button"
-                  onClick={handleShare}
+                  onClick={() => void handleShare("pdf")}
                   disabled={sharing}
                   aria-label="Share"
                   className="tap-press w-9 h-9 rounded-full flex items-center justify-center"
@@ -966,49 +957,6 @@ export function DocumentDetailModal({
                   </div>
                 </div>
 
-                {/* Safe Share Toggles */}
-                <div className="space-y-2 text-sm">
-                  <label className="flex items-center justify-between py-1 cursor-pointer">
-                    <span>Mask sensitive digits when sharing</span>
-                    <input
-                      type="checkbox"
-                      checked={maskSensitive}
-                      onChange={(e) => setMaskSensitive(e.target.checked)}
-                      className="w-4 h-4 accent-[#0F1115]"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between py-1 cursor-pointer">
-                    <span>Combine Front + Back into 1 PDF</span>
-                    <input
-                      type="checkbox"
-                      checked={combinePdf}
-                      onChange={(e) => setCombinePdf(e.target.checked)}
-                      className="w-4 h-4 accent-[#0F1115]"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between py-1 cursor-pointer">
-                    <span>Stamp purpose watermark</span>
-                    <input
-                      type="checkbox"
-                      checked={addWatermark}
-                      onChange={(e) => setAddWatermark(e.target.checked)}
-                      className="w-4 h-4 accent-[#0F1115]"
-                    />
-                  </label>
-                  {addWatermark && (
-                    <input
-                      type="text"
-                      value={watermarkText}
-                      onChange={(e) => setWatermarkText(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-full text-base"
-                      style={{
-                        backgroundColor: "var(--bg-card)",
-                        color: "var(--text-primary)",
-                      }}
-                    />
-                  )}
-                </div>
-
                 <button
                   type="button"
                   onClick={async () => {
@@ -1021,44 +969,82 @@ export function DocumentDetailModal({
                 </button>
               </div>
 
-              <div
-                className="px-5 py-4 grid grid-cols-2 gap-2.5"
-                style={{ borderTop: "1px solid var(--border-subtle)" }}
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    doc.type === "bank"
-                      ? copyField(buildBankMinimalSlipText(doc), "Bank details")
-                      : copyField(doc.primaryNumber || doc.maskedNumber, doc.title)
-                  }
-                  className="tap-press py-3 rounded-full text-sm font-semibold"
-                  style={{
-                    backgroundColor: "var(--bg-card)",
-                    color: "var(--text-primary)",
-                  }}
+              {doc.type === "bank" ? (
+                <div
+                  className="px-5 py-4 grid grid-cols-2 gap-2.5"
+                  style={{ borderTop: "1px solid var(--border-subtle)" }}
                 >
-                  {doc.type === "bank" ? "Copy Details" : "Copy Number"}
-                </button>
-                <button
-                  type="button"
-                  disabled={sharing}
-                  onClick={handleShare}
-                  className="tap-press py-3 rounded-full text-sm font-semibold disabled:opacity-60"
-                  style={{
-                    backgroundColor: "var(--accent-fab-bg)",
-                    color: "var(--accent-fab-icon)",
-                  }}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyField(buildBankMinimalSlipText(doc), "Bank details")
+                    }
+                    className="tap-press py-3 rounded-full text-sm font-semibold"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    Copy Details
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sharing}
+                    onClick={() => void handleShare("pdf")}
+                    className="tap-press py-3 rounded-full text-sm font-semibold disabled:opacity-60"
+                    style={{
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }}
+                  >
+                    Share Text
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className="px-5 py-4 grid grid-cols-3 gap-2"
+                  style={{ borderTop: "1px solid var(--border-subtle)" }}
                 >
-                  {doc.type === "bank"
-                    ? "Share Text"
-                    : sharing
-                    ? "Preparing..."
-                    : combinePdf
-                    ? "Share Safe PDF"
-                    : "Share Image"}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyField(doc.primaryNumber || doc.maskedNumber, doc.title)
+                    }
+                    className="tap-press py-3 rounded-full text-xs font-semibold"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sharing}
+                    onClick={() => void handleShare("pdf")}
+                    className="tap-press py-3 rounded-full text-xs font-semibold disabled:opacity-60"
+                    style={{
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }}
+                  >
+                    {sharing ? "..." : "Share PDF"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sharing || (!frontBlob && !backBlob)}
+                    onClick={() => void handleShare("image")}
+                    className="tap-press py-3 rounded-full text-xs font-semibold disabled:opacity-40"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    {sharing ? "..." : "Share Image"}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

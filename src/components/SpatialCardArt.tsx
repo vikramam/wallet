@@ -107,7 +107,10 @@ export function getCategoryAccentColor(type: DocType): string {
   }
 }
 
-export function getCardStyle(type: DocType): {
+export function getCardStyle(
+  type: DocType,
+  cardNetwork?: string
+): {
   bg: string;
   color: string;
 } {
@@ -117,11 +120,37 @@ export function getCardStyle(type: DocType): {
         bg: "linear-gradient(135deg, #091533 0%, #162E63 58%, #0E1F47 100%)",
         color: "#FFFFFF",
       };
-    case "card":
+    case "card": {
+      const net = (cardNetwork || "").toLowerCase();
+      if (net.includes("visa")) {
+        return {
+          bg: "linear-gradient(135deg, #0B1F52 0%, #1E40AF 58%, #1D4ED8 100%)",
+          color: "#FFFFFF",
+        };
+      }
+      if (net.includes("master")) {
+        return {
+          bg: "linear-gradient(135deg, #1C1917 0%, #451A03 55%, #991B1B 100%)",
+          color: "#FFFFFF",
+        };
+      }
+      if (net.includes("rupay")) {
+        return {
+          bg: "linear-gradient(135deg, #04392E 0%, #065F46 52%, #0D9488 100%)",
+          color: "#FFFFFF",
+        };
+      }
+      if (net.includes("amex")) {
+        return {
+          bg: "linear-gradient(135deg, #0F172A 0%, #334155 60%, #475569 100%)",
+          color: "#FFFFFF",
+        };
+      }
       return {
         bg: "linear-gradient(125deg, #4B515E 0%, #232730 44%, #111318 100%)",
         color: "#FFFFFF",
       };
+    }
     case "aadhaar":
       return {
         bg: "linear-gradient(135deg, #FFFFFF 0%, #FFF7ED 55%, #EFF6FF 100%)",
@@ -168,7 +197,8 @@ export function SpatialCardArt({
   cvvRevealed?: boolean;
   onToggleCvv?: () => void;
 }) {
-  const { bg, color } = getCardStyle(doc.type);
+  const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
+  const { bg, color } = getCardStyle(doc.type, cardNetwork);
   const rawDisplayNumber = revealed
     ? doc.primaryNumber || doc.maskedNumber
     : doc.maskedNumber || doc.primaryNumber;
@@ -191,7 +221,6 @@ export function SpatialCardArt({
         findFieldVal(doc, ["expiry", "valid_till"], /expir|valid/i)
       : "";
   const cardCvv = doc.type === "card" ? findFieldVal(doc, ["cvv"], /cvv|cvc/i) : "";
-  const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
 
   const bankIfsc =
     doc.type === "bank" ? findFieldVal(doc, ["ifsc"], /ifsc/i) : "";

@@ -79,8 +79,9 @@ export function ProfileView({
   onNotify,
 }: ProfileViewProps) {
   const [sheet, setSheet] = useState<
-    "edit-owner" | "edit-member" | "add" | "export" | "import" | null
+    "edit-owner" | "edit-member" | "delete-member" | "add" | "export" | "import" | null
   >(null);
+  const [deletingMember, setDeletingMember] = useState<FamilyProfile | null>(null);
   const [editingMember, setEditingMember] = useState<FamilyProfile | null>(null);
   const [memberEditName, setMemberEditName] = useState("");
   const [memberEditRelation, setMemberEditRelation] = useState<ProfileRelation>("Spouse");
@@ -420,7 +421,10 @@ export function ProfileView({
                   {canDelete && (
                     <button
                       type="button"
-                      onClick={() => onDeleteProfile(p.id)}
+                      onClick={() => {
+                        setDeletingMember(p);
+                        setSheet("delete-member");
+                      }}
                       aria-label={`Remove ${p.name}`}
                       className="text-[#EF4444] p-1 opacity-75 hover:opacity-100"
                     >
@@ -606,6 +610,8 @@ export function ProfileView({
                   ? "Edit Profile Name"
                   : sheet === "edit-member"
                   ? "Edit Family Member"
+                  : sheet === "delete-member"
+                  ? "Remove Family Member?"
                   : sheet === "add"
                   ? "Add Family Member"
                   : sheet === "export"
@@ -773,6 +779,71 @@ export function ProfileView({
                 </button>
               </form>
             )}
+
+            {sheet === "delete-member" && deletingMember && (() => {
+              const memberDocCount = documents.filter(
+                (d) => d.profileId === deletingMember.id
+              ).length;
+              return (
+                <div className="space-y-4">
+                  <div
+                    className="rounded-2xl p-3.5 text-xs leading-relaxed"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    Are you sure you want to remove{" "}
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      {deletingMember.name}
+                    </strong>{" "}
+                    ({deletingMember.relation}) from your Family Circle?
+                    {memberDocCount > 0 ? (
+                      <div className="mt-2 font-semibold text-[#EF4444]">
+                        {memberDocCount} saved document
+                        {memberDocCount === 1 ? "" : "s"} linked to this member
+                        will also be removed or unassigned.
+                      </div>
+                    ) : (
+                      <div className="mt-1.5">
+                        No documents are currently linked to this member.
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeletingMember(null);
+                        setSheet(null);
+                      }}
+                      className="tap-press flex-1 py-3 rounded-full text-xs font-bold"
+                      style={{
+                        backgroundColor: "var(--bg-card)",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const targetId = deletingMember.id;
+                        setDeletingMember(null);
+                        setSheet(null);
+                        await onDeleteProfile(targetId);
+                      }}
+                      className="tap-press flex-1 py-3 rounded-full text-xs font-bold bg-[#EF4444] text-white"
+                    >
+                      Remove Member
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {sheet === "add" && (
               <form onSubmit={handleAddMember} className="space-y-3.5">

@@ -7,10 +7,17 @@ const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 
 async function getGoogleToken(req: NextRequest): Promise<string | null> {
-  const token = await getToken({
-    req,
-    secret: process.env.AUTH_SECRET || "local-dev-only-secret-change-in-vercel",
-  });
+  const secret =
+    process.env.AUTH_SECRET || "local-dev-only-secret-change-in-vercel";
+  const proto =
+    req.headers.get("x-forwarded-proto") ||
+    req.nextUrl.protocol.replace(":", "");
+  const isSecure = proto === "https";
+
+  let token = await getToken({ req, secret, secureCookie: isSecure });
+  if (!token) {
+    token = await getToken({ req, secret, secureCookie: !isSecure });
+  }
   if (!token || typeof token.accessToken !== "string" || token.error) {
     return null;
   }

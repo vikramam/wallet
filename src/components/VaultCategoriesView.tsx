@@ -22,6 +22,12 @@ function getThumbStyle(
     const t = detectBankTheme(fallbackLabel, fallbackLabel);
     return { bg: t.bg, color: t.color };
   }
+  if (doc?.type === "card") {
+    const netText = `${doc.badge} ${doc.title} ${doc.issuer} ${doc.fields
+      .map((f) => f.value)
+      .join(" ")}`;
+    return getCardStyle("card", netText);
+  }
   return getCardStyle(doc?.type || fallbackType);
 }
 
