@@ -363,7 +363,64 @@ export function classifyAndExtractDocument(
     /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper)
   ) {
     const pan = panFound;
-    const dob = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] || "";
+
+    const extractPanDob = (): string => {
+      const formatValidDob = (d: string, m: string, y: string): string => {
+        const dd = Number(d);
+        const mm = Number(m);
+        if (dd < 1 || dd > 31 || mm < 1 || mm > 12) return "";
+        return `${d}/${m}/${y}`;
+      };
+
+      // 1. Standard date with /, -, or . (with optional spaces around separators)
+      const sepMatch = fullText.match(
+        /(\d{2})\s*[-/.]\s*(\d{2})\s*[-/.]\s*((?:19|20)\d{2})/
+      );
+      if (sepMatch) {
+        const valid = formatValidDob(sepMatch[1], sepMatch[2], sepMatch[3]);
+        if (valid) return valid;
+      }
+
+      // 2. Fallback near "Date of Birth" / "DOB" label (handles missing slashes or O/I OCR typos)
+      const dobLabelIdx = lines.findIndex((l) => /BIRTH|\bDOB\b/i.test(l));
+      if (dobLabelIdx >= 0) {
+        for (
+          let i = dobLabelIdx;
+          i < Math.min(lines.length, dobLabelIdx + 3);
+          i++
+        ) {
+          const norm = normalizeDigitLikeToken(lines[i]);
+          const sepNear = norm.match(
+            /(\d{2})\s*[-/.]\s*(\d{2})\s*[-/.]\s*((?:19|20)\d{2})/
+          );
+          if (sepNear) {
+            const valid = formatValidDob(sepNear[1], sepNear[2], sepNear[3]);
+            if (valid) return valid;
+          }
+          // Compact 8-digit or 1-confused-slash (e.g., 14111996 or 1411111996)
+          const digitsOnly = norm.replace(/\D/g, "");
+          if (digitsOnly.length === 8) {
+            const valid = formatValidDob(
+              digitsOnly.slice(0, 2),
+              digitsOnly.slice(2, 4),
+              digitsOnly.slice(4, 8)
+            );
+            if (valid) return valid;
+          }
+          if (digitsOnly.length === 10 && digitsOnly[2] === "1" && digitsOnly[5] === "1") {
+            const valid = formatValidDob(
+              digitsOnly.slice(0, 2),
+              digitsOnly.slice(3, 5),
+              digitsOnly.slice(6, 10)
+            );
+            if (valid) return valid;
+          }
+        }
+      }
+      return "";
+    };
+
+    const dob = extractPanDob();
 
     const stripPanBackText = (s: string) =>
       s
