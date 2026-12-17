@@ -311,7 +311,7 @@ export function SettingsView({
               <div className="min-w-0">
                 <div className="text-sm font-semibold">Theme</div>
                 <div
-                  className="text-[11px] truncate"
+                  className="text-[11px] leading-snug"
                   style={{ color: "var(--text-secondary)" }}
                 >
                   Light or Dark wallet
@@ -361,49 +361,47 @@ export function SettingsView({
 
           {/* Display Size / Text Zoom */}
           <div className="px-4 py-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-extrabold">
-                  Aa
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">Display Size</div>
-                  <div
-                    className="text-[11px] truncate"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Zoom text &amp; UI ({displayScale}%)
-                  </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-extrabold">
+                Aa
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Display Size</div>
+                <div
+                  className="text-[11px] leading-snug"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Scale text &amp; UI across the app ({displayScale}%)
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                {[
-                  { label: "80%", val: 80 },
-                  { label: "85%", val: 85 },
-                  { label: "90%", val: 90 },
-                  { label: "100%", val: 100 },
-                ].map((opt) => (
-                  <button
-                    key={opt.val}
-                    type="button"
-                    onClick={() => applyDisplayScale(opt.val)}
-                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
-                    style={
-                      displayScale === opt.val
-                        ? {
-                            backgroundColor: "var(--accent-fab-bg)",
-                            color: "var(--accent-fab-icon)",
-                          }
-                        : {
-                            backgroundColor: "var(--bg-thumb)",
-                            color: "var(--text-secondary)",
-                          }
-                    }
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[
+                { label: "80%", val: 80 },
+                { label: "85%", val: 85 },
+                { label: "90%", val: 90 },
+                { label: "100%", val: 100 },
+              ].map((opt) => (
+                <button
+                  key={opt.val}
+                  type="button"
+                  onClick={() => applyDisplayScale(opt.val)}
+                  className="py-1.5 rounded-full text-[11px] font-semibold transition text-center"
+                  style={
+                    displayScale === opt.val
+                      ? {
+                          backgroundColor: "var(--accent-fab-bg)",
+                          color: "var(--accent-fab-icon)",
+                        }
+                      : {
+                          backgroundColor: "var(--bg-thumb)",
+                          color: "var(--text-secondary)",
+                        }
+                  }
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -438,7 +436,7 @@ export function SettingsView({
                 <div className="min-w-0">
                   <div className="text-sm font-semibold">Face ID / Passkey</div>
                   <div
-                    className="text-[11px] truncate"
+                    className="text-[11px] leading-snug"
                     style={{ color: "var(--text-secondary)" }}
                   >
                     {biometricEnabled
@@ -509,7 +507,7 @@ export function SettingsView({
               <div className="min-w-0">
                 <div className="text-sm font-semibold">Auto-Lock</div>
                 <div
-                  className="text-[11px] truncate"
+                  className="text-[11px] leading-snug"
                   style={{ color: "var(--text-secondary)" }}
                 >
                   Lock after inactivity
@@ -777,7 +775,7 @@ export function SettingsView({
                   Manual Offline Backup
                 </div>
                 <div
-                  className="text-[11px] truncate"
+                  className="text-[11px] leading-snug"
                   style={{ color: "var(--text-secondary)" }}
                 >
                   Export encrypted .docvault file
