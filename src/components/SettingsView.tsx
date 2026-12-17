@@ -377,9 +377,9 @@ export function SettingsView({
             </div>
             <div className="grid grid-cols-4 gap-1.5">
               {[
-                { label: "80%", val: 80 },
                 { label: "85%", val: 85 },
                 { label: "90%", val: 90 },
+                { label: "95%", val: 95 },
                 { label: "100%", val: 100 },
               ].map((opt) => (
                 <button
