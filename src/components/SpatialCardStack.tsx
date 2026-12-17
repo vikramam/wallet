@@ -58,6 +58,16 @@ export function SpatialCardStack({
   const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [activeIndex, setActiveIndex] = useState(Math.max(0, n - 1));
   const lastHapticIdxRef = useRef<number>(Math.max(0, n - 1));
+  const [compactViewport, setCompactViewport] = useState(false);
+
+  useEffect(() => {
+    const checkHeight = () => {
+      setCompactViewport(window.innerHeight < 700);
+    };
+    checkHeight();
+    window.addEventListener("resize", checkHeight);
+    return () => window.removeEventListener("resize", checkHeight);
+  }, []);
 
   useEffect(() => {
     droppedRef.current = dropped;
@@ -75,11 +85,11 @@ export function SpatialCardStack({
     setActiveIndex(initial);
   }, [n]);
 
-  // Generous vertical peek (36-42px per card) so every back card's title & badge is readable & clickable
-  const stepY = n <= 4 ? 42 : 36;
+  // Generous vertical peek (36-42px per card), scaled slightly tighter on compact phones
+  const stepY = compactViewport ? (n <= 4 ? 34 : 30) : n <= 4 ? 42 : 36;
   const stepX = 0;
-  const cardHeight = 186;
-  const dropGap = 14;
+  const cardHeight = compactViewport ? 172 : 186;
+  const dropGap = compactViewport ? 12 : 14;
 
   useEffect(() => {
     if (n === 0) return;
