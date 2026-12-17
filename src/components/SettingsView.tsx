@@ -50,6 +50,69 @@ interface DriveStatus {
   error?: string;
 }
 
+const MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function getOrdinalSuffix(day: number): string {
+  if (day >= 11 && day <= 13) return "th";
+  switch (day % 10) {
+    case 1:
+      return "st";
+    case 2:
+      return "nd";
+    case 3:
+      return "rd";
+    default:
+      return "th";
+  }
+}
+
+function formatDriveBackupTime(
+  iso?: string
+): { formatted: string; ago: string } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+
+  const day = d.getDate();
+  const month = MONTH_SHORT[d.getMonth()];
+  const year = d.getFullYear();
+  let hours = d.getHours();
+  const mins = String(d.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+
+  const formatted = `${day}${getOrdinalSuffix(day)} ${month} ${year} ${hours}:${mins} ${ampm}`;
+
+  const diffMs = Math.max(0, Date.now() - d.getTime());
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  let ago = "just now";
+  if (diffDays >= 1) {
+    ago = `${diffDays} day${diffDays === 1 ? "" : "s"} ago`;
+  } else if (diffHours >= 1) {
+    ago = `${diffHours} hr${diffHours === 1 ? "" : "s"} ago`;
+  } else if (diffMins >= 1) {
+    ago = `${diffMins} min${diffMins === 1 ? "" : "s"} ago`;
+  }
+
+  return { formatted, ago };
+}
+
 interface SettingsViewProps {
   theme: "light" | "dark";
   onSetTheme: (theme: "light" | "dark") => void;
@@ -761,13 +824,13 @@ export function SettingsView({
               </div>
             ) : (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
                       <Cloud className="w-4 h-4" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-sm font-semibold">
                           Google Drive
                         </span>
@@ -775,22 +838,38 @@ export function SettingsView({
                           Synced
                         </span>
                       </div>
-                      <div
-                        className="text-[11px] truncate"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        {driveStatus.backup
-                          ? `Last backup: ${new Date(
-                              driveStatus.backup.modifiedTime || ""
-                            ).toLocaleString()}`
-                          : "No Drive backup uploaded yet"}
-                      </div>
+                      {(() => {
+                        const info = formatDriveBackupTime(
+                          driveStatus.backup?.modifiedTime
+                        );
+                        if (!info) {
+                          return (
+                            <div
+                              className="text-[11px] leading-snug mt-0.5"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              No Drive backup uploaded yet
+                            </div>
+                          );
+                        }
+                        return (
+                          <div
+                            className="text-[11px] leading-snug mt-0.5 flex flex-wrap items-center gap-1.5"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            <span>Last backup: {info.formatted}</span>
+                            <span className="px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-400 text-[10px] font-semibold whitespace-nowrap">
+                              {info.ago}
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={handleDriveSignOut}
-                    className="text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                    className="text-[11px] font-semibold flex items-center gap-1 shrink-0 pt-1"
                     style={{ color: "var(--text-secondary)" }}
                   >
                     <LogOut className="w-3 h-3" />
