@@ -9,6 +9,14 @@ import {
   signInNativeDrive,
 } from "@/lib/native-drive";
 import {
+  DocVaultNative,
+  applyStoredScreenPrivacy,
+  hideNativeSplash,
+  isNativeAndroid,
+  syncExpiryNotifications,
+  syncNativeStatusBar,
+} from "@/lib/docvault-native";
+import {
   ChevronsDownUp,
   ChevronsUpDown,
   Eye,
@@ -160,6 +168,8 @@ export function VaultApp() {
     }
 
     setBiometricSupported(isWebAuthnSupported());
+    void hideNativeSplash();
+    void applyStoredScreenPrivacy();
     Promise.all([isVaultInitialized(), hasBiometricUnlock()]).then(
       ([init, bio]) => {
         setInitialized(init);
@@ -273,6 +283,7 @@ export function VaultApp() {
     const canvasColor = theme === "dark" ? "#0B0D12" : "#F8F9FB";
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
+    void syncNativeStatusBar(theme);
     document.documentElement.style.backgroundColor = canvasColor;
     document.body.style.backgroundColor = canvasColor;
 
@@ -331,11 +342,41 @@ export function VaultApp() {
     };
   }, [vaultKey, autoLockMinutes, notify]);
 
+  const handleShortcutIfAny = useCallback(
+    async (docsList: VaultDocument[]) => {
+      if (!isNativeAndroid()) return;
+      try {
+        const res = await DocVaultNative.getPendingShortcut();
+        const action = res?.action;
+        if (!action) return;
+        if (action === "scan") {
+          setActiveTab("home");
+          setScannerOpen(true);
+        } else if (action === "aadhaar") {
+          setActiveTab("home");
+          setActiveCategory("identity");
+          const aadhaarDoc = docsList.find((d) => d.type === "aadhaar");
+          if (aadhaarDoc) setSelectedDoc(aadhaarDoc);
+        } else if (action === "dl") {
+          setActiveTab("home");
+          setActiveCategory("vehicle");
+          const dlDoc = docsList.find((d) => d.type === "dl");
+          if (dlDoc) setSelectedDoc(dlDoc);
+        }
+      } catch {
+        // Ignore shortcut lookup failures
+      }
+    },
+    []
+  );
+
   const refreshVault = useCallback(async (key: CryptoKey) => {
     const data = await loadVaultData(key);
     setProfiles(data.profiles);
     setDocuments(data.documents);
-  }, []);
+    void syncExpiryNotifications(data.documents);
+    void handleShortcutIfAny(data.documents);
+  }, [handleShortcutIfAny]);
 
   async function handleCreateVault(passphrase: string, ownerName: string) {
     const key = await initializeVault(passphrase, ownerName);

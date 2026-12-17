@@ -9,6 +9,7 @@ import {
   uploadNativeDriveBackup,
 } from "@/lib/native-drive";
 import {
+  Bell,
   ChevronRight,
   Clock,
   Cloud,
@@ -19,10 +20,18 @@ import {
   LogIn,
   LogOut,
   Moon,
+  Shield,
   Sun,
   Upload,
   X,
 } from "lucide-react";
+import {
+  EXPIRY_ALERTS_STORAGE_KEY,
+  SCREEN_PRIVACY_STORAGE_KEY,
+  isNativeAndroid,
+  syncExpiryNotifications,
+  updateScreenPrivacy,
+} from "@/lib/docvault-native";
 import {
   exportEncryptedBundle,
   importEncryptedBundle,
@@ -71,6 +80,14 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [bioBusy, setBioBusy] = useState(false);
   const [bioErr, setBioErr] = useState("");
+  const [screenPrivacy, setScreenPrivacy] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem(SCREEN_PRIVACY_STORAGE_KEY) !== "false";
+  });
+  const [expiryAlerts, setExpiryAlerts] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem(EXPIRY_ALERTS_STORAGE_KEY) !== "false";
+  });
 
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
   const [driveVaultPass, setDriveVaultPass] = useState("");
@@ -426,6 +443,102 @@ export function SettingsView({
               ))}
             </div>
           </div>
+
+          {/* Native Android Screen Privacy & Expiry Notifications */}
+          {isNativeAndroid() && (
+            <>
+              <div
+                className="px-4 py-3 flex items-center justify-between gap-3"
+                style={{ borderBottom: "1px solid var(--border-subtle)" }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Shield className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Screen Privacy</div>
+                    <div
+                      className="text-[11px] truncate"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Block screenshots &amp; hide Recents preview
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={screenPrivacy}
+                  onClick={async () => {
+                    const next = !screenPrivacy;
+                    setScreenPrivacy(next);
+                    await updateScreenPrivacy(next);
+                    onNotify(
+                      next
+                        ? "Screenshot & Recents protection enabled"
+                        : "Screenshot protection disabled"
+                    );
+                  }}
+                  className={`w-12 h-7 rounded-full p-0.5 transition ${
+                    screenPrivacy ? "bg-[#16A34A]" : "bg-black/15 dark:bg-white/20"
+                  }`}
+                >
+                  <span
+                    className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${
+                      screenPrivacy ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div
+                className="px-4 py-3 flex items-center justify-between gap-3"
+                style={{ borderBottom: "1px solid var(--border-subtle)" }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Expiry Reminders</div>
+                    <div
+                      className="text-[11px] truncate"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Notify 60, 30 &amp; 7 days before expiry
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={expiryAlerts}
+                  onClick={async () => {
+                    const next = !expiryAlerts;
+                    setExpiryAlerts(next);
+                    localStorage.setItem(EXPIRY_ALERTS_STORAGE_KEY, String(next));
+                    const { loadVaultData } = await import("@/lib/vault-db");
+                    const { documents } = await loadVaultData(vaultKey);
+                    const count = await syncExpiryNotifications(documents);
+                    onNotify(
+                      next
+                        ? `Scheduled ${count} offline expiry reminder${count === 1 ? "" : "s"}`
+                        : "Expiry reminders turned off"
+                    );
+                  }}
+                  className={`w-12 h-7 rounded-full p-0.5 transition ${
+                    expiryAlerts ? "bg-[#16A34A]" : "bg-black/15 dark:bg-white/20"
+                  }`}
+                >
+                  <span
+                    className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${
+                      expiryAlerts ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+            </>
+          )}
 
           {/* Lock Wallet Now */}
           <button

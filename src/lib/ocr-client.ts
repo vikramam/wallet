@@ -1,7 +1,19 @@
+import { DocVaultNative, isNativeAndroid } from "@/lib/docvault-native";
 import { prepareImageForOcr } from "@/lib/image-preprocess";
 import type { OcrWorkerResponse } from "@/workers/ocr.worker";
 
 let workerInstance: Worker | null = null;
+
+function blobToBase64Data(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      resolve(typeof reader.result === "string" ? reader.result : "");
+    };
+    reader.onerror = () => reject(new Error("Failed to read image"));
+    reader.readAsDataURL(blob);
+  });
+}
 
 function getOcrWorker(): Worker {
   if (!workerInstance) {
@@ -17,6 +29,24 @@ export async function runLocalDocumentScan(
   imageBlob: Blob,
   onProgress?: (stage: string) => void
 ): Promise<{ qrText: string | null; lines: string[]; timingMs: number }> {
+  if (isNativeAndroid()) {
+    try {
+      const t0 = performance.now();
+      onProgress?.("Scanning with on-device Android ML Kit...");
+      const base64 = await blobToBase64Data(imageBlob);
+      const nativeRes = await DocVaultNative.recognizeImage({ base64 });
+      if (nativeRes.qrText || (nativeRes.lines && nativeRes.lines.length > 0)) {
+        return {
+          qrText: nativeRes.qrText ?? null,
+          lines: nativeRes.lines ?? [],
+          timingMs: Math.round(performance.now() - t0),
+        };
+      }
+    } catch {
+      // Fall back to WASM PP-OCR + ZXing if ML Kit model isn't ready
+    }
+  }
+
   onProgress?.("Preparing image...");
   const { width, height, rgba } = await prepareImageForOcr(imageBlob, 2400);
   const worker = getOcrWorker();

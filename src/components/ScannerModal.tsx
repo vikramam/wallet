@@ -27,6 +27,7 @@ import {
 } from "@/lib/bank-themes";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { runLocalDocumentScan } from "@/lib/ocr-client";
+import { DocVaultNative, isNativeAndroid } from "@/lib/docvault-native";
 import { ImageCropModal } from "@/components/ImageCropModal";
 
 interface ScannerModalProps {
@@ -194,6 +195,23 @@ export function ScannerModal({
     if (blob) {
       setOriginalFrontBlob(blob);
       await processCapturedBlob(blob, "front");
+    }
+  }
+
+  async function handleSmartDocumentScan() {
+    setScanError("");
+    try {
+      const res = await DocVaultNative.scanDocument();
+      const raw = atob(res.base64);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "image/jpeg" });
+      await processCapturedBlob(blob, "front");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (!/cancel/i.test(msg)) {
+        setScanError(msg || "Smart scanner unavailable — use Camera or Upload.");
+      }
     }
   }
 
@@ -729,6 +747,17 @@ export function ScannerModal({
               )}
 
               {/* Capture Actions */}
+              {isNativeAndroid() && (
+                <button
+                  type="button"
+                  disabled={scanning}
+                  onClick={handleSmartDocumentScan}
+                  className="tap-press w-full py-3.5 px-4 rounded-full bg-[#10B981] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                >
+                  <ScanLine className="w-4 h-4" />
+                  <span>Smart Document Scanner (Auto-Crop)</span>
+                </button>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="tap-press cursor-pointer py-3.5 px-3 rounded-full bg-[#326AFD] text-white text-sm font-semibold flex items-center justify-center gap-2">
                   <Camera className="w-4 h-4" />

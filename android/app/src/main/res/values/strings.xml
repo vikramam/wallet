@@ -4,4 +4,7 @@
     <string name="title_activity_main">DocVault</string>
     <string name="package_name">com.docvault.wallet</string>
     <string name="custom_url_scheme">com.docvault.wallet</string>
+    <string name="shortcut_scan">Scan ID</string>
+    <string name="shortcut_aadhaar">Show Aadhaar</string>
+    <string name="shortcut_dl">Driving Licence</string>
 </resources>
