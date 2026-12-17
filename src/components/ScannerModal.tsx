@@ -707,12 +707,37 @@ export function ScannerModal({
                   className="rounded-[22px] border-2 border-dashed border-[#326AFD]/45 p-5 text-center space-y-2.5"
                   style={{ backgroundColor: "var(--bg-card)" }}
                 >
-                  <div className="w-11 h-11 rounded-full bg-[#326AFD] text-white flex items-center justify-center mx-auto">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
+                  {scanning ? (
+                    <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+                      <span className="scan-orb-ring1 absolute inset-0 rounded-full border-[2.5px] border-transparent border-t-[#38BDF8] border-r-[#326AFD]" />
+                      <span className="scan-orb-ring2 absolute inset-[7px] rounded-full border-2 border-transparent border-b-[#10B981] border-l-[#60A5FA]" />
+                      <div
+                        className="scan-orb-core w-8.5 h-8.5 rounded-full text-white flex items-center justify-center shadow-[0_0_18px_rgba(50,106,253,0.75)]"
+                        style={{
+                          background: "radial-gradient(circle, #60A5FA, #326AFD)",
+                        }}
+                      >
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-11 h-11 rounded-full bg-[#326AFD] text-white flex items-center justify-center mx-auto">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                  )}
                   <div className="text-sm font-semibold">
-                    {scanning ? scanStatus : "Scan Front Side or QR Code"}
+                    {scanning ? scanStatus || "Scanning locally..." : "Scan Front Side or QR Code"}
                   </div>
+                  {scanning && (
+                    <div className="w-3/4 h-1 rounded-full mx-auto overflow-hidden bg-black/10 dark:bg-white/10">
+                      <div
+                        className="scan-bar-sweep w-5/12 h-full rounded-full"
+                        style={{
+                          background: "linear-gradient(90deg, #326AFD, #38BDF8, #10B981)",
+                        }}
+                      />
+                    </div>
+                  )}
                   <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
                     Works in Airplane Mode. Aadhaar Secure QR &amp; Passport MRZ auto-validate.
                   </p>
