@@ -91,7 +91,7 @@ export function SettingsView({
   const [displayScale, setDisplayScale] = useState<number>(() => {
     if (typeof window === "undefined") return 100;
     const saved = Number(localStorage.getItem("docvault-scale"));
-    return saved >= 85 && saved <= 130 ? saved : 100;
+    return saved >= 80 && saved <= 130 ? saved : 100;
   });
 
   function applyDisplayScale(pct: number) {
@@ -344,10 +344,10 @@ export function SettingsView({
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 {[
+                  { label: "80%", val: 80 },
+                  { label: "85%", val: 85 },
                   { label: "90%", val: 90 },
                   { label: "100%", val: 100 },
-                  { label: "112%", val: 112 },
-                  { label: "125%", val: 125 },
                 ].map((opt) => (
                   <button
                     key={opt.val}
