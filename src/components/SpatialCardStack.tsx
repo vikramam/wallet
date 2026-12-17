@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import type { FamilyProfile, VaultDocument } from "@/types/vault";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
 
@@ -119,7 +121,12 @@ export function SpatialCardStack({
       if (rounded !== lastHapticIdxRef.current) {
         lastHapticIdxRef.current = rounded;
         if (!droppedRef.current && n > 1 && spread < 0.25) {
-          if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+          if (Capacitor.isNativePlatform()) {
+            void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+          } else if (
+            typeof navigator !== "undefined" &&
+            typeof navigator.vibrate === "function"
+          ) {
             try {
               navigator.vibrate(10);
             } catch {

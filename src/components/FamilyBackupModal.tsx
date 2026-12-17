@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { signIn } from "next-auth/react";
+import {
+  downloadNativeDriveBackup,
+  getNativeDriveStatus,
+  signInNativeDrive,
+  signOutNativeDrive,
+  uploadNativeDriveBackup,
+} from "@/lib/native-drive";
 import {
   Cloud,
   Download,
@@ -125,10 +131,7 @@ export function FamilyBackupModal({
 
   async function fetchDriveStatus() {
     try {
-      const res = await fetch("/api/drive/backup?action=status", {
-        cache: "no-store",
-      });
-      const data = (await res.json()) as DriveStatus;
+      const data = await getNativeDriveStatus();
       setDriveStatus(data);
     } catch {
       setDriveStatus({ configured: false, signedIn: false });
@@ -239,44 +242,7 @@ export function FamilyBackupModal({
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
         type: "application/octet-stream",
       });
-      const initRes = await fetch("/api/drive/backup?action=init-upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          size: blob.size,
-          origin: window.location.origin,
-        }),
-      });
-      const initText = await initRes.text();
-      let initData: { uploadUrl?: string; error?: string } = {};
-      try {
-        initData = JSON.parse(initText);
-      } catch {
-        // Keep clean fallback below
-      }
-      if (!initRes.ok || !initData.uploadUrl) {
-        throw new Error(
-          initData.error || `Could not start Drive upload (${initRes.status})`
-        );
-      }
-
-      const res = await fetch(initData.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: blob,
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        let message = `Drive upload failed (${res.status})`;
-        try {
-          const parsed = JSON.parse(errText);
-          if (parsed?.error?.message) message = parsed.error.message;
-          else if (parsed?.error) message = parsed.error;
-        } catch {
-          // Keep clean fallback message for non-JSON error pages
-        }
-        throw new Error(message);
-      }
+      await uploadNativeDriveBackup(blob);
       await fetchDriveStatus();
       onNotify("Encrypted backup saved to Google Drive!");
     } catch (err) {
@@ -294,14 +260,7 @@ export function FamilyBackupModal({
     setDriveErr("");
     setDriveBusy(true);
     try {
-      const res = await fetch("/api/drive/backup?action=download", {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "Failed to download from Drive");
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await downloadNativeDriveBackup();
       const preview = await previewEncryptedBundle(bytes, driveVaultPass.trim());
       const imported = await importEncryptedBundle(vaultKey, preview.payload, {
         replaceAll: false,
@@ -790,7 +749,17 @@ export function FamilyBackupModal({
                 ) : !driveStatus.signedIn ? (
                   <button
                     type="button"
-                    onClick={() => void signIn("google", { redirectTo: window.location.origin })}
+                    onClick={async () => {
+                      setDriveErr("");
+                      try {
+                        await signInNativeDrive();
+                        await fetchDriveStatus();
+                      } catch (err) {
+                        setDriveErr(
+                          err instanceof Error ? err.message : "Google Sign-In failed"
+                        );
+                      }
+                    }}
                     className="tap-press w-full py-3 rounded-full text-xs font-semibold flex items-center justify-center gap-2"
                     style={{
                       backgroundColor: "var(--accent-fab-bg)",
@@ -820,13 +789,17 @@ export function FamilyBackupModal({
                             : "No Drive backup uploaded yet"}
                         </div>
                       </div>
-                      <a
-                        href="/api/auth/signout"
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await signOutNativeDrive();
+                          await fetchDriveStatus();
+                        }}
                         className="text-xs font-semibold flex items-center gap-1"
                         style={{ color: "var(--text-secondary)" }}
                       >
                         <LogOut className="w-3.5 h-3.5" /> Sign out
-                      </a>
+                      </button>
                     </div>
 
                     <input

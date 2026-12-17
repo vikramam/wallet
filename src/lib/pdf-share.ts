@@ -1,3 +1,6 @@
+import { Capacitor } from "@capacitor/core";
+import { Directory, Filesystem } from "@capacitor/filesystem";
+import { Share } from "@capacitor/share";
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import type { VaultDocument } from "@/types/vault";
 
@@ -186,11 +189,39 @@ export async function buildSafeSharePdf(
   return new Blob([copy.buffer], { type: "application/pdf" });
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = typeof reader.result === "string" ? reader.result : "";
+      const idx = res.indexOf(",");
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = () => reject(new Error("Failed to read file bytes."));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function shareOrDownloadFile(
   blob: Blob,
   filename: string,
   title: string
 ): Promise<"shared" | "downloaded"> {
+  if (Capacitor.isNativePlatform()) {
+    const base64Data = await blobToBase64(blob);
+    const saved = await Filesystem.writeFile({
+      path: filename,
+      data: base64Data,
+      directory: Directory.Cache,
+    });
+    await Share.share({
+      title,
+      url: saved.uri,
+      dialogTitle: title,
+    });
+    return "shared";
+  }
+
   const file = new File([blob], filename, {
     type: blob.type || "application/octet-stream",
   });

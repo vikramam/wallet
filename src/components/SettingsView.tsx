@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { signIn } from "next-auth/react";
+import {
+  downloadNativeDriveBackup,
+  getNativeDriveStatus,
+  signInNativeDrive,
+  signOutNativeDrive,
+  uploadNativeDriveBackup,
+} from "@/lib/native-drive";
 import {
   ChevronRight,
   Clock,
@@ -84,14 +90,28 @@ export function SettingsView({
 
   async function fetchDriveStatus() {
     try {
-      const res = await fetch("/api/drive/backup?action=status", {
-        cache: "no-store",
-      });
-      const data = (await res.json()) as DriveStatus;
+      const data = await getNativeDriveStatus();
       setDriveStatus(data);
     } catch {
       setDriveStatus({ configured: false, signedIn: false });
     }
+  }
+
+  async function handleDriveConnect() {
+    setDriveErr("");
+    try {
+      await signInNativeDrive();
+      await fetchDriveStatus();
+      onNotify("Connected to Google Drive");
+    } catch (err) {
+      setDriveErr(err instanceof Error ? err.message : "Google Sign-In failed");
+    }
+  }
+
+  async function handleDriveSignOut() {
+    await signOutNativeDrive();
+    await fetchDriveStatus();
+    onNotify("Signed out of Google Drive");
   }
 
   async function handleDriveUpload() {
@@ -111,81 +131,17 @@ export function SettingsView({
         type: "application/octet-stream",
       });
       const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
-      setDriveStage(`Preparing Drive upload (${sizeMb} MB)...`);
-      setDriveProgress(8);
-
-      const initRes = await fetch("/api/drive/backup?action=init-upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          size: blob.size,
-          origin: window.location.origin,
-        }),
-      });
-      const initText = await initRes.text();
-      let initData: { uploadUrl?: string; error?: string } = {};
-      try {
-        initData = JSON.parse(initText);
-      } catch {
-        // Ignore parse failure and show status below
-      }
-      if (!initRes.ok || !initData.uploadUrl) {
-        throw new Error(
-          initData.error || `Could not start Drive upload (${initRes.status})`
-        );
-      }
-
       setDriveStage(`Uploading ${sizeMb} MB to Google Drive...`);
       setDriveProgress(10);
 
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("PUT", initData.uploadUrl!);
-        xhr.setRequestHeader("Content-Type", "application/octet-stream");
-
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable && ev.total > 0) {
-            const pct = Math.min(98, Math.round(10 + (ev.loaded / ev.total) * 88));
-            setDriveProgress(pct);
-            const loadedMb = (ev.loaded / (1024 * 1024)).toFixed(2);
-            setDriveStage(`Uploading ${loadedMb} / ${sizeMb} MB...`);
-          }
-        };
-
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            setDriveProgress(100);
-            setDriveStage("Saved to Google Drive!");
-            resolve();
-            return;
-          }
-          try {
-            const parsed = JSON.parse(xhr.responseText || "{}");
-            reject(
-              new Error(
-                parsed?.error?.message ||
-                  parsed?.error ||
-                  `Drive upload failed (${xhr.status})`
-              )
-            );
-          } catch {
-            reject(
-              new Error(
-                xhr.statusText
-                  ? `Drive upload failed: ${xhr.status} ${xhr.statusText}`
-                  : `Drive upload failed (${xhr.status})`
-              )
-            );
-          }
-        };
-
-        xhr.onerror = () => {
-          reject(new Error("Network error while uploading to Google Drive."));
-        };
-
-        xhr.send(blob);
+      await uploadNativeDriveBackup(blob, (pct, loaded) => {
+        setDriveProgress(pct);
+        const loadedMb = (loaded / (1024 * 1024)).toFixed(2);
+        setDriveStage(`Uploading ${loadedMb} / ${sizeMb} MB...`);
       });
 
+      setDriveProgress(100);
+      setDriveStage("Saved to Google Drive!");
       await fetchDriveStatus();
       onNotify("Encrypted backup saved to Google Drive!");
     } catch (err) {
@@ -209,14 +165,7 @@ export function SettingsView({
     setDriveErr("");
     setDriveBusy(true);
     try {
-      const res = await fetch("/api/drive/backup?action=download", {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "Failed to download from Drive");
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await downloadNativeDriveBackup();
       const preview = await previewEncryptedBundle(bytes, driveVaultPass.trim());
       const imported = await importEncryptedBundle(vaultKey, preview.payload, {
         replaceAll: false,
@@ -543,9 +492,8 @@ export function SettingsView({
                     Google Drive Sync Not Configured
                   </div>
                   <p style={{ color: "var(--text-secondary)" }}>
-                    Add <code>AUTH_GOOGLE_ID</code>,{" "}
-                    <code>AUTH_GOOGLE_SECRET</code>, and{" "}
-                    <code>AUTH_SECRET</code> to enable encrypted AppData backups.
+                    Add <code>NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID</code> in{" "}
+                    <code>.env.local</code> to enable direct Google Drive AppData backups.
                   </p>
                 </div>
               </div>
@@ -569,7 +517,7 @@ export function SettingsView({
                 </div>
                 <button
                   type="button"
-                  onClick={() => void signIn("google", { redirectTo: window.location.origin })}
+                  onClick={handleDriveConnect}
                   className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 shrink-0"
                   style={{
                     backgroundColor: "var(--accent-fab-bg)",
@@ -608,14 +556,15 @@ export function SettingsView({
                       </div>
                     </div>
                   </div>
-                  <a
-                    href="/api/auth/signout"
+                  <button
+                    type="button"
+                    onClick={handleDriveSignOut}
                     className="text-[11px] font-semibold flex items-center gap-1 shrink-0"
                     style={{ color: "var(--text-secondary)" }}
                   >
                     <LogOut className="w-3 h-3" />
                     <span>Sign out</span>
-                  </a>
+                  </button>
                 </div>
 
                 <input

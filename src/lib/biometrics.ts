@@ -1,3 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 import type { EncryptedBlobRecord } from "@/types/vault";
 import { base64ToBytes, bytesToBase64, decryptBytes, encryptBytes } from "@/lib/crypto";
 
@@ -27,8 +29,9 @@ type PrfExtensionOutput = AuthenticationExtensionsClientOutputs & {
 };
 
 export function isWebAuthnSupported(): boolean {
+  if (typeof window === "undefined") return false;
+  if (Capacitor.isNativePlatform()) return true;
   return (
-    typeof window !== "undefined" &&
     typeof window.PublicKeyCredential !== "undefined" &&
     typeof navigator.credentials?.create === "function" &&
     typeof navigator.credentials?.get === "function"
@@ -112,6 +115,43 @@ async function getPrfAssertion(
 export async function enrollBiometricKey(
   vaultKey: CryptoKey
 ): Promise<BiometricUnlockRecord> {
+  if (Capacitor.isNativePlatform()) {
+    const info = await BiometricAuth.checkBiometry();
+    if (!info.isAvailable) {
+      throw new Error(
+        info.reason || "Fingerprint / Biometrics not enrolled on this device."
+      );
+    }
+    await BiometricAuth.authenticate({
+      reason: "Enable Fingerprint unlock for DocVault",
+      allowDeviceCredential: true,
+      androidTitle: "DocVault Fingerprint",
+      androidConfirmationRequired: false,
+    });
+
+    const rawVaultKey = new Uint8Array(
+      await crypto.subtle.exportKey("raw", vaultKey)
+    );
+    const nativeSecret = crypto.getRandomValues(new Uint8Array(32));
+    const prfSalt = crypto.getRandomValues(new Uint8Array(32));
+    const wrapKey = await deriveKeyFromPrfOutput(
+      nativeSecret.buffer.slice(
+        nativeSecret.byteOffset,
+        nativeSecret.byteOffset + nativeSecret.byteLength
+      ) as ArrayBuffer,
+      prfSalt
+    );
+    const wrappedVaultKey = await encryptBytes(wrapKey, rawVaultKey);
+
+    return {
+      id: "biometric_unlock",
+      credentialId: `native:${bytesToBase64(nativeSecret)}`,
+      prfSalt: bytesToBase64(prfSalt),
+      wrappedVaultKey,
+      createdAt: Date.now(),
+    };
+  }
+
   if (!isWebAuthnSupported()) {
     throw new Error("Face ID / Fingerprint (WebAuthn) is not supported here.");
   }
@@ -193,6 +233,37 @@ export async function enrollBiometricKey(
 export async function unwrapBiometricVaultKey(
   record: BiometricUnlockRecord
 ): Promise<CryptoKey> {
+  if (Capacitor.isNativePlatform() && record.credentialId.startsWith("native:")) {
+    await BiometricAuth.authenticate({
+      reason: "Unlock your DocVault",
+      allowDeviceCredential: true,
+      androidTitle: "Unlock DocVault",
+      androidConfirmationRequired: false,
+    });
+
+    const nativeSecret = base64ToBytes(record.credentialId.slice("native:".length));
+    const prfSalt = base64ToBytes(record.prfSalt);
+    const wrapKey = await deriveKeyFromPrfOutput(
+      nativeSecret.buffer.slice(
+        nativeSecret.byteOffset,
+        nativeSecret.byteOffset + nativeSecret.byteLength
+      ) as ArrayBuffer,
+      prfSalt
+    );
+    const rawVaultKey = await decryptBytes(wrapKey, record.wrappedVaultKey);
+
+    return crypto.subtle.importKey(
+      "raw",
+      rawVaultKey.buffer.slice(
+        rawVaultKey.byteOffset,
+        rawVaultKey.byteOffset + rawVaultKey.byteLength
+      ) as ArrayBuffer,
+      { name: "AES-GCM", length: 256 },
+      true,
+      ["encrypt", "decrypt"]
+    );
+  }
+
   if (!isWebAuthnSupported()) {
     throw new Error("Biometric unlock is unavailable in this browser.");
   }

@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { signIn } from "next-auth/react";
+import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import {
+  downloadNativeDriveBackup,
+  getNativeDriveStatus,
+  signInNativeDrive,
+} from "@/lib/native-drive";
 import {
   ChevronsDownUp,
   ChevronsUpDown,
@@ -216,7 +222,35 @@ export function VaultApp() {
     };
 
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+    let nativeBackHandle: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.addListener("backButton", () => {
+        const { selectedDoc: doc, scannerOpen: scan, activeTab: tab } =
+          backStateRef.current;
+        if (doc) {
+          setSelectedDoc(null);
+          return;
+        }
+        if (scan) {
+          setScannerOpen(false);
+          return;
+        }
+        if (tab === "vault" && vaultBackHandlerRef.current?.()) {
+          return;
+        }
+        if (tab !== "home") {
+          setActiveTab("home");
+          return;
+        }
+        void CapApp.minimizeApp();
+      }).then((h) => {
+        nativeBackHandle = h;
+      });
+    }
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      void nativeBackHandle?.remove();
+    };
   }, []);
 
   const hasBackableState = Boolean(
@@ -338,16 +372,17 @@ export function VaultApp() {
   }
 
   async function handleRestoreDriveOnboarding() {
-    const res = await fetch("/api/drive/backup?action=status", {
-      cache: "no-store",
-    });
-    const status = await res.json();
+    const status = await getNativeDriveStatus();
     if (!status.configured) {
-      notify("Add Google OAuth keys in .env.local first");
+      notify("Add NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID in .env.local first");
       return;
     }
     if (!status.signedIn) {
-      await signIn("google", { redirectTo: window.location.origin });
+      try {
+        await signInNativeDrive();
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Google Sign-In failed");
+      }
       return;
     }
     if (!status.backup) {
@@ -359,10 +394,7 @@ export function VaultApp() {
     );
     if (!pass) return;
     try {
-      const dl = await fetch("/api/drive/backup?action=download", {
-        cache: "no-store",
-      });
-      const bytes = new Uint8Array(await dl.arrayBuffer());
+      const bytes = await downloadNativeDriveBackup();
       const restored = await restoreVaultFromDriveEnvelope(bytes, pass);
       setInitialized(true);
       setVaultKey(restored.key);
