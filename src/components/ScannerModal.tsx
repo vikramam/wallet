@@ -361,6 +361,11 @@ export function ScannerModal({
     e.preventDefault();
     if (!draft) return;
 
+    if (draft.type !== "bank" && !frontBlob && !matchingExistingDoc?.hasFrontImage) {
+      setScanError("Please add a Front Image.");
+      return;
+    }
+
     if (draft.type === "bank") {
       const cleanAcc = draft.primaryNumber.replace(/\s+/g, "");
       const cleanConfirm = confirmAccountNumber.replace(/\s+/g, "");
@@ -901,7 +906,9 @@ export function ScannerModal({
                       border: "1px solid var(--border-subtle)",
                     }}
                   >
-                    <div className="font-semibold">Front Image</div>
+                    <div className="font-semibold">
+                      Front Image <span className="text-[#EF4444]">*</span>
+                    </div>
                     {frontPreviewUrl ? (
                       <button
                         type="button"
@@ -951,7 +958,7 @@ export function ScannerModal({
                       border: "1px solid var(--border-subtle)",
                     }}
                   >
-                    <div className="font-semibold">Back Image (Optional)</div>
+                    <div className="font-semibold">Back Image</div>
                     {backPreviewUrl ? (
                       <button
                         type="button"
@@ -1293,7 +1300,7 @@ export function ScannerModal({
                     })()
                   ) : (
                     <>
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-3">
                         <div>
                           <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
                             Title
