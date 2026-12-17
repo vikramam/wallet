@@ -34,6 +34,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/DocVault-v1.0.${{ github.run_number }}.apk"
       - name: Build Signed Play Store AAB & Release APK
         if: env.HAS_KEYSTORE == 'true'
         working-directory: android
@@ -45,15 +46,17 @@ jobs:
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$ANDROID_KEYSTORE_PATH"
           ./gradlew bundleRelease assembleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/DocVault-v1.0.${{ github.run_number }}.aab"
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/DocVault-v1.0.${{ github.run_number }}-release.apk"
           rm -f "$ANDROID_KEYSTORE_PATH"
       - uses: actions/upload-artifact@v4
         with:
           name: DocVault-Android-Debug-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/DocVault-v1.0.${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
         if: env.HAS_KEYSTORE == 'true'
         with:
           name: DocVault-PlayStore-Signed-AAB
           path: |
-            android/app/build/outputs/bundle/release/app-release.aab
-            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/DocVault-v1.0.${{ github.run_number }}.aab
+            android/app/build/outputs/apk/release/DocVault-v1.0.${{ github.run_number }}-release.apk
