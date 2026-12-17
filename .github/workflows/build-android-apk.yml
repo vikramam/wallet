@@ -6,6 +6,9 @@ on:
       - capacitor-android
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build DocVault APK & AAB
@@ -15,6 +18,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -35,7 +40,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/DocVault-v1.0.${{ github.run_number }}.apk"
-      - name: Build Signed Play Store AAB & Release APK
+      - name: Build Signed Play Store AAB & Extract Universal APK
         if: env.HAS_KEYSTORE == 'true'
         working-directory: android
         env:
@@ -45,10 +50,24 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$ANDROID_KEYSTORE_PATH"
-          ./gradlew bundleRelease assembleRelease --no-daemon
+          ./gradlew bundleRelease --no-daemon
           cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/DocVault-v1.0.${{ github.run_number }}.aab"
-          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/DocVault-v1.0.${{ github.run_number }}-release.apk"
-          rm -f "$ANDROID_KEYSTORE_PATH"
+
+          curl -sSL https://github.com/google/bundletool/releases/latest/download/bundletool-all.jar -o bundletool.jar
+          java -jar bundletool.jar build-apks \
+            --bundle="app/build/outputs/bundle/release/DocVault-v1.0.${{ github.run_number }}.aab" \
+            --output="app.apks" \
+            --mode=universal \
+            --ks="$ANDROID_KEYSTORE_PATH" \
+            --ks-pass="pass:$ANDROID_KEYSTORE_PASSWORD" \
+            --ks-key-alias="$ANDROID_KEY_ALIAS" \
+            --key-pass="pass:$ANDROID_KEY_PASSWORD"
+
+          mkdir -p app/build/outputs/apk/release
+          unzip -o app.apks universal.apk -d app/build/outputs/apk/release
+          mv app/build/outputs/apk/release/universal.apk "app/build/outputs/apk/release/DocVault-v1.0.${{ github.run_number }}-release.apk"
+
+          rm -f "$ANDROID_KEYSTORE_PATH" bundletool.jar app.apks
       - uses: actions/upload-artifact@v4
         with:
           name: DocVault-Android-Debug-APK
@@ -60,3 +79,39 @@ jobs:
           path: |
             android/app/build/outputs/bundle/release/DocVault-v1.0.${{ github.run_number }}.aab
             android/app/build/outputs/apk/release/DocVault-v1.0.${{ github.run_number }}-release.apk
+
+      - name: Generate Changelog
+        id: changelog
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          echo "NOTES<<EOF" >> "$GITHUB_OUTPUT"
+          if [ -n "$PREV_TAG" ]; then
+            git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" >> "$GITHUB_OUTPUT"
+          else
+            git log -n 10 --no-merges --pretty=format:"- %s (%h)" >> "$GITHUB_OUTPUT"
+          fi
+          echo "" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Select APK for Release
+        id: apk
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            echo "path=android/app/build/outputs/apk/release/DocVault-v1.0.${{ github.run_number }}-release.apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=android/app/build/outputs/apk/debug/DocVault-v1.0.${{ github.run_number }}.apk" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release (for DocVault Website)
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: DocVault v1.0.${{ github.run_number }}
+          target_commitish: capacitor-android
+          body: |
+            ### What's Changed
+            ${{ steps.changelog.outputs.NOTES }}
+          files: ${{ steps.apk.outputs.path }}
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
