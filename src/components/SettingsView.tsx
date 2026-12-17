@@ -83,6 +83,12 @@ export function SettingsView({
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveProgress, setDriveProgress] = useState<number | null>(null);
   const [driveStage, setDriveStage] = useState<string>("");
+  const [driveAction, setDriveAction] = useState<"backup" | "restore" | null>(null);
+  const [driveRestoreSummary, setDriveRestoreSummary] = useState<{
+    docCount: number;
+    imageCount: number;
+    members: { id: string; name: string; relation: string; count: number }[];
+  } | null>(null);
   const [driveErr, setDriveErr] = useState("");
 
   const [backupSheetOpen, setBackupSheetOpen] = useState(false);
@@ -112,6 +118,8 @@ export function SettingsView({
       return;
     }
     setDriveErr("");
+    setDriveRestoreSummary(null);
+    setDriveAction("backup");
     setDriveBusy(true);
     setDriveProgress(5);
     setDriveStage("Encrypting vault on-device...");
@@ -204,6 +212,7 @@ export function SettingsView({
       setDriveErr(err instanceof Error ? err.message : "Drive backup failed");
     } finally {
       setDriveBusy(false);
+      setDriveAction(null);
       setTimeout(() => {
         setDriveProgress(null);
         setDriveStage("");
@@ -219,26 +228,74 @@ export function SettingsView({
       return;
     }
     setDriveErr("");
+    setDriveRestoreSummary(null);
+    setDriveAction("restore");
     setDriveBusy(true);
+    setDriveProgress(5);
+    setDriveStage("Connecting to Google Drive...");
     try {
-      const res = await fetch("/api/drive/backup?action=download", {
-        cache: "no-store",
+      const knownTotal = driveStatus?.backup?.sizeBytes || 0;
+      const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", "/api/drive/backup?action=download");
+        xhr.responseType = "arraybuffer";
+        xhr.onprogress = (ev) => {
+          const total = ev.lengthComputable && ev.total > 0 ? ev.total : knownTotal;
+          const loadedMb = (ev.loaded / (1024 * 1024)).toFixed(2);
+          if (total > 0) {
+            const totalMb = (total / (1024 * 1024)).toFixed(2);
+            setDriveProgress(Math.min(75, Math.round(10 + (ev.loaded / total) * 65)));
+            setDriveStage(`Downloading ${loadedMb} / ${totalMb} MB...`);
+          } else {
+            setDriveProgress(40);
+            setDriveStage(`Downloading ${loadedMb} MB...`);
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+            setDriveProgress(75);
+            resolve(new Uint8Array(xhr.response as ArrayBuffer));
+            return;
+          }
+          reject(new Error(`Failed to download from Drive (${xhr.status})`));
+        };
+        xhr.onerror = () => reject(new Error("Network error while downloading from Google Drive."));
+        xhr.send();
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "Failed to download from Drive");
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
+
+      setDriveProgress(80);
+      setDriveStage("Decrypting backup...");
       const preview = await previewEncryptedBundle(bytes, driveVaultPass.trim());
+      setDriveProgress(90);
+      setDriveStage("Restoring documents & images...");
       const imported = await importEncryptedBundle(vaultKey, preview.payload, {
         replaceAll: false,
       });
       await onRefreshVault();
+      setDriveProgress(100);
+      setDriveStage("Restore complete!");
+      const members = preview.payload.profiles.map((p) => ({
+        id: p.id,
+        name: p.name,
+        relation: p.relation,
+        count: preview.payload.documents.filter((d) => d.profileId === p.id)
+          .length,
+      }));
+      setDriveRestoreSummary({
+        docCount: imported.importedDocs,
+        imageCount: preview.imageCount,
+        members,
+      });
       onNotify(`Restored ${imported.importedDocs} documents from Google Drive`);
     } catch (err) {
       setDriveErr(err instanceof Error ? err.message : "Restore failed");
     } finally {
       setDriveBusy(false);
+      setDriveAction(null);
+      setTimeout(() => {
+        setDriveProgress(null);
+        setDriveStage("");
+      }, 900);
     }
   }
 
@@ -720,16 +777,61 @@ export function SettingsView({
                   </p>
                 )}
 
+                {driveRestoreSummary && (
+                  <div
+                    className="rounded-xl p-3 space-y-1.5 text-xs"
+                    style={{
+                      backgroundColor: "var(--bg-thumb)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#16A34A]">
+                        Restored {driveRestoreSummary.docCount} documents &amp;{" "}
+                        {driveRestoreSummary.imageCount} images!
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDriveRestoreSummary(null)}
+                        className="text-[11px] font-semibold opacity-70"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    {driveRestoreSummary.members.length > 0 && (
+                      <div className="space-y-1 pt-0.5">
+                        {driveRestoreSummary.members.map((m) => (
+                          <div
+                            key={m.id}
+                            className="flex items-center justify-between text-[11px]"
+                          >
+                            <span className="font-medium">
+                              {m.name}{" "}
+                              <span style={{ color: "var(--text-secondary)" }}>
+                                ({m.relation})
+                              </span>
+                            </span>
+                            <span style={{ color: "var(--text-secondary)" }}>
+                              {m.count} ID{m.count === 1 ? "" : "s"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     disabled={driveBusy}
                     onClick={handleDriveUpload}
-                    className="tap-press py-2 rounded-xl bg-[#326AFD] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className="tap-press py-2 rounded-xl bg-[#326AFD] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>
-                      {driveBusy
+                      {driveBusy && driveAction === "backup"
                         ? driveProgress !== null
                           ? `${driveProgress}%`
                           : "..."
@@ -747,7 +849,13 @@ export function SettingsView({
                     }}
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Restore</span>
+                    <span>
+                      {driveBusy && driveAction === "restore"
+                        ? driveProgress !== null
+                          ? `${driveProgress}%`
+                          : "..."
+                        : "Restore"}
+                    </span>
                   </button>
                 </div>
               </>
