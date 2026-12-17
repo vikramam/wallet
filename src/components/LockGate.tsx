@@ -36,7 +36,7 @@ export function LockGate({
 }: LockGateProps) {
   const [passphrase, setPassphrase] = useState("");
   const [confirmPassphrase, setConfirmPassphrase] = useState("");
-  const [ownerName, setOwnerName] = useState("Me");
+  const [ownerName, setOwnerName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -59,6 +59,11 @@ export function LockGate({
     e.preventDefault();
     setError("");
 
+    if (!initialized && !ownerName.trim()) {
+      setError("Please enter your name to set up your wallet.");
+      return;
+    }
+
     if (passphrase.trim().length < 4) {
       setError("Enter at least 4 characters (PIN or passphrase).");
       return;
@@ -74,7 +79,7 @@ export function LockGate({
       if (initialized) {
         await onUnlockVault(passphrase);
       } else {
-        await onCreateVault(passphrase, ownerName);
+        await onCreateVault(passphrase, ownerName.trim());
       }
       setPassphrase("");
       setConfirmPassphrase("");
@@ -212,18 +217,34 @@ export function LockGate({
           )}
 
           {!initialized && (
-            <input
-              type="text"
-              value={ownerName}
-              onChange={(e) => setOwnerName(e.target.value)}
-              placeholder="Your name (e.g., Vikram)"
-              className="w-full px-4 py-2.5 rounded-2xl text-base focus:outline-none"
-              style={{
-                backgroundColor: "var(--bg-card)",
-                color: "var(--text-primary)",
-                border: "1px solid var(--border-subtle)",
-              }}
-            />
+            <div className="space-y-1">
+              <label
+                htmlFor="lockgate-owner-name"
+                className="block text-xs font-semibold pl-1"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Enter your name <span className="text-[#EF4444]">*</span>
+              </label>
+              <input
+                id="lockgate-owner-name"
+                type="text"
+                value={ownerName}
+                onChange={(e) => {
+                  setOwnerName(e.target.value);
+                  if (error) setError("");
+                }}
+                placeholder="Enter your name"
+                className="w-full px-4 py-2.5 rounded-2xl text-base focus:outline-none"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border:
+                    error && !ownerName.trim()
+                      ? "1.5px solid #EF4444"
+                      : "1px solid var(--border-subtle)",
+                }}
+              />
+            </div>
           )}
 
           <input
