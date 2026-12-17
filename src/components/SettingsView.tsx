@@ -88,6 +88,18 @@ export function SettingsView({
     if (typeof window === "undefined") return true;
     return localStorage.getItem(EXPIRY_ALERTS_STORAGE_KEY) !== "false";
   });
+  const [displayScale, setDisplayScale] = useState<number>(() => {
+    if (typeof window === "undefined") return 100;
+    const saved = Number(localStorage.getItem("docvault-scale"));
+    return saved >= 85 && saved <= 130 ? saved : 100;
+  });
+
+  function applyDisplayScale(pct: number) {
+    setDisplayScale(pct);
+    localStorage.setItem("docvault-scale", String(pct));
+    document.documentElement.style.fontSize = `${(16 * pct) / 100}px`;
+    onNotify(`Display size set to ${pct}%`);
+  }
 
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
   const [driveVaultPass, setDriveVaultPass] = useState("");
@@ -250,7 +262,10 @@ export function SettingsView({
             boxShadow: "0 12px 26px -8px rgba(20, 18, 16, 0.12)",
           }}
         >
-          <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <div
+            className="px-4 py-3 flex items-center justify-between gap-2"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
                 {theme === "light" ? (
@@ -307,6 +322,54 @@ export function SettingsView({
               >
                 Dark
               </button>
+            </div>
+          </div>
+
+          {/* Display Size / Text Zoom */}
+          <div className="px-4 py-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-extrabold">
+                  Aa
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">Display Size</div>
+                  <div
+                    className="text-[11px] truncate"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Zoom text &amp; UI ({displayScale}%)
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {[
+                  { label: "90%", val: 90 },
+                  { label: "100%", val: 100 },
+                  { label: "112%", val: 112 },
+                  { label: "125%", val: 125 },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => applyDisplayScale(opt.val)}
+                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
+                    style={
+                      displayScale === opt.val
+                        ? {
+                            backgroundColor: "var(--accent-fab-bg)",
+                            color: "var(--accent-fab-icon)",
+                          }
+                        : {
+                            backgroundColor: "var(--bg-thumb)",
+                            color: "var(--text-secondary)",
+                          }
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
