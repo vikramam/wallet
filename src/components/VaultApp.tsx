@@ -536,19 +536,18 @@ export function VaultApp() {
               <span className="opacity-60">.</span>
             </div>
             {activeTab === "home" ? (
-              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em] whitespace-nowrap">
                 <span
                   className="font-light"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  Your digital
+                  Digital{" "}
                 </span>
-                <br />
                 <span
                   className="font-bold"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  ID wallet
+                  Wallet
                 </span>
               </h1>
             ) : activeTab === "vault" ? (
