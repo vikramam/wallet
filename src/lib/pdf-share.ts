@@ -200,20 +200,29 @@ export async function shareOrDownloadFile(
     navigator.share &&
     navigator.canShare?.({ files: [file] })
   ) {
-    await navigator.share({
-      files: [file],
-      title,
-    });
-    return "shared";
+    try {
+      await navigator.share({
+        files: [file],
+        title,
+      });
+      return "shared";
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") {
+        throw err;
+      }
+      // Android Chrome / TWA can reject navigator.share after async work or for .docvault files;
+      // fall through to direct file download.
+    }
   }
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  a.rel = "noopener";
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
   return "downloaded";
 }

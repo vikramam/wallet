@@ -300,6 +300,10 @@ export function ProfileView({
           : `Saved ${filename}`
       );
       setSheet(null);
+    } catch (err) {
+      if ((err as Error)?.name !== "AbortError") {
+        onNotify(err instanceof Error ? err.message : "Could not export file.");
+      }
     } finally {
       setExporting(false);
     }
