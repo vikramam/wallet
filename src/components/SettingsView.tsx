@@ -127,13 +127,17 @@ export function SettingsView({
   }
 
   async function handleDriveConnect() {
+    if (driveBusy) return;
     setDriveErr("");
+    setDriveBusy(true);
     try {
       await signInNativeDrive();
       await fetchDriveStatus();
       onNotify("Connected to Google Drive");
     } catch (err) {
       setDriveErr(err instanceof Error ? err.message : "Google Sign-In failed");
+    } finally {
+      setDriveBusy(false);
     }
   }
 
@@ -672,35 +676,43 @@ export function SettingsView({
                 </div>
               </div>
             ) : !driveStatus.signedIn ? (
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 flex items-center justify-center shrink-0">
-                    <Cloud className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold">
-                      Google Drive Sync
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 flex items-center justify-center shrink-0">
+                      <Cloud className="w-4 h-4" />
                     </div>
-                    <div
-                      className="text-[11px] truncate"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      Hidden AppData • AES-256
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold">
+                        Google Drive Sync
+                      </div>
+                      <div
+                        className="text-[11px] leading-snug"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        Hidden AppData • AES-256
+                      </div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleDriveConnect}
+                    disabled={driveBusy}
+                    className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 shrink-0 disabled:opacity-60"
+                    style={{
+                      backgroundColor: "var(--accent-fab-bg)",
+                      color: "var(--accent-fab-icon)",
+                    }}
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>{driveBusy ? "Connecting..." : "Connect"}</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleDriveConnect}
-                  className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 shrink-0"
-                  style={{
-                    backgroundColor: "var(--accent-fab-bg)",
-                    color: "var(--accent-fab-icon)",
-                  }}
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Connect</span>
-                </button>
+                {driveErr && (
+                  <p className="text-xs text-[#EF4444] font-medium">
+                    {driveErr}
+                  </p>
+                )}
               </div>
             ) : (
               <>
