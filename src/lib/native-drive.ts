@@ -231,7 +231,9 @@ export async function uploadNativeDriveBackup(
   });
 }
 
-export async function downloadNativeDriveBackup(): Promise<Uint8Array> {
+export async function downloadNativeDriveBackup(
+  onProgress?: (pct: number, loaded: number, total?: number) => void
+): Promise<Uint8Array> {
   const stored = getStoredAuth();
   if (!stored?.token) {
     throw new Error("Please connect Google Drive first.");
@@ -240,12 +242,41 @@ export async function downloadNativeDriveBackup(): Promise<Uint8Array> {
   if (!existing) {
     throw new Error("No encrypted backup found in Google Drive.");
   }
-  const fileRes = await fetch(`${DRIVE_FILES_API}/${existing.id}?alt=media`, {
-    headers: { Authorization: `Bearer ${stored.token}` },
-    cache: "no-store",
+  const knownTotal = existing.sizeBytes || 0;
+
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", `${DRIVE_FILES_API}/${existing.id}?alt=media`);
+    xhr.setRequestHeader("Authorization", `Bearer ${stored.token}`);
+    xhr.responseType = "arraybuffer";
+
+    xhr.onprogress = (ev) => {
+      if (!onProgress) return;
+      const total = ev.lengthComputable && ev.total > 0 ? ev.total : knownTotal;
+      if (total > 0) {
+        const pct = Math.min(75, Math.round(10 + (ev.loaded / total) * 65));
+        onProgress(pct, ev.loaded, total);
+      } else {
+        onProgress(40, ev.loaded, undefined);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status === 401) {
+        clearStoredAuth();
+        reject(new Error("Google session expired. Please reconnect Drive."));
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+        const bytes = new Uint8Array(xhr.response as ArrayBuffer);
+        onProgress?.(75, bytes.byteLength, knownTotal || bytes.byteLength);
+        resolve(bytes);
+        return;
+      }
+      reject(new Error(`Failed to download backup (${xhr.status})`));
+    };
+
+    xhr.onerror = () => reject(new Error("Network error during Drive download."));
+    xhr.send();
   });
-  if (!fileRes.ok) {
-    throw new Error(`Failed to download backup (${fileRes.status})`);
-  }
-  return new Uint8Array(await fileRes.arrayBuffer());
 }
