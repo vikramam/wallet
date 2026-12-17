@@ -455,15 +455,13 @@ export async function importEncryptedBundle(
     }
   }
 
-  const existingDocIds = new Set(existing.documents.map((d) => d.id));
+  const existingDocById = new Map(existing.documents.map((d) => [d.id, d]));
   let baseOrder = existing.documents.length;
   let importedDocs = 0;
 
   for (const doc of payload.documents) {
-    const newDocId =
-      options.replaceAll || !existingDocIds.has(doc.id)
-        ? doc.id
-        : `doc-${crypto.randomUUID().slice(0, 8)}`;
+    const existingDoc = existingDocById.get(doc.id);
+    const newDocId = doc.id;
 
     const mappedProfileId =
       profileIdMap.get(doc.profileId) ||
@@ -490,7 +488,11 @@ export async function importEncryptedBundle(
         ...doc,
         id: newDocId,
         profileId: mappedProfileId,
-        orderIndex: options.replaceAll ? doc.orderIndex : baseOrder++,
+        orderIndex: options.replaceAll
+          ? doc.orderIndex
+          : existingDoc
+          ? existingDoc.orderIndex
+          : baseOrder++,
         updatedAt: Date.now(),
       },
       frontBlob,
