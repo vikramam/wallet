@@ -854,7 +854,9 @@ export function VaultCategoriesView({
             const bucketDocs = profileFilteredDocs.filter((d) =>
               bucket.matchTypes.includes(d.type)
             );
-            const isFullSpan = idx === CATEGORY_BUCKETS.length - 1;
+            const isFullSpan =
+              CATEGORY_BUCKETS.length % 2 === 1 &&
+              idx === CATEGORY_BUCKETS.length - 1;
             const frontDoc = bucketDocs[0];
             const backDoc = bucketDocs[1];
             const frontStyle = frontDoc
