@@ -5,6 +5,7 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import type { VaultDocument } from "@/types/vault";
+import { parseExpiryDate } from "@/lib/expiry-date";
 
 export interface DocVaultNativePlugin {
   setScreenPrivacy(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
@@ -133,8 +134,9 @@ export async function syncExpiryNotifications(
 
     let nextId = 1000;
     for (const doc of documents) {
-      const exp = parseFlexibleDate(doc.expiryDate);
+      const exp = parseExpiryDate(doc.expiryDate);
       if (!exp) continue;
+      exp.setHours(9, 0, 0, 0);
       for (const daysBefore of offsets) {
         const triggerMs = exp.getTime() - daysBefore * dayMs;
         if (triggerMs > now + 60_000) {

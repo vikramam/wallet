@@ -60,6 +60,7 @@ import {
   unlockVaultWithBiometrics,
 } from "@/lib/vault-db";
 import { isWebAuthnSupported } from "@/lib/biometrics";
+import { parseExpiryDate } from "@/lib/expiry-date";
 import { createSampleDocuments } from "@/lib/sample-data";
 import { SpatialCardStack } from "@/components/SpatialCardStack";
 import { VaultCategoriesView } from "@/components/VaultCategoriesView";
@@ -537,8 +538,8 @@ export function VaultApp() {
       documents.find((d) => /due|exp/i.test(d.statusLabel)) ||
       documents.find((d) => {
         if (!d.expiryDate) return false;
-        const ms = new Date(d.expiryDate).getTime();
-        return !Number.isNaN(ms) && ms <= soonThresholdMs;
+        const exp = parseExpiryDate(d.expiryDate);
+        return exp !== null && exp.getTime() <= soonThresholdMs;
       }) ||
       null
     );
@@ -1204,9 +1205,10 @@ export function VaultApp() {
                 {alertDoc.title}:{" "}
                 {alertDoc.expiryDate && /format ok|review/i.test(alertDoc.statusLabel)
                   ? (() => {
+                      const exp = parseExpiryDate(alertDoc.expiryDate);
+                      if (!exp) return alertDoc.statusLabel;
                       const days = Math.ceil(
-                        (new Date(alertDoc.expiryDate).getTime() - Date.now()) /
-                          (1000 * 60 * 60 * 24)
+                        (exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
                       );
                       return days < 0 ? "Expired" : `Expires in ${days}d`;
                     })()

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
+import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle } from "@/components/SpatialCardArt";
 import { detectBankTheme } from "@/lib/bank-themes";
 
@@ -37,9 +38,9 @@ function getStatusBadge(doc: VaultDocument): {
   color: string;
 } | null {
   if (doc.expiryDate) {
-    const expMs = new Date(doc.expiryDate).getTime();
-    if (!Number.isNaN(expMs)) {
-      const daysLeft = Math.ceil((expMs - Date.now()) / (1000 * 60 * 60 * 24));
+    const exp = parseExpiryDate(doc.expiryDate);
+    if (exp) {
+      const daysLeft = Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
       if (daysLeft < 0) {
         return {
           label: "Expired",
@@ -54,7 +55,7 @@ function getStatusBadge(doc: VaultDocument): {
           color: "#D97706",
         };
       }
-      const yr = new Date(doc.expiryDate).getFullYear();
+      const yr = exp.getFullYear();
       return {
         label: `Valid ${yr}`,
         bg: "rgba(16, 185, 129, 0.14)",
