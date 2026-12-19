@@ -119,6 +119,7 @@ export function ScannerModal({
   const [closingPreview, setClosingPreview] = useState(false);
   const [previewZoom, setPreviewZoom] = useState(1);
   const [cropPendingBlob, setCropPendingBlob] = useState<Blob | null>(null);
+  const [showBackSourcePicker, setShowBackSourcePicker] = useState(false);
 
   function closePreviewLightbox() {
     if (closingPreview) return;
@@ -978,26 +979,77 @@ export function ScannerModal({
                           Zoom
                         </span>
                       </button>
+                    ) : showBackSourcePicker ? (
+                      <div
+                        className="rounded-xl border border-dashed p-2 space-y-1.5"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                      >
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <label
+                            className="tap-press cursor-pointer flex flex-col items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-semibold"
+                            style={{
+                              backgroundColor: "var(--bg-thumb)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            <Camera className="w-4 h-4" />
+                            <span>Camera</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                setShowBackSourcePicker(false);
+                                if (f) processCapturedBlob(f, "back");
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                          <label
+                            className="tap-press cursor-pointer flex flex-col items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-semibold"
+                            style={{
+                              backgroundColor: "var(--bg-thumb)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            <ImagePlus className="w-4 h-4" />
+                            <span>Gallery</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                setShowBackSourcePicker(false);
+                                if (f) processCapturedBlob(f, "back");
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowBackSourcePicker(false)}
+                          className="w-full text-[10px] font-medium py-0.5"
+                          style={{ color: "var(--text-secondary)" }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     ) : (
-                      <label
-                        className="cursor-pointer block py-4 text-center rounded-xl border border-dashed"
+                      <button
+                        type="button"
+                        onClick={() => setShowBackSourcePicker(true)}
+                        className="tap-press w-full py-4 text-center rounded-xl border border-dashed text-sm font-medium"
                         style={{
                           borderColor: "var(--border-subtle)",
                           color: "var(--text-secondary)",
                         }}
                       >
                         + Add Back
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) processCapturedBlob(f, "back");
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
+                      </button>
                     )}
                   </div>
                 </div>
