@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { ChevronRight, LayoutGrid, List, Search, Share2 } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle, isVoterIdDoc } from "@/components/SpatialCardArt";
@@ -415,7 +415,7 @@ export function VaultCategoriesView({
               >
                 <span
                   className="w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center text-white shrink-0"
-                  style={{ backgroundColor: p.color }}
+                  style={{ backgroundColor: p.color || "#6366f1" }}
                 >
                   {initial}
                 </span>
@@ -472,27 +472,8 @@ export function VaultCategoriesView({
       </section>
 
       {showingGroupedTable ? (
-        /* Grouped Table Format (Show All / Search) */
+        /* Grouped View (Show All / Search) */
         <section key="grouped-table" className="page-enter space-y-3.5">
-          <div className="flex items-center justify-between">
-            <span
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              All Cards • Grouped Table ({filteredDocs.length})
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setShowAllTable(false);
-                setSelectedCategoryId(null);
-                setSearchQuery("");
-              }}
-              className="text-xs font-semibold text-[#326AFD] hover:opacity-80"
-            >
-              ← Pockets
-            </button>
-          </div>
 
           {groupedSections.length === 0 ? (
             <div
@@ -536,13 +517,15 @@ export function VaultCategoriesView({
                     boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
                   }}
                 >
-                  {/* Heritage Hide Group Header Bar */}
+                  {/* Wallet Pass Group Header Bar */}
                   <div
-                    className="leather-sleeve px-4 py-2.5 text-white flex items-center justify-between"
-                    style={{ background: bucket.leatherBg }}
+                    className="px-4 py-3 text-white flex items-center justify-between"
+                    style={{
+                      background: getPassBg(bucket.id),
+                      borderBottom: "1px solid rgba(255,255,255,0.08)",
+                    }}
                   >
-                    <div className="leather-grain" />
-                    <div className="relative z-10 flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                       <span
                         className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: bucket.dot }}
@@ -551,12 +534,12 @@ export function VaultCategoriesView({
                         {bucket.title}
                       </span>
                     </div>
-                    <span className="relative z-10 text-[11px] font-semibold text-white/75">
+                    <span className="text-[11px] font-semibold text-white/75">
                       {items.length} card{items.length === 1 ? "" : "s"}
                     </span>
                   </div>
 
-                  {/* Grouped Rows (Option A: Branded Mini-Cards + 2-Line Layout + Owner Pill) */}
+                  {/* Grouped Rows (Option A: Branded Mini-Cards + 2-Line Layout) */}
                   <div>
                     {items.map((doc, idx) => {
                       const prof = profileMap.get(doc.profileId);
@@ -568,20 +551,23 @@ export function VaultCategoriesView({
                       const thumbStyle = getThumbStyle(doc, doc.type);
                       const badge = getStatusBadge(doc);
                       const miniCode = getMiniCardCode(doc);
+                      const isCopied = copiedDocId === doc.id;
 
                       return (
-                        <button
+                        <div
                           key={doc.id}
-                          type="button"
-                          onClick={() => onOpenDoc(doc)}
-                          className="tap-press w-full px-4 py-3.5 flex items-center justify-between gap-2.5 text-left"
+                          className="px-4 py-3.5 flex items-center justify-between gap-2.5"
                           style={
                             idx < items.length - 1
                               ? { borderBottom: "1px solid var(--border-subtle)" }
                               : undefined
                           }
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenDoc(doc)}
+                            className="tap-press flex items-center gap-3 min-w-0 text-left flex-1"
+                          >
                             <div
                               className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
                               style={{
@@ -631,23 +617,37 @@ export function VaultCategoriesView({
                                 {shownNum}
                               </div>
                             </div>
-                          </div>
+                          </button>
 
-                          <span
-                            className="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
-                            style={{
-                              backgroundColor: "var(--bg-thumb)",
-                              color: "var(--text-primary)",
-                              border: "1px solid var(--border-subtle)",
-                            }}
-                          >
+                          {effectiveProfileId !== "all" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyDoc(doc)}
+                              className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0"
+                              style={{
+                                backgroundColor: "var(--bg-thumb)",
+                                color: isCopied ? "#059669" : "var(--text-primary)",
+                              }}
+                            >
+                              {isCopied ? "Copied" : "Copy"}
+                            </button>
+                          ) : (
                             <span
-                              className="w-1.5 h-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: prof?.color || "#6366f1" }}
-                            />
-                            <span className="truncate max-w-[76px]">{profName}</span>
-                          </span>
-                        </button>
+                              className="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
+                              style={{
+                                backgroundColor: "var(--bg-thumb)",
+                                color: "var(--text-primary)",
+                                border: "1px solid var(--border-subtle)",
+                              }}
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: prof?.color || "#6366f1" }}
+                              />
+                              <span className="truncate max-w-[76px]">{profName}</span>
+                            </span>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -802,31 +802,17 @@ export function VaultCategoriesView({
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleCopyDoc(doc)}
-                      className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold"
-                      style={{
-                        backgroundColor: "var(--bg-thumb)",
-                        color: isCopied ? "#059669" : "var(--text-primary)",
-                      }}
-                    >
-                      {isCopied ? "Copied" : "Copy"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenDoc(doc)}
-                      aria-label={`Open ${doc.title}`}
-                      className="tap-press w-7 h-7 rounded-xl flex items-center justify-center"
-                      style={{
-                        backgroundColor: "var(--bg-thumb)",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyDoc(doc)}
+                    className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0"
+                    style={{
+                      backgroundColor: "var(--bg-thumb)",
+                      color: isCopied ? "#059669" : "var(--text-primary)",
+                    }}
+                  >
+                    {isCopied ? "Copied" : "Copy"}
+                  </button>
                 </div>
               );
             };
