@@ -36,6 +36,19 @@ function getThumbStyle(
   return getCardStyle(doc?.type || fallbackType);
 }
 
+function getPassBg(bucketId: string): string {
+  switch (bucketId) {
+    case "identity":
+      return "linear-gradient(145deg, #1b2d4f 0%, #10192b 100%)";
+    case "vehicles":
+      return "linear-gradient(145deg, #12382b 0%, #0b1f18 100%)";
+    case "finance":
+      return "linear-gradient(145deg, #2c1e4a 0%, #161026 100%)";
+    default:
+      return "linear-gradient(145deg, #103242 0%, #0a1b24 100%)";
+  }
+}
+
 function getDocTypeRank(doc: VaultDocument): number {
   switch (doc.type) {
     case "aadhaar":
@@ -640,19 +653,22 @@ export function VaultCategoriesView({
           )}
         </section>
       ) : selectedBucket ? (
-        /* Single Pocket Drill-Down View (Variant B: Compact Slips) */
-        <section key={selectedBucket.id} className="page-enter space-y-3">
+        /* Single Pocket Drill-Down View (Option B: Hero Morph + Staggered Rows) */
+        <section key={selectedBucket.id} className="space-y-3">
           <div
-            className="leather-sleeve rounded-[20px] px-4 py-3 text-white flex items-center justify-between"
-            style={{ background: selectedBucket.leatherBg }}
+            className="vault-hero-in rounded-[22px] px-4 py-3.5 text-white flex items-center justify-between"
+            style={{
+              background: getPassBg(selectedBucket.id),
+              border: "1px solid rgba(255,255,255,0.14)",
+              boxShadow: "0 12px 28px rgba(0, 0, 0, 0.35)",
+            }}
           >
-            <div className="leather-grain" />
-            <div className="relative z-10 flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: selectedBucket.dot }}
               />
-              <span className="text-sm font-bold truncate">
+              <span className="text-[15px] font-bold truncate">
                 {selectedBucket.title}
               </span>
               <span className="text-xs text-white/75 shrink-0">
@@ -662,7 +678,7 @@ export function VaultCategoriesView({
             <button
               type="button"
               onClick={() => setSelectedCategoryId(null)}
-              className="relative z-10 text-xs font-semibold text-white/90 bg-black/25 px-2.5 py-1 rounded-full shrink-0"
+              className="tap-press text-xs font-semibold text-white/95 bg-white/15 px-3 py-1 rounded-full shrink-0"
             >
               ← Pockets
             </button>
@@ -718,12 +734,13 @@ export function VaultCategoriesView({
               return (
                 <div
                   key={doc.id}
-                  className="px-4 py-3.5 flex items-center justify-between gap-2.5"
-                  style={
-                    idx < total - 1
+                  className="vault-row-stagger px-4 py-3.5 flex items-center justify-between gap-2.5"
+                  style={{
+                    animationDelay: `${Math.min(idx, 6) * 45}ms`,
+                    ...(idx < total - 1
                       ? { borderBottom: "1px solid var(--border-subtle)" }
-                      : undefined
-                  }
+                      : {}),
+                  }}
                 >
                   <button
                     type="button"
@@ -916,14 +933,7 @@ export function VaultCategoriesView({
             const visibleDocs = bucketDocs.slice(0, 3);
             const extraCount = bucketDocs.length - visibleDocs.length;
 
-            const passBg =
-              bucket.id === "identity"
-                ? "linear-gradient(145deg, #1b2d4f 0%, #10192b 100%)"
-                : bucket.id === "vehicles"
-                ? "linear-gradient(145deg, #12382b 0%, #0b1f18 100%)"
-                : bucket.id === "finance"
-                ? "linear-gradient(145deg, #2c1e4a 0%, #161026 100%)"
-                : "linear-gradient(145deg, #103242 0%, #0a1b24 100%)";
+            const passBg = getPassBg(bucket.id);
 
             return (
               <button
