@@ -773,7 +773,8 @@ export function DocumentDetailModal({
                 {/* Card Hero */}
                 <div className="flex justify-center">
                   <div
-                    className="w-full max-w-[332px] h-[192px] rounded-[20px]"
+                    key={revealed ? "card-rev" : "card-mask"}
+                    className="w-full max-w-[332px] h-[192px] rounded-[20px] vault-blur-reveal"
                     style={{ boxShadow: "var(--card-shadow)" }}
                   >
                     <SpatialCardArt
@@ -891,7 +892,14 @@ export function DocumentDetailModal({
                           <button
                             type="button"
                             onClick={() => copyField(field.value, field.label)}
-                            className="font-semibold text-right break-all hover:opacity-80"
+                            className={`font-semibold text-right break-all hover:opacity-80 ${
+                              field.sensitive ? "vault-blur-reveal" : ""
+                            }`}
+                            key={
+                              field.sensitive
+                                ? `${field.key}-${revealed ? "rev" : "mask"}`
+                                : undefined
+                            }
                           >
                             {shown || "—"}
                           </button>
