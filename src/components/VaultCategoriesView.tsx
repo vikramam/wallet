@@ -72,18 +72,11 @@ function getStatusBadge(doc: VaultDocument): {
       color: "#2563EB",
     };
   }
-  if (doc.ocrSource === "qr") {
+  if (doc.statusLabel && /check|review|due/i.test(doc.statusLabel)) {
     return {
-      label: "QR OK",
-      bg: "rgba(16, 185, 129, 0.14)",
-      color: "#059669",
-    };
-  }
-  if (doc.statusLabel) {
-    return {
-      label: doc.statusLabel,
-      bg: "rgba(59, 130, 246, 0.14)",
-      color: "#2563EB",
+      label: "Review",
+      bg: "rgba(245, 158, 11, 0.14)",
+      color: "#D97706",
     };
   }
   return null;
