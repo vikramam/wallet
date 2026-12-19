@@ -13,6 +13,7 @@ export interface DocVaultNativePlugin {
   recognizeImage(options: {
     base64: string;
   }): Promise<{ qrText: string | null; lines: string[] }>;
+  refreshDriveToken(): Promise<{ accessToken: string }>;
 }
 
 export const DocVaultNative =

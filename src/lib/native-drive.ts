@@ -2,6 +2,7 @@
 
 import { Capacitor } from "@capacitor/core";
 import { SocialLogin } from "@capgo/capacitor-social-login";
+import { DocVaultNative } from "./docvault-native";
 
 const DRIVE_BACKUP_NAME = "docvault-backup.docvault";
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
@@ -105,8 +106,24 @@ export async function signOutNativeDrive(): Promise<void> {
   }
 }
 
+async function silentRefreshNativeDrive(): Promise<string | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    const prev = getStoredAuth();
+    const { accessToken } = await DocVaultNative.refreshDriveToken();
+    if (accessToken) {
+      saveStoredAuth(accessToken, prev?.email ?? null);
+      return accessToken;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function findExistingBackup(
-  accessToken: string
+  accessToken: string,
+  allowRefresh = true
 ): Promise<DriveBackupInfo | null> {
   const q = encodeURIComponent(`name='${DRIVE_BACKUP_NAME}' and trashed=false`);
   const res = await fetch(
@@ -117,6 +134,12 @@ async function findExistingBackup(
     }
   );
   if (res.status === 401) {
+    if (allowRefresh) {
+      const fresh = await silentRefreshNativeDrive();
+      if (fresh) {
+        return findExistingBackup(fresh, false);
+      }
+    }
     clearStoredAuth();
     throw new Error("Google session expired. Please tap Connect again.");
   }
@@ -167,8 +190,9 @@ export async function uploadNativeDriveBackup(
     throw new Error("Please connect Google Drive first.");
   }
   const existing = await findExistingBackup(stored.token);
+  const freshAuth = getStoredAuth() || stored;
   const initHeaders: Record<string, string> = {
-    Authorization: `Bearer ${stored.token}`,
+    Authorization: `Bearer ${freshAuth.token}`,
     "X-Upload-Content-Type": "application/octet-stream",
     "X-Upload-Content-Length": String(blob.size),
   };
@@ -242,12 +266,13 @@ export async function downloadNativeDriveBackup(
   if (!existing) {
     throw new Error("No encrypted backup found in Google Drive.");
   }
+  const freshAuth = getStoredAuth() || stored;
   const knownTotal = existing.sizeBytes || 0;
 
   return new Promise<Uint8Array>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("GET", `${DRIVE_FILES_API}/${existing.id}?alt=media`);
-    xhr.setRequestHeader("Authorization", `Bearer ${stored.token}`);
+    xhr.setRequestHeader("Authorization", `Bearer ${freshAuth.token}`);
     xhr.responseType = "arraybuffer";
 
     xhr.onprogress = (ev) => {

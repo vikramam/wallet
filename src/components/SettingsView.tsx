@@ -33,6 +33,7 @@ import {
   updateScreenPrivacy,
 } from "@/lib/docvault-native";
 import {
+  DRIVE_ENVELOPE_PASSPHRASE,
   exportEncryptedBundle,
   importEncryptedBundle,
   previewEncryptedBundle,
@@ -166,6 +167,7 @@ export function SettingsView({
 
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
   const [driveVaultPass, setDriveVaultPass] = useState("");
+  const [needsLegacyDrivePin, setNeedsLegacyDrivePin] = useState(false);
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveProgress, setDriveProgress] = useState<number | null>(null);
   const [driveStage, setDriveStage] = useState<string>("");
@@ -217,18 +219,15 @@ export function SettingsView({
   }
 
   async function handleDriveUpload() {
-    if (driveVaultPass.trim().length < 4) {
-      setDriveErr("Enter your Vault PIN/Passphrase to seal the Drive backup.");
-      return;
-    }
     setDriveErr("");
+    setNeedsLegacyDrivePin(false);
     setDriveRestoreSummary(null);
     setDriveAction("backup");
     setDriveBusy(true);
     setDriveProgress(5);
     setDriveStage("Encrypting vault on-device...");
     try {
-      const bytes = await exportEncryptedBundle(vaultKey, driveVaultPass.trim(), {
+      const bytes = await exportEncryptedBundle(vaultKey, DRIVE_ENVELOPE_PASSPHRASE, {
         kind: "full_backup",
       });
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
@@ -261,12 +260,6 @@ export function SettingsView({
   }
 
   async function handleDriveRestore() {
-    if (driveVaultPass.trim().length < 4) {
-      setDriveErr(
-        "Enter the Vault PIN/Passphrase used when encrypting this backup."
-      );
-      return;
-    }
     setDriveErr("");
     setDriveRestoreSummary(null);
     setDriveAction("restore");
@@ -286,7 +279,21 @@ export function SettingsView({
       });
       setDriveProgress(80);
       setDriveStage("Decrypting backup...");
-      const preview = await previewEncryptedBundle(bytes, driveVaultPass.trim());
+      let preview;
+      try {
+        preview = await previewEncryptedBundle(bytes, DRIVE_ENVELOPE_PASSPHRASE);
+        setNeedsLegacyDrivePin(false);
+      } catch {
+        const legacyPass = driveVaultPass.trim();
+        if (legacyPass.length < 4) {
+          setNeedsLegacyDrivePin(true);
+          throw new Error(
+            "This older backup was encrypted with a PIN. Enter your previous backup PIN below and tap Restore."
+          );
+        }
+        preview = await previewEncryptedBundle(bytes, legacyPass);
+        setNeedsLegacyDrivePin(false);
+      }
       setDriveProgress(90);
       setDriveStage("Restoring documents & images...");
       const imported = await importEncryptedBundle(vaultKey, preview.payload, {
@@ -877,18 +884,20 @@ export function SettingsView({
                   </button>
                 </div>
 
-                <input
-                  type="password"
-                  value={driveVaultPass}
-                  onChange={(e) => setDriveVaultPass(e.target.value)}
-                  placeholder="Confirm Vault PIN to backup/restore"
-                  className="w-full px-3.5 py-2 rounded-xl text-xs focus:outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-thumb)",
-                    color: "var(--text-primary)",
-                    border: "1px solid var(--border-subtle)",
-                  }}
-                />
+                {needsLegacyDrivePin && (
+                  <input
+                    type="password"
+                    value={driveVaultPass}
+                    onChange={(e) => setDriveVaultPass(e.target.value)}
+                    placeholder="Enter previous backup PIN to restore"
+                    className="w-full px-3.5 py-2 rounded-xl text-xs focus:outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-thumb)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  />
+                )}
 
                 {driveProgress !== null && (
                   <div className="space-y-1.5">

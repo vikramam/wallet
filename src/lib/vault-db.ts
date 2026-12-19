@@ -504,6 +504,8 @@ export async function importEncryptedBundle(
   return { importedDocs, importedProfiles };
 }
 
+export const DRIVE_ENVELOPE_PASSPHRASE = "docvault-drive-appdata-v1";
+
 export async function restoreVaultFromDriveEnvelope(
   fileBytes: Uint8Array,
   passphrase: string

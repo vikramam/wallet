@@ -29,6 +29,7 @@ import type {
   VaultDocument,
 } from "@/types/vault";
 import {
+  DRIVE_ENVELOPE_PASSPHRASE,
   exportEncryptedBundle,
   importEncryptedBundle,
   previewEncryptedBundle,
@@ -229,14 +230,10 @@ export function FamilyBackupModal({
   }
 
   async function handleDriveUpload() {
-    if (driveVaultPass.trim().length < 4) {
-      setDriveErr("Enter your Vault PIN/Passphrase to seal the Drive backup.");
-      return;
-    }
     setDriveErr("");
     setDriveBusy(true);
     try {
-      const bytes = await exportEncryptedBundle(vaultKey, driveVaultPass.trim(), {
+      const bytes = await exportEncryptedBundle(vaultKey, DRIVE_ENVELOPE_PASSPHRASE, {
         kind: "full_backup",
       });
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
@@ -253,15 +250,22 @@ export function FamilyBackupModal({
   }
 
   async function handleDriveRestore() {
-    if (driveVaultPass.trim().length < 4) {
-      setDriveErr("Enter the Vault PIN/Passphrase used when encrypting this backup.");
-      return;
-    }
     setDriveErr("");
     setDriveBusy(true);
     try {
       const bytes = await downloadNativeDriveBackup();
-      const preview = await previewEncryptedBundle(bytes, driveVaultPass.trim());
+      let preview;
+      try {
+        preview = await previewEncryptedBundle(bytes, DRIVE_ENVELOPE_PASSPHRASE);
+      } catch {
+        const legacyPass = driveVaultPass.trim();
+        if (legacyPass.length < 4) {
+          throw new Error(
+            "This older backup was encrypted with a PIN. Enter your previous backup PIN below and tap Restore."
+          );
+        }
+        preview = await previewEncryptedBundle(bytes, legacyPass);
+      }
       const imported = await importEncryptedBundle(vaultKey, preview.payload, {
         replaceAll: false,
       });
@@ -802,21 +806,22 @@ export function FamilyBackupModal({
                       </button>
                     </div>
 
-                    <input
-                      type="password"
-                      value={driveVaultPass}
-                      onChange={(e) => setDriveVaultPass(e.target.value)}
-                      placeholder="Confirm Vault PIN/Passphrase to encrypt/decrypt"
-                      className="w-full px-3.5 py-2.5 rounded-full text-base font-medium focus:outline-none"
-                      style={{
-                        backgroundColor: "var(--bg-sheet)",
-                        color: "var(--text-primary)",
-                        border: "1px solid var(--border-subtle)",
-                      }}
-                    />
-
                     {driveErr && (
-                      <p className="text-xs text-[#EF4444] font-medium">{driveErr}</p>
+                      <>
+                        <input
+                          type="password"
+                          value={driveVaultPass}
+                          onChange={(e) => setDriveVaultPass(e.target.value)}
+                          placeholder="Enter previous backup PIN (if prompted)"
+                          className="w-full px-3.5 py-2.5 rounded-full text-base font-medium focus:outline-none"
+                          style={{
+                            backgroundColor: "var(--bg-sheet)",
+                            color: "var(--text-primary)",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        />
+                        <p className="text-xs text-[#EF4444] font-medium">{driveErr}</p>
+                      </>
                     )}
 
                     <div className="grid grid-cols-2 gap-2">

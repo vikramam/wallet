@@ -19,6 +19,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.Scope;
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.vision.barcode.BarcodeScanner;
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions;
@@ -217,5 +220,31 @@ public class DocVaultNativePlugin extends Plugin {
                 call.reject("ML Kit OCR failed: " + e.getMessage());
             }
         });
+    }
+
+    @PluginMethod
+    public void refreshDriveToken(PluginCall call) {
+        try {
+            List<Scope> scopes = new ArrayList<>();
+            scopes.add(new Scope("https://www.googleapis.com/auth/drive.appdata"));
+            AuthorizationRequest request = AuthorizationRequest.builder()
+                .setRequestedScopes(scopes)
+                .build();
+
+            Identity.getAuthorizationClient(getContext())
+                .authorize(request)
+                .addOnSuccessListener(result -> {
+                    if (!result.hasResolution() && result.getAccessToken() != null) {
+                        JSObject ret = new JSObject();
+                        ret.put("accessToken", result.getAccessToken());
+                        call.resolve(ret);
+                    } else {
+                        call.reject("Drive authorization requires user sign-in");
+                    }
+                })
+                .addOnFailureListener(e -> call.reject("Silent refresh failed: " + e.getMessage()));
+        } catch (Exception e) {
+            call.reject("Silent refresh error: " + e.getMessage());
+        }
     }
 }

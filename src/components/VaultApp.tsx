@@ -41,6 +41,7 @@ import type {
   VaultDocument,
 } from "@/types/vault";
 import {
+  DRIVE_ENVELOPE_PASSPHRASE,
   deleteDocument,
   deleteProfile,
   disableBiometricUnlock,
@@ -430,13 +431,21 @@ export function VaultApp() {
       notify("No Google Drive backup found yet");
       return;
     }
-    const pass = window.prompt(
-      "Enter the Vault PIN / Passphrase used to encrypt your Google Drive backup:"
-    );
-    if (!pass) return;
     try {
       const bytes = await downloadNativeDriveBackup();
-      const restored = await restoreVaultFromDriveEnvelope(bytes, pass);
+      let restored;
+      try {
+        restored = await restoreVaultFromDriveEnvelope(
+          bytes,
+          DRIVE_ENVELOPE_PASSPHRASE
+        );
+      } catch {
+        const pass = window.prompt(
+          "This older backup was encrypted with a PIN. Enter your previous backup PIN:"
+        );
+        if (!pass) return;
+        restored = await restoreVaultFromDriveEnvelope(bytes, pass);
+      }
       setInitialized(true);
       setVaultKey(restored.key);
       await refreshVault(restored.key);
