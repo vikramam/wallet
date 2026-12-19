@@ -30,6 +30,26 @@ export function formatAadhaarGroups(val: string): string {
   return val.trim();
 }
 
+export function formatVehicleReg(val: string): string {
+  const clean = val.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const stdMatch = clean.match(/^([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{1,4})$/);
+  if (stdMatch) {
+    return `${stdMatch[1]} ${stdMatch[2]} ${stdMatch[3]} ${stdMatch[4]}`;
+  }
+  const bhMatch = clean.match(/^(\d{2})(BH)(\d{4})([A-Z]{1,2})$/);
+  if (bhMatch) {
+    return `${bhMatch[1]} ${bhMatch[2]} ${bhMatch[3]} ${bhMatch[4]}`;
+  }
+  return val.trim();
+}
+
+export function formatDocDisplayNumber(type: string, val: string): string {
+  if (!val) return "";
+  if (type === "aadhaar") return formatAadhaarGroups(val);
+  if (type === "rc") return formatVehicleReg(val);
+  return val;
+}
+
 function maskKeepLast4(val: string, prefixChar = "X"): string {
   const clean = val.replace(/\s+/g, "");
   if (clean.length <= 4) return clean;
@@ -729,20 +749,22 @@ export function classifyAndExtractDocument(
       ? "FORM-23A"
       : "RTO Smart";
 
+    const formattedRegNo = regNo ? formatVehicleReg(regNo) : "";
+
     return {
       type: "rc",
       category: "vehicle",
       title: "Vehicle RC",
       issuer: authority || (regNo.startsWith("KA") ? "KARNATAKA RTO • PARIVAHAN" : "PARIVAHAN • REGISTRATION CERTIFICATE"),
       holderName: owner || "Vehicle Owner",
-      primaryNumber: regNo,
-      maskedNumber: regNo,
+      primaryNumber: formattedRegNo,
+      maskedNumber: formattedRegNo,
       expiryDate: validUpto || undefined,
       badge,
-      statusLabel: regNo ? "Verified" : "Check Number",
+      statusLabel: formattedRegNo ? "Verified" : "Check Number",
       ocrSource: "ocr",
       fields: [
-        { key: "reg_no", label: "Registration Number", value: regNo, confidence: regNo ? "checksum_ok" : "review" },
+        { key: "reg_no", label: "Registration Number", value: formattedRegNo, confidence: formattedRegNo ? "checksum_ok" : "review" },
         { key: "reg_date", label: "Date of Registration", value: regDate, confidence: regDate ? "checksum_ok" : "review" },
         { key: "valid_upto", label: "Validity", value: validUpto, confidence: validUpto ? "checksum_ok" : "review" },
         { key: "owner", label: "Owner Name", value: owner, confidence: owner ? "checksum_ok" : "review" },

@@ -2,7 +2,7 @@
 
 import React from "react";
 import type { DocType, VaultDocument } from "@/types/vault";
-import { detectCardNetwork, formatAadhaarGroups } from "@/lib/doc-parsers";
+import { detectCardNetwork, formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { detectBankTheme } from "@/lib/bank-themes";
 
 function findFieldVal(
@@ -202,10 +202,7 @@ export function SpatialCardArt({
   const rawDisplayNumber = revealed
     ? doc.primaryNumber || doc.maskedNumber
     : doc.maskedNumber || doc.primaryNumber;
-  const displayNumber =
-    doc.type === "aadhaar"
-      ? formatAadhaarGroups(rawDisplayNumber)
-      : rawDisplayNumber;
+  const displayNumber = formatDocDisplayNumber(doc.type, rawDisplayNumber);
 
   const aadhaarDob =
     doc.type === "aadhaar" ? findFieldVal(doc, ["dob"], /dob|birth/i) : "";
