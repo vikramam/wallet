@@ -1142,7 +1142,7 @@ export function VaultApp() {
                 }}
               >
                 {alertDoc.title}:{" "}
-                {alertDoc.expiryDate && /format ok|review/i.test(alertDoc.statusLabel)
+                {alertDoc.expiryDate
                   ? (() => {
                       const exp = parseExpiryDate(alertDoc.expiryDate);
                       if (!exp) return alertDoc.statusLabel;
