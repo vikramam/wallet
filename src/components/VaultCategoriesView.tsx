@@ -36,6 +36,29 @@ function getThumbStyle(
   return getCardStyle(doc?.type || fallbackType);
 }
 
+function getDocTypeRank(doc: VaultDocument): number {
+  switch (doc.type) {
+    case "aadhaar":
+      return 1;
+    case "pan":
+      return 2;
+    case "passport":
+      return 3;
+    case "other":
+      return isVoterIdDoc(doc) ? 4 : 5;
+    case "dl":
+      return 1;
+    case "rc":
+      return 2;
+    case "card":
+      return 1;
+    case "bank":
+      return 1;
+    default:
+      return 9;
+  }
+}
+
 function getMiniCardCode(doc: VaultDocument): string {
   if (isVoterIdDoc(doc)) return "EPIC";
   switch (doc.type) {
@@ -247,28 +270,48 @@ export function VaultCategoriesView({
     return documents.filter((d) => d.profileId === effectiveProfileId);
   }, [documents, effectiveProfileId]);
 
+  const profileOrderMap = useMemo(() => {
+    const ordered = [...profiles].sort((a, b) => {
+      if (a.relation === "Self" && b.relation !== "Self") return -1;
+      if (b.relation === "Self" && a.relation !== "Self") return 1;
+      return 0;
+    });
+    return new Map(ordered.map((p, idx) => [p.id, idx]));
+  }, [profiles]);
+
   const filteredDocs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return profileFilteredDocs.filter((doc) => {
-      if (selectedCategoryId && !showAllTable && !q) {
-        const bucket = CATEGORY_BUCKETS.find(
-          (b) => b.id === selectedCategoryId
-        );
-        if (bucket && !bucket.matchTypes.includes(doc.type)) return false;
-      }
-      if (!q) return true;
-      const pName = profileMap.get(doc.profileId)?.name || "";
-      const fieldText = doc.fields.map((f) => f.value).join(" ");
-      return `${doc.title} ${doc.holderName} ${doc.primaryNumber} ${doc.maskedNumber} ${doc.issuer} ${pName} ${fieldText}`
-        .toLowerCase()
-        .includes(q);
-    });
+    return profileFilteredDocs
+      .filter((doc) => {
+        if (selectedCategoryId && !showAllTable && !q) {
+          const bucket = CATEGORY_BUCKETS.find(
+            (b) => b.id === selectedCategoryId
+          );
+          if (bucket && !bucket.matchTypes.includes(doc.type)) return false;
+        }
+        if (!q) return true;
+        const pName = profileMap.get(doc.profileId)?.name || "";
+        const fieldText = doc.fields.map((f) => f.value).join(" ");
+        return `${doc.title} ${doc.holderName} ${doc.primaryNumber} ${doc.maskedNumber} ${doc.issuer} ${pName} ${fieldText}`
+          .toLowerCase()
+          .includes(q);
+      })
+      .sort((a, b) => {
+        const oa = profileOrderMap.get(a.profileId) ?? 999;
+        const ob = profileOrderMap.get(b.profileId) ?? 999;
+        if (oa !== ob) return oa - ob;
+        const ta = getDocTypeRank(a);
+        const tb = getDocTypeRank(b);
+        if (ta !== tb) return ta - tb;
+        return a.title.localeCompare(b.title);
+      });
   }, [
     profileFilteredDocs,
     selectedCategoryId,
     showAllTable,
     searchQuery,
     profileMap,
+    profileOrderMap,
   ]);
 
   const showingGroupedTable = showAllTable || Boolean(searchQuery.trim());
