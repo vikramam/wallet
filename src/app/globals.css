@@ -263,19 +263,34 @@ html[data-theme="dark"],
   animation: vaultRowStagger 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes vaultDeckFan {
+@keyframes vaultDeckGlideR {
   0% {
-    opacity: 0;
-    transform: translateY(20px) scale(0.95);
+    opacity: 0.86;
+    transform: translateX(12px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateX(0);
   }
 }
 
-.vault-deck-fan {
-  animation: vaultDeckFan 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+@keyframes vaultDeckGlideL {
+  0% {
+    opacity: 0.86;
+    transform: translateX(-12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.vault-deck-glide-r {
+  animation: vaultDeckGlideR 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vault-deck-glide-l {
+  animation: vaultDeckGlideL 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes vaultBlurReveal {
