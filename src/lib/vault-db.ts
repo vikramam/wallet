@@ -405,6 +405,7 @@ export async function importEncryptedBundle(
   }
 
   const existing = await loadVaultData(vaultKey);
+  const hasExistingSelf = existing.profiles.some((ep) => ep.relation === "Self");
   const existingProfileByName = new Map(
     existing.profiles.map((p) => [p.name.toLowerCase(), p])
   );
@@ -419,10 +420,15 @@ export async function importEncryptedBundle(
       targetId = matched.id;
     } else {
       targetId = `profile-${crypto.randomUUID().slice(0, 8)}`;
+      const incomingRel = payload.profiles[0]?.relation;
+      const safeRel: FamilyProfile["relation"] =
+        !options.replaceAll && hasExistingSelf && incomingRel === "Self"
+          ? "Other"
+          : incomingRel || "Other";
       await saveProfile(vaultKey, {
         id: targetId,
         name: cleanName,
-        relation: payload.profiles[0]?.relation || "Spouse",
+        relation: safeRel,
         createdAt: Date.now(),
       });
       importedProfiles++;
@@ -446,7 +452,11 @@ export async function importEncryptedBundle(
           !existing.profiles.some((ep) => ep.id === p.id)
             ? p.id
             : `profile-${crypto.randomUUID().slice(0, 8)}`;
-        const nextProfile = { ...p, id: newId };
+        const safeRel: FamilyProfile["relation"] =
+          !options.replaceAll && hasExistingSelf && p.relation === "Self"
+            ? "Other"
+            : p.relation;
+        const nextProfile = { ...p, id: newId, relation: safeRel };
         await saveProfile(vaultKey, nextProfile);
         existingProfileByName.set(nextProfile.name.toLowerCase(), nextProfile);
         profileIdMap.set(p.id, newId);

@@ -166,7 +166,7 @@ export function ProfileView({
     await onUpdateProfile({
       ...editingMember,
       name: memberEditName.trim(),
-      relation: editingMember.relation === "Self" ? "Self" : memberEditRelation,
+      relation: editingMember.id === primaryOwner?.id ? "Self" : memberEditRelation,
       color: memberEditColor,
       note: memberEditNote.trim() || undefined,
     });
@@ -784,7 +784,7 @@ export function ProfileView({
                   />
                 </div>
 
-                {editingMember.relation !== "Self" && (
+                {editingMember.id !== primaryOwner?.id && (
                   <div className="space-y-1.5">
                     <label
                       className="text-[11px] font-semibold"
