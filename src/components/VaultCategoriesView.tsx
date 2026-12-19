@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ChevronRight, LayoutGrid, List, Search, Share2 } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
-import { getCardStyle } from "@/components/SpatialCardArt";
+import { getCardStyle, isVoterIdDoc } from "@/components/SpatialCardArt";
 import { detectBankTheme } from "@/lib/bank-themes";
 import { formatDocDisplayNumber } from "@/lib/doc-parsers";
 
@@ -30,10 +30,14 @@ function getThumbStyle(
       .join(" ")}`;
     return getCardStyle("card", netText);
   }
+  if (doc && isVoterIdDoc(doc)) {
+    return getCardStyle(doc.type, undefined, true);
+  }
   return getCardStyle(doc?.type || fallbackType);
 }
 
 function getMiniCardCode(doc: VaultDocument): string {
+  if (isVoterIdDoc(doc)) return "EPIC";
   switch (doc.type) {
     case "aadhaar":
       return "UID";

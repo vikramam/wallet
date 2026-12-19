@@ -1063,19 +1063,30 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 7b. Voter ID (EPIC Card)
-  const epicMatch = upper.match(/\b([A-Z]{3}\d{7})\b/);
-  if (epicMatch || /ELECTION COMMISSION|ELECTOR'?S? PHOTO|EPIC\s*NO|VOTER\s*ID/.test(upper)) {
-    const epicNo = epicMatch?.[1] || "";
-    const name = pickBestLineAfterKeyword(lines, /^NAME\b/i);
-    const relation = pickBestLineAfterKeyword(lines, /FATHER|HUSBAND|MOTHER/i);
+  // 7b. Voter ID (EPIC Card — both classic & newer colored formats)
+  const epicMatch = upper.match(/\b([A-Z]{3}\s?\d{7})\b/);
+  if (
+    epicMatch ||
+    /ELECTION COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|EPIC\s*NO|VOTER\s*ID/.test(
+      upper
+    )
+  ) {
+    const epicNo = epicMatch ? epicMatch[1].replace(/\s+/g, "") : "";
+    const name = pickBestLineAfterKeyword(
+      lines,
+      /(?:ELECTOR'?S?\s*NAME|^NAME)\b/i
+    ).replace(/^[:\-\s]+/, "");
+    const relation = pickBestLineAfterKeyword(
+      lines,
+      /(?:FATHER'?S?|HUSBAND'?S?|MOTHER'?S?)\s*NAME\b|FATHER|HUSBAND|MOTHER/i
+    ).replace(/^[:\-\s]+/, "");
     const dob = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] || "";
     const gender = /FEMALE/i.test(fullText) ? "Female" : /MALE/i.test(fullText) ? "Male" : "";
 
     return {
       type: "other",
       category: "identity",
-      title: "Voter ID (EPIC)",
+      title: "Voter ID",
       issuer: "ELECTION COMMISSION OF INDIA",
       holderName: name || "Elector",
       primaryNumber: epicNo,
