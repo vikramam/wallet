@@ -108,13 +108,29 @@ export function getCategoryAccentColor(type: DocType): string {
   }
 }
 
+export function isVoterIdDoc(
+  doc: Pick<VaultDocument, "type" | "title" | "issuer" | "badge" | "primaryNumber">
+): boolean {
+  const text = `${doc.title} ${doc.issuer} ${doc.badge}`.toLowerCase();
+  if (/voter|epic|election\s*commission|elector/.test(text)) return true;
+  const cleanNum = (doc.primaryNumber || "").replace(/\s+/g, "");
+  return doc.type === "other" && /^[A-Z]{3}\d{7}$/i.test(cleanNum);
+}
+
 export function getCardStyle(
   type: DocType,
-  cardNetwork?: string
+  cardNetwork?: string,
+  isVoterId = false
 ): {
   bg: string;
   color: string;
 } {
+  if (isVoterId) {
+    return {
+      bg: "linear-gradient(135deg, #F0FDFA 0%, #CCFBF1 52%, #99F6E4 100%)",
+      color: "#0F172A",
+    };
+  }
   switch (type) {
     case "passport":
       return {
@@ -198,8 +214,9 @@ export function SpatialCardArt({
   cvvRevealed?: boolean;
   onToggleCvv?: () => void;
 }) {
+  const isVoter = isVoterIdDoc(doc);
   const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
-  const { bg, color } = getCardStyle(doc.type, cardNetwork);
+  const { bg, color } = getCardStyle(doc.type, cardNetwork, isVoter);
   const rawDisplayNumber = revealed
     ? doc.primaryNumber || doc.maskedNumber
     : doc.maskedNumber || doc.primaryNumber;
@@ -325,6 +342,8 @@ export function SpatialCardArt({
           style={
             bankTheme
               ? { backgroundColor: bankTheme.badgeBg, color: bankTheme.badgeColor }
+              : isVoter
+              ? { backgroundColor: "rgba(13, 148, 136, 0.14)", color: "#0F766E" }
               : doc.type === "aadhaar"
               ? { backgroundColor: "rgba(224, 62, 45, 0.12)", color: "#B91C1C" }
               : doc.type === "pan"
@@ -338,6 +357,8 @@ export function SpatialCardArt({
             ? bankAccType
             : doc.type === "passport"
             ? passportBadge
+            : isVoter
+            ? "EPIC"
             : doc.badge}
         </span>
       </div>
@@ -537,7 +558,49 @@ export function SpatialCardArt({
         </div>
       )}
 
-      {doc.type === "pan" && (
+      {isVoter && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold tracking-wide text-[#0F766E] uppercase truncate">
+                Election Commission of India
+              </div>
+              <div className="text-sm font-bold mt-0.5 uppercase truncate">
+                {doc.holderName}
+              </div>
+            </div>
+            {/* ECI Tricolor Ballot Mark */}
+            <div className="w-8 h-8 rounded-full bg-white/75 border border-[#0D9488]/30 flex items-center justify-center gap-0.5 shrink-0 shadow-xs">
+              <span className="w-1 h-3.5 rounded-full bg-[#FF9933]" />
+              <span className="w-1 h-3.5 rounded-full bg-[#1E3A8A]" />
+              <span className="w-1 h-3.5 rounded-full bg-[#138808]" />
+            </div>
+          </div>
+
+          <div className="flex items-end justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] text-[#0F766E] font-semibold">
+                Electors Photo Identity Card
+              </div>
+              <div className="font-mono text-base font-bold tracking-widest mt-0.5">
+                {displayNumber}
+              </div>
+            </div>
+            <div className="w-10 h-11 rounded-lg bg-[#FFFFFF]/85 border border-[#0D9488]/35 flex items-center justify-center shrink-0">
+              <svg
+                className="w-6 h-6 text-[#0F766E]"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="8.5" r="3.5" />
+                <path d="M5 20c0-3.2 3.1-5.5 7-5.5s7 2.3 7 5.5" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isVoter && doc.type === "pan" && (
         <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -694,7 +757,7 @@ export function SpatialCardArt({
         </div>
       )}
 
-      {doc.type === "other" && (
+      {!isVoter && doc.type === "other" && (
         <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
           <div className="text-xs opacity-75">{doc.holderName}</div>
           <div className="font-mono text-sm font-bold tracking-wider">
