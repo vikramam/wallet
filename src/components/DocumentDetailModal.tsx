@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
+  Eye,
+  EyeOff,
   Maximize2,
   Pencil,
   Plus,
@@ -802,9 +804,24 @@ export function DocumentDetailModal({
                     <button
                       type="button"
                       onClick={() => setRevealed((r) => !r)}
-                      className="text-xs font-semibold underline"
+                      className="tap-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
+                      style={{
+                        backgroundColor: "var(--bg-thumb)",
+                        color: "var(--text-primary)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
                     >
-                      {revealed ? "Mask #" : "Reveal #"}
+                      {revealed ? (
+                        <>
+                          <EyeOff className="w-3 h-3" />
+                          <span>Hide</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3 h-3" />
+                          <span>Show</span>
+                        </>
+                      )}
                     </button>
                   </div>
 
