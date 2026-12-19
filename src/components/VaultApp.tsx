@@ -46,7 +46,6 @@ import {
 } from "@/lib/vault-db";
 import { isWebAuthnSupported } from "@/lib/biometrics";
 import { parseExpiryDate } from "@/lib/expiry-date";
-import { createSampleDocuments } from "@/lib/sample-data";
 import { SpatialCardStack } from "@/components/SpatialCardStack";
 import { VaultCategoriesView } from "@/components/VaultCategoriesView";
 import { LockGate } from "@/components/LockGate";
@@ -447,17 +446,6 @@ export function VaultApp() {
     } catch (err) {
       notify(err instanceof Error ? err.message : "Failed to restore backup");
     }
-  }
-
-  async function handleLoadSampleCards() {
-    if (!vaultKey) return;
-    const targetProfileId = profiles[0]?.id || "profile-self";
-    const samples = createSampleDocuments(targetProfileId);
-    for (const sample of samples) {
-      await saveDocument(vaultKey, sample);
-    }
-    await refreshVault(vaultKey);
-    notify("Loaded 6 sample ID cards");
   }
 
   function toggleTheme() {
@@ -1101,30 +1089,17 @@ export function VaultApp() {
                 >
                   + Scan First Document
                 </button>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={handleLoadSampleCards}
-                    className="tap-press py-2.5 rounded-full text-xs font-semibold"
-                    style={{
-                      backgroundColor: "var(--bg-thumb)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    Load Samples
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("profile")}
-                    className="tap-press py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1"
-                    style={{
-                      backgroundColor: "var(--bg-thumb)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <Upload className="w-3.5 h-3.5" /> Import File
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("profile")}
+                  className="tap-press w-full py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-1"
+                  style={{
+                    backgroundColor: "var(--bg-thumb)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <Upload className="w-3.5 h-3.5" /> Import File
+                </button>
               </div>
             </section>
           )}
