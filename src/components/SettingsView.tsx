@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Cloud,
+  Compass,
   Download,
   FileOutput,
   Fingerprint,
@@ -1028,6 +1029,32 @@ export function SettingsView({
                   style={{ color: "var(--text-secondary)" }}
                 >
                   Export encrypted .docvault file
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+
+          {/* App Tour */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("docvault-replay-tour"))}
+            className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-[#326AFD] flex items-center justify-center shrink-0">
+                <Compass className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">App Walkthrough</div>
+                <div
+                  className="text-[11px] leading-snug"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Replay the 5-step feature tour
                 </div>
               </div>
             </div>
