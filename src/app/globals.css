@@ -233,6 +233,36 @@ html[data-theme="dark"],
   animation: lightboxZoomOut 180ms ease-in forwards;
 }
 
+@keyframes vaultHeroIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vaultRowStagger {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vault-hero-in {
+  animation: vaultHeroIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vault-row-stagger {
+  animation: vaultRowStagger 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* DocVault. Launch Splash Animations */
 @keyframes splashPopIn {
   from {
