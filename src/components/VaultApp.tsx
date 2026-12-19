@@ -7,6 +7,7 @@ import {
   downloadNativeDriveBackup,
   getNativeDriveStatus,
   signInNativeDrive,
+  uploadNativeDriveBackup,
 } from "@/lib/native-drive";
 import {
   DocVaultNative,
@@ -46,6 +47,7 @@ import {
   deleteProfile,
   disableBiometricUnlock,
   enableBiometricUnlock,
+  exportEncryptedBundle,
   hasBiometricUnlock,
   initializeVault,
   isVaultInitialized,
@@ -205,6 +207,57 @@ export function VaultApp() {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
     };
   }, []);
+
+  const autoSyncBusyRef = useRef(false);
+
+  // Background Auto-Sync to Google Drive when enabled
+  useEffect(() => {
+    if (!vaultKey || documents.length === 0) return;
+
+    const rev = `${profiles
+      .map((p) => `${p.id}:${p.name}:${p.relation}`)
+      .join("|")}::${documents
+      .map((d) => `${d.id}:${d.profileId}:${d.updatedAt}`)
+      .join("|")}`;
+
+    const runAutoSync = async () => {
+      if (autoSyncBusyRef.current) return;
+      if (localStorage.getItem("docvault-drive-autosync") !== "true") return;
+      if (localStorage.getItem("docvault-drive-last-rev") === rev) return;
+      autoSyncBusyRef.current = true;
+      try {
+        const status = await getNativeDriveStatus();
+        if (!status.configured || !status.signedIn) return;
+        const bytes = await exportEncryptedBundle(
+          vaultKey,
+          DRIVE_ENVELOPE_PASSPHRASE,
+          { kind: "full_backup" }
+        );
+        const blob = new Blob([bytes.buffer as ArrayBuffer], {
+          type: "application/octet-stream",
+        });
+        await uploadNativeDriveBackup(blob);
+        localStorage.setItem("docvault-drive-last-rev", rev);
+      } catch {
+        // Silent background retry on next change/launch
+      } finally {
+        autoSyncBusyRef.current = false;
+      }
+    };
+
+    const timer = setTimeout(() => {
+      void runAutoSync();
+    }, 2500);
+
+    const onToggle = () => {
+      void runAutoSync();
+    };
+    window.addEventListener("docvault-autosync-changed", onToggle);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("docvault-autosync-changed", onToggle);
+    };
+  }, [vaultKey, documents, profiles]);
 
   // Handle Android hardware/gesture Back button inside SPA/TWA instead of exiting immediately
   useEffect(() => {
