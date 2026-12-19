@@ -18,6 +18,7 @@ import {
 import type { ExtractedField, FamilyProfile, VaultDocument } from "@/types/vault";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
 import { deriveMaskedNumber, formatDocDisplayNumber } from "@/lib/doc-parsers";
+import { detectDateFieldMode, SmartDateInput } from "@/components/SmartDateInput";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 
@@ -526,12 +527,11 @@ export function DocumentDetailModal({
                     <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
                       Expiry
                     </label>
-                    <input
-                      type="text"
-                      placeholder="DD/MM/YYYY"
+                    <SmartDateInput
+                      mode={doc.type === "card" ? "mmyy" : "full"}
                       value={editExpiry}
-                      onChange={(e) => setEditExpiry(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold"
+                      onChange={setEditExpiry}
+                      className="w-full px-2.5 py-2 rounded-xl text-xs font-semibold focus:outline-none"
                       style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
                     />
                   </div>
@@ -706,12 +706,13 @@ export function DocumentDetailModal({
                           Remove
                         </button>
                       </div>
-                      <input
-                        type="text"
-                        placeholder={`Enter ${field.label}`}
-                        value={field.value}
-                        onChange={(e) => {
-                          const val = e.target.value;
+                      {(() => {
+                        const dateMode = detectDateFieldMode(
+                          field.key,
+                          field.label,
+                          doc.type
+                        );
+                        const handleFieldChange = (val: string) => {
                           const next = [...editFields];
                           next[idx] = { ...field, value: val };
                           setEditFields(next);
@@ -722,16 +723,39 @@ export function DocumentDetailModal({
                           ) {
                             setEditPrimary(val);
                           }
-                          if (field.key === "expiry" || field.key === "valid_till") {
+                          if (
+                            field.key === "expiry" ||
+                            field.key === "valid_till" ||
+                            field.key === "valid_upto"
+                          ) {
                             setEditExpiry(val);
                           }
-                        }}
-                        className="w-full px-2.5 py-2 rounded-xl text-sm font-medium"
-                        style={{
-                          backgroundColor: "var(--bg-sheet)",
-                          color: "var(--text-primary)",
-                        }}
-                      />
+                        };
+                        return dateMode ? (
+                          <SmartDateInput
+                            mode={dateMode}
+                            value={field.value}
+                            onChange={handleFieldChange}
+                            className="w-full px-2.5 py-2 rounded-xl text-sm font-medium focus:outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "var(--text-primary)",
+                            }}
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            placeholder={`Enter ${field.label}`}
+                            value={field.value}
+                            onChange={(e) => handleFieldChange(e.target.value)}
+                            className="w-full px-2.5 py-2 rounded-xl text-sm font-medium"
+                            style={{
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "var(--text-primary)",
+                            }}
+                          />
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>
