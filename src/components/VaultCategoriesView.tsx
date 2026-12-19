@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Search, Share2 } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle } from "@/components/SpatialCardArt";
@@ -30,6 +30,33 @@ function getThumbStyle(
     return getCardStyle("card", netText);
   }
   return getCardStyle(doc?.type || fallbackType);
+}
+
+function getMiniCardCode(doc: VaultDocument): string {
+  switch (doc.type) {
+    case "aadhaar":
+      return "UID";
+    case "pan":
+      return "PAN";
+    case "passport":
+      return "PP";
+    case "dl":
+      return "DL";
+    case "rc":
+      return "RC";
+    case "bank":
+      return "BANK";
+    case "card": {
+      const netText = `${doc.badge} ${doc.title} ${doc.issuer}`.toLowerCase();
+      if (netText.includes("visa")) return "VISA";
+      if (netText.includes("master")) return "MC";
+      if (netText.includes("rupay")) return "RUPAY";
+      if (netText.includes("amex")) return "AMEX";
+      return "CARD";
+    }
+    default:
+      return "ID";
+  }
 }
 
 function getStatusBadge(doc: VaultDocument): {
@@ -599,19 +626,18 @@ export function VaultCategoriesView({
               "#334155",
             ];
             const renderPocketRow = (doc: VaultDocument, idx: number, total: number) => {
-              const profName = profileMap.get(doc.profileId)?.name;
               const shownNum = revealIds
                 ? doc.primaryNumber || doc.maskedNumber
                 : doc.maskedNumber || doc.primaryNumber;
               const thumbStyle = getThumbStyle(doc, doc.type);
               const badge = getStatusBadge(doc);
-              const subtitle = getGlanceSubtitle(doc, profName);
+              const miniCode = getMiniCardCode(doc);
               const isCopied = copiedDocId === doc.id;
 
               return (
                 <div
                   key={doc.id}
-                  className="px-4 py-3.5 flex items-center justify-between gap-3"
+                  className="px-4 py-3.5 flex items-center justify-between gap-2.5"
                   style={
                     idx < total - 1
                       ? { borderBottom: "1px solid var(--border-subtle)" }
@@ -624,12 +650,27 @@ export function VaultCategoriesView({
                     className="flex items-center gap-3 min-w-0 text-left flex-1"
                   >
                     <div
-                      className="w-11 h-8 rounded-lg shadow-sm shrink-0"
+                      className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
                       style={{
                         background: thumbStyle.bg,
+                        color: thumbStyle.color,
                         border: "1px solid var(--border-subtle)",
                       }}
-                    />
+                    >
+                      {doc.type === "aadhaar" && (
+                        <div
+                          className="absolute top-0 left-0 right-0 h-[2.5px]"
+                          style={{
+                            background:
+                              "linear-gradient(90deg, #ff9933 33%, #ffffff 33% 66%, #138808 66%)",
+                          }}
+                        />
+                      )}
+                      <span className="text-[8px] font-extrabold tracking-wider uppercase leading-none opacity-95 mt-0.5">
+                        {miniCode}
+                      </span>
+                      <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
+                    </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span
@@ -651,33 +692,39 @@ export function VaultCategoriesView({
                         )}
                       </div>
                       <div
-                        className="text-[11px] font-mono truncate mt-0.5"
+                        className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
                         style={{ color: "var(--text-primary)" }}
                       >
                         {shownNum}
                       </div>
-                      {subtitle && (
-                        <div
-                          className="text-[11px] truncate mt-0.5"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
-                          {subtitle}
-                        </div>
-                      )}
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleCopyDoc(doc)}
-                    className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0"
-                    style={{
-                      backgroundColor: "var(--bg-thumb)",
-                      color: isCopied ? "#059669" : "var(--text-primary)",
-                    }}
-                  >
-                    {isCopied ? "Copied" : "Copy"}
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyDoc(doc)}
+                      className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--bg-thumb)",
+                        color: isCopied ? "#059669" : "var(--text-primary)",
+                      }}
+                    >
+                      {isCopied ? "Copied" : "Copy"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenDoc(doc)}
+                      aria-label={`Open ${doc.title}`}
+                      className="tap-press w-7 h-7 rounded-xl flex items-center justify-center"
+                      style={{
+                        backgroundColor: "var(--bg-thumb)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               );
             };
