@@ -83,7 +83,6 @@ interface BeforeInstallPromptEvent extends Event {
 type HomeCategoryId =
   | "all"
   | "identity"
-  | "travel"
   | "vehicle"
   | "cards"
   | "bank";
@@ -99,9 +98,8 @@ const HOME_CATEGORIES: Array<{
     id: "identity",
     label: "Identity",
     dot: "#2563EB",
-    matchTypes: ["aadhaar", "pan", "other"],
+    matchTypes: ["aadhaar", "pan", "passport", "other"],
   },
-  { id: "travel", label: "Travel", dot: "#4F46E5", matchTypes: ["passport"] },
   { id: "vehicle", label: "Vehicle", dot: "#059669", matchTypes: ["dl", "rc"] },
   { id: "cards", label: "Cards", dot: "#7C3AED", matchTypes: ["card"] },
   { id: "bank", label: "Bank", dot: "#0891B2", matchTypes: ["bank"] },
