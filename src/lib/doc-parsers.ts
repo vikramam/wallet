@@ -376,11 +376,19 @@ export function classifyAndExtractDocument(
   }
 
   // 3. PAN Card check (Old, New & PAN 2.0)
+  // Guard against Voter ID (EPIC) false positives such as "COMMISSION" -> "COMMI5510N"
+  const looksLikeVoterId =
+    preferredType !== "pan" &&
+    /ELECTION\s*COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|VOTER\s*ID|\bEPIC\b/.test(
+      upper
+    ) &&
+    !/INCOME\s*TAX|PERMANENT ACCOUNT/.test(upper);
   const panFound = findPanNumber(upper);
   if (
-    panFound ||
-    preferredType === "pan" ||
-    /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper)
+    !looksLikeVoterId &&
+    (panFound ||
+      preferredType === "pan" ||
+      /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper))
   ) {
     const pan = panFound;
 
