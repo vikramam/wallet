@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CloudDownload,
   Fingerprint,
@@ -39,6 +39,28 @@ export function LockGate({
   const [ownerName, setOwnerName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const autoPromptedRef = useRef(false);
+
+  // Auto-trigger biometric prompt once when LockGate opens with biometrics enabled
+  useEffect(() => {
+    if (!initialized || !biometricEnabled || !onUnlockBiometrics) return;
+    if (autoPromptedRef.current) return;
+    autoPromptedRef.current = true;
+
+    const timer = window.setTimeout(async () => {
+      setBusy(true);
+      try {
+        await onUnlockBiometrics();
+      } catch {
+        // Silent fallback on cancel or browser user-gesture restriction;
+        // user can tap the biometric button or enter PIN below.
+      } finally {
+        setBusy(false);
+      }
+    }, 180);
+
+    return () => window.clearTimeout(timer);
+  }, [initialized, biometricEnabled, onUnlockBiometrics]);
 
   // Lock root html/body scroll while LockGate is mounted (prevents iOS Safari/PWA rubber-band scroll)
   useEffect(() => {
