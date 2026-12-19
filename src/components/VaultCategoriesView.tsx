@@ -158,16 +158,9 @@ const CATEGORY_BUCKETS: CategoryBucket[] = [
   {
     id: "identity",
     title: "Identity & Tax",
-    matchTypes: ["aadhaar", "pan", "other"],
+    matchTypes: ["aadhaar", "pan", "passport", "other"],
     dot: "#60A5FA",
     leatherBg: "linear-gradient(155deg, #24354F 0%, #172336 100%)",
-  },
-  {
-    id: "travel",
-    title: "Travel",
-    matchTypes: ["passport"],
-    dot: "#FDA4AF",
-    leatherBg: "linear-gradient(155deg, #52242F 0%, #38161E 100%)",
   },
   {
     id: "vehicles",
