@@ -144,6 +144,22 @@ export function VaultApp() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vaultBackHandlerRef = useRef<(() => boolean) | null>(null);
   const ignoringPopRef = useRef(false);
+  const deckSectionRef = useRef<HTMLElement | null>(null);
+  const prevCatIdxRef = useRef<number>(0);
+
+  useEffect(() => {
+    const nextIdx = HOME_CATEGORIES.findIndex((c) => c.id === activeCategory);
+    const dirClass =
+      nextIdx >= prevCatIdxRef.current
+        ? "vault-deck-glide-r"
+        : "vault-deck-glide-l";
+    prevCatIdxRef.current = nextIdx >= 0 ? nextIdx : 0;
+    const el = deckSectionRef.current;
+    if (!el) return;
+    el.classList.remove("vault-deck-glide-r", "vault-deck-glide-l");
+    void el.offsetWidth;
+    el.classList.add(dirClass);
+  }, [activeCategory, activeProfileId]);
   const backStateRef = useRef({
     selectedDoc: null as VaultDocument | null,
     scannerOpen: false,
@@ -1110,10 +1126,7 @@ export function VaultApp() {
 
           {/* Centerpiece: 3D Spatial Card Stack / Dropped List OR Empty Onboarding */}
           {homeDocs.length > 0 ? (
-            <section
-              key={`${activeCategory}-${activeProfileId}`}
-              className="vault-deck-fan"
-            >
+            <section ref={deckSectionRef}>
               <SpatialCardStack
                 documents={homeDocs}
                 profiles={profiles}
