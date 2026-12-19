@@ -111,7 +111,6 @@ export function VaultApp() {
   const homeSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [fabMenuOpen, setFabMenuOpen] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
 
@@ -1283,75 +1282,6 @@ export function VaultApp() {
       )}
       </div>
 
-        {/* FAB Quick-Action Menu (#4: A Spring Fan + x) */}
-        {fabMenuOpen && (
-          <>
-            <div
-              onClick={() => setFabMenuOpen(false)}
-              className="fixed inset-0 z-30 bg-black/50 backdrop-blur-[2px] modal-backdrop-in"
-            />
-            <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,360px)] flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setFabMenuOpen(false);
-                  setScannerOpen(true);
-                }}
-                className="vault-fab-pop tap-press w-full px-4 py-3 rounded-2xl flex items-center gap-3 text-sm font-bold shadow-xl"
-                style={{
-                  animationDelay: "80ms",
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              >
-                <span className="w-8 h-8 rounded-xl bg-[#326AFD]/15 text-[#326AFD] flex items-center justify-center shrink-0">
-                  <Plus className="w-4 h-4" />
-                </span>
-                <span>Scan Document (OCR / QR)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFabMenuOpen(false);
-                  setScannerOpen(true);
-                }}
-                className="vault-fab-pop tap-press w-full px-4 py-3 rounded-2xl flex items-center gap-3 text-sm font-bold shadow-xl"
-                style={{
-                  animationDelay: "40ms",
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              >
-                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" />
-                </span>
-                <span>Manual Card Entry</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFabMenuOpen(false);
-                  setActiveTab("profile");
-                }}
-                className="vault-fab-pop tap-press w-full px-4 py-3 rounded-2xl flex items-center gap-3 text-sm font-bold shadow-xl"
-                style={{
-                  animationDelay: "0ms",
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              >
-                <span className="w-8 h-8 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center shrink-0">
-                  <Upload className="w-4 h-4" />
-                </span>
-                <span>Import .docvault File</span>
-              </button>
-            </div>
-          </>
-        )}
-
       {/* Modern 5-Slot Floating Bottom Pill Dock (Home | Vault | Center + Pill | Profile | Settings) */}
       <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-1.75rem)] max-w-[420px] z-30">
         <nav
@@ -1365,10 +1295,7 @@ export function VaultApp() {
         >
           <button
             type="button"
-            onClick={() => {
-              setFabMenuOpen(false);
-              setActiveTab("home");
-            }}
+            onClick={() => setActiveTab("home")}
             className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
               color:
@@ -1389,10 +1316,7 @@ export function VaultApp() {
           <button
             type="button"
             data-tour="vault"
-            onClick={() => {
-              setFabMenuOpen(false);
-              setActiveTab("vault");
-            }}
+            onClick={() => setActiveTab("vault")}
             className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
               color:
@@ -1415,30 +1339,18 @@ export function VaultApp() {
             <button
               type="button"
               data-tour="fab"
-              onClick={() => setFabMenuOpen((v) => !v)}
+              onClick={() => setScannerOpen(true)}
               aria-label="Scan or Add Document"
-              className={`tap-press w-12 h-10 rounded-full flex items-center justify-center shadow-md transition-all duration-200 ${
-                fabMenuOpen
-                  ? "bg-[#326AFD] text-white"
-                  : "bg-white text-[#0F1115]"
-              }`}
+              className="tap-press w-12 h-10 rounded-full bg-white text-[#0F1115] flex items-center justify-center shadow-md"
             >
-              <Plus
-                className={`w-5 h-5 transition-transform duration-200 ${
-                  fabMenuOpen ? "rotate-45" : ""
-                }`}
-                strokeWidth={2.5}
-              />
+              <Plus className="w-5 h-5" strokeWidth={2.5} />
             </button>
           </div>
 
           <button
             type="button"
             data-tour="profile"
-            onClick={() => {
-              setFabMenuOpen(false);
-              setActiveTab("profile");
-            }}
+            onClick={() => setActiveTab("profile")}
             className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
               color:
@@ -1459,10 +1371,7 @@ export function VaultApp() {
           <button
             type="button"
             data-tour="settings"
-            onClick={() => {
-              setFabMenuOpen(false);
-              setActiveTab("settings");
-            }}
+            onClick={() => setActiveTab("settings")}
             className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
               color:
