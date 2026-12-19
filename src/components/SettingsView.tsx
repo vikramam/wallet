@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Clock,
   Cloud,
+  Compass,
   Download,
   FileOutput,
   Fingerprint,
@@ -20,6 +21,7 @@ import {
   LogIn,
   LogOut,
   Moon,
+  RefreshCw,
   Shield,
   Sun,
   Upload,
@@ -39,6 +41,11 @@ import {
   previewEncryptedBundle,
 } from "@/lib/vault-db";
 import { shareOrDownloadFile } from "@/lib/pdf-share";
+import {
+  AppUpdateSheet,
+  type AvailableApkUpdate,
+  checkForApkUpdate,
+} from "@/components/AppUpdateSheet";
 
 interface DriveStatus {
   configured: boolean;
@@ -187,6 +194,8 @@ export function SettingsView({
   const [backupPass, setBackupPass] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupErr, setBackupErr] = useState("");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [manualUpdate, setManualUpdate] = useState<AvailableApkUpdate | null>(null);
 
   useEffect(() => {
     fetchDriveStatus();
@@ -1098,8 +1107,88 @@ export function SettingsView({
               style={{ color: "var(--text-secondary)" }}
             />
           </button>
+
+          {/* App Tour */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("docvault-replay-tour"))}
+            className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-[#326AFD] flex items-center justify-center shrink-0">
+                <Compass className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">App Walkthrough</div>
+                <div
+                  className="text-[11px] leading-snug"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Replay the 5-step feature tour
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+
+          {/* Check for APK Updates */}
+          {isNativeAndroid() && (
+            <button
+              type="button"
+              disabled={checkingUpdate}
+              onClick={async () => {
+                setCheckingUpdate(true);
+                try {
+                  const res = await checkForApkUpdate(true);
+                  if (res.update) {
+                    setManualUpdate(res.update);
+                  } else {
+                    onNotify(
+                      `You're on the latest version (v${res.currentVersion || "1.0"})`
+                    );
+                  }
+                } catch {
+                  onNotify("Could not check for updates right now");
+                } finally {
+                  setCheckingUpdate(false);
+                }
+              }}
+              className="tap-press w-full px-4 py-3 flex items-center justify-between text-left disabled:opacity-60"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-[#10B981] flex items-center justify-center shrink-0">
+                  <RefreshCw
+                    className={`w-4 h-4 ${checkingUpdate ? "animate-spin" : ""}`}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">Check for Updates</div>
+                  <div
+                    className="text-[11px] leading-snug"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {checkingUpdate
+                      ? "Checking GitHub Releases..."
+                      : "Download latest signed Android APK"}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight
+                className="w-4 h-4 shrink-0"
+                style={{ color: "var(--text-secondary)" }}
+              />
+            </button>
+          )}
         </div>
       </section>
+
+      <AppUpdateSheet
+        update={manualUpdate}
+        onLater={() => setManualUpdate(null)}
+      />
 
       <p
         className="text-center text-[11px] pt-1"

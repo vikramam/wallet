@@ -68,6 +68,12 @@ import { ScannerModal } from "@/components/ScannerModal";
 import { DocumentDetailModal } from "@/components/DocumentDetailModal";
 import { ProfileView } from "@/components/ProfileView";
 import { SettingsView } from "@/components/SettingsView";
+import { SpotlightTour, TOUR_SEEN_KEY } from "@/components/SpotlightTour";
+import {
+  AppUpdateSheet,
+  type AvailableApkUpdate,
+  checkForApkUpdate,
+} from "@/components/AppUpdateSheet";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -209,6 +215,38 @@ export function VaultApp() {
   }, []);
 
   const autoSyncBusyRef = useRef(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [apkUpdate, setApkUpdate] = useState<AvailableApkUpdate | null>(null);
+
+  // Check for newer GitHub Release APK once on launch (only when online on Android)
+  useEffect(() => {
+    void checkForApkUpdate(false)
+      .then((res) => {
+        if (res.update) setApkUpdate(res.update);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Show first-time 5-step Spotlight Tour once after unlocking, or when replayed from Settings
+  useEffect(() => {
+    if (!vaultKey) return;
+    if (localStorage.getItem(TOUR_SEEN_KEY) !== "true") {
+      const t = setTimeout(() => {
+        setActiveTab("home");
+        setTourOpen(true);
+      }, 450);
+      return () => clearTimeout(t);
+    }
+  }, [vaultKey]);
+
+  useEffect(() => {
+    const onReplay = () => {
+      setActiveTab("home");
+      setTimeout(() => setTourOpen(true), 120);
+    };
+    window.addEventListener("docvault-replay-tour", onReplay);
+    return () => window.removeEventListener("docvault-replay-tour", onReplay);
+  }, []);
 
   // Background Auto-Sync to Google Drive when enabled
   useEffect(() => {
@@ -725,6 +763,7 @@ export function VaultApp() {
           {/* Cleaner Top Utility Capsule */}
           {activeTab === "home" ? (
             <div
+              data-tour="capsule"
               className="inline-flex items-center p-1 rounded-full gap-0.5 mb-0.5 shrink-0"
               style={{
                 backgroundColor: "var(--bg-card)",
@@ -1333,6 +1372,7 @@ export function VaultApp() {
 
           <button
             type="button"
+            data-tour="vault"
             onClick={() => setActiveTab("vault")}
             className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
@@ -1351,6 +1391,7 @@ export function VaultApp() {
           <div className="flex items-center justify-center">
             <button
               type="button"
+              data-tour="fab"
               onClick={() => setScannerOpen(true)}
               aria-label="Scan or Add Document"
               className="tap-press w-12 h-10 rounded-full bg-white text-[#0F1115] flex items-center justify-center shadow-md"
@@ -1361,6 +1402,7 @@ export function VaultApp() {
 
           <button
             type="button"
+            data-tour="profile"
             onClick={() => setActiveTab("profile")}
             className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
@@ -1377,6 +1419,7 @@ export function VaultApp() {
 
           <button
             type="button"
+            data-tour="settings"
             onClick={() => setActiveTab("settings")}
             className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition"
             style={{
@@ -1450,6 +1493,10 @@ export function VaultApp() {
           onNotify={notify}
         />
       )}
+
+      <SpotlightTour open={tourOpen} onClose={() => setTourOpen(false)} />
+
+      <AppUpdateSheet update={apkUpdate} onLater={() => setApkUpdate(null)} />
 
       {/* Toast */}
       {toast && (
