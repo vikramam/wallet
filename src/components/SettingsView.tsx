@@ -145,6 +145,10 @@ export function SettingsView({
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
   const [driveVaultPass, setDriveVaultPass] = useState("");
   const [needsLegacyDrivePin, setNeedsLegacyDrivePin] = useState(false);
+  const [driveAutoSync, setDriveAutoSync] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("docvault-drive-autosync") === "true";
+  });
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveProgress, setDriveProgress] = useState<number | null>(null);
   const [driveStage, setDriveStage] = useState<string>("");
@@ -864,6 +868,55 @@ export function SettingsView({
                     {driveErr}
                   </p>
                 )}
+
+                <div
+                  className="flex items-center justify-between gap-2 pt-1 pb-0.5"
+                  style={{ borderTop: "1px solid var(--border-subtle)" }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">
+                      Auto-Sync to Drive
+                    </div>
+                    <div
+                      className="text-[11px] leading-snug"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Back up changes automatically in background
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={driveAutoSync}
+                    onClick={() => {
+                      const next = !driveAutoSync;
+                      setDriveAutoSync(next);
+                      localStorage.setItem(
+                        "docvault-drive-autosync",
+                        next ? "true" : "false"
+                      );
+                      window.dispatchEvent(
+                        new CustomEvent("docvault-autosync-changed", {
+                          detail: next,
+                        })
+                      );
+                      onNotify(
+                        next
+                          ? "Auto-Sync to Google Drive enabled"
+                          : "Auto-Sync to Google Drive paused"
+                      );
+                    }}
+                    className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+                      driveAutoSync ? "bg-[#10B981]" : "bg-[#CBD5E1]"
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                        driveAutoSync ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
 
                 {driveRestoreSummary && (
                   <div

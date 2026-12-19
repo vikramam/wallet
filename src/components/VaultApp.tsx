@@ -27,10 +27,12 @@ import type {
   VaultDocument,
 } from "@/types/vault";
 import {
+  DRIVE_ENVELOPE_PASSPHRASE,
   deleteDocument,
   deleteProfile,
   disableBiometricUnlock,
   enableBiometricUnlock,
+  exportEncryptedBundle,
   hasBiometricUnlock,
   initializeVault,
   isVaultInitialized,
@@ -188,6 +190,79 @@ export function VaultApp() {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
     };
   }, []);
+
+  const autoSyncBusyRef = useRef(false);
+
+  // Background Auto-Sync to Google Drive when enabled
+  useEffect(() => {
+    if (!vaultKey || documents.length === 0) return;
+
+    const rev = `${profiles
+      .map((p) => `${p.id}:${p.name}:${p.relation}`)
+      .join("|")}::${documents
+      .map((d) => `${d.id}:${d.profileId}:${d.updatedAt}`)
+      .join("|")}`;
+
+    const runAutoSync = async () => {
+      if (autoSyncBusyRef.current) return;
+      if (localStorage.getItem("docvault-drive-autosync") !== "true") return;
+      if (localStorage.getItem("docvault-drive-last-rev") === rev) return;
+      autoSyncBusyRef.current = true;
+      try {
+        const statusRes = await fetch("/api/drive/backup?action=status", {
+          cache: "no-store",
+        });
+        const status = (await statusRes.json()) as {
+          configured?: boolean;
+          signedIn?: boolean;
+        };
+        if (!status.configured || !status.signedIn) return;
+        const bytes = await exportEncryptedBundle(
+          vaultKey,
+          DRIVE_ENVELOPE_PASSPHRASE,
+          { kind: "full_backup" }
+        );
+        const blob = new Blob([bytes.buffer as ArrayBuffer], {
+          type: "application/octet-stream",
+        });
+        const initRes = await fetch("/api/drive/backup?action=init-upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            size: blob.size,
+            origin: window.location.origin,
+          }),
+        });
+        const initData = (await initRes.json()) as { uploadUrl?: string };
+        if (!initRes.ok || !initData.uploadUrl) return;
+        const putRes = await fetch(initData.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: blob,
+        });
+        if (putRes.ok) {
+          localStorage.setItem("docvault-drive-last-rev", rev);
+        }
+      } catch {
+        // Silent background retry on next change/launch
+      } finally {
+        autoSyncBusyRef.current = false;
+      }
+    };
+
+    const timer = setTimeout(() => {
+      void runAutoSync();
+    }, 2500);
+
+    const onToggle = () => {
+      void runAutoSync();
+    };
+    window.addEventListener("docvault-autosync-changed", onToggle);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("docvault-autosync-changed", onToggle);
+    };
+  }, [vaultKey, documents, profiles]);
 
   // Handle Android hardware/gesture Back button inside SPA/TWA instead of exiting immediately
   useEffect(() => {
