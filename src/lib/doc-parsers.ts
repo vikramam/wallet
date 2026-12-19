@@ -354,8 +354,8 @@ export function classifyAndExtractDocument(
       primaryNumber: passNo,
       maskedNumber: passNo ? `${passNo[0]}••••${passNo.slice(-4)}` : "••••",
       expiryDate: exp || undefined,
-      badge: mrz?.checksumValid ? "MRZ Valid" : "Passport",
-      statusLabel: mrz?.checksumValid ? "MRZ Checksum OK" : "Review Fields",
+      badge: "Passport",
+      statusLabel: mrz?.checksumValid ? "Verified" : "Review Fields",
       ocrSource: "ocr",
       fields: [
         {

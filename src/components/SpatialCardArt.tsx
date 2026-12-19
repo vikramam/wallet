@@ -4,6 +4,7 @@ import React from "react";
 import type { DocType, VaultDocument } from "@/types/vault";
 import { detectCardNetwork, formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { detectBankTheme } from "@/lib/bank-themes";
+import { parseExpiryDate } from "@/lib/expiry-date";
 
 function findFieldVal(
   doc: VaultDocument,
@@ -218,6 +219,14 @@ export function SpatialCardArt({
         findFieldVal(doc, ["expiry", "valid_till"], /expir|valid/i)
       : "";
   const cardCvv = doc.type === "card" ? findFieldVal(doc, ["cvv"], /cvv|cvc/i) : "";
+  const passportBadge = (() => {
+    if (doc.type !== "passport") return "";
+    const parsedExp = passportExpiry ? parseExpiryDate(passportExpiry) : null;
+    if (!parsedExp) return "Passport";
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return parsedExp < today ? "Expired" : `Valid ${parsedExp.getFullYear()}`;
+  })();
 
   const bankIfsc =
     doc.type === "bank" ? findFieldVal(doc, ["ifsc"], /ifsc/i) : "";
@@ -325,7 +334,11 @@ export function SpatialCardArt({
               : { backgroundColor: "rgba(255, 255, 255, 0.16)", color: "#FFFFFF" }
           }
         >
-          {bankTheme ? bankAccType : doc.badge}
+          {bankTheme
+            ? bankAccType
+            : doc.type === "passport"
+            ? passportBadge
+            : doc.badge}
         </span>
       </div>
 
