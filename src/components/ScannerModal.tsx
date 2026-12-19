@@ -29,6 +29,7 @@ import { compressImageForVault } from "@/lib/image-preprocess";
 import { runLocalDocumentScan } from "@/lib/ocr-client";
 import { DocVaultNative, isNativeAndroid } from "@/lib/docvault-native";
 import { ImageCropModal } from "@/components/ImageCropModal";
+import { detectDateFieldMode, SmartDateInput } from "@/components/SmartDateInput";
 
 interface ScannerModalProps {
   profiles: FamilyProfile[];
@@ -1419,41 +1420,72 @@ export function ScannerModal({
                         />
                       </div>
 
-                      {draft.fields.map((field, idx) => (
-                        <div key={`${field.key}-${idx}`}>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                              {field.label}
-                            </label>
-                            {field.confidence && (
-                              <span
-                                className={`text-xs font-medium ${
-                                  field.confidence === "review"
-                                    ? "text-[#D97706]"
-                                    : "text-[#16A34A]"
-                                }`}
-                              >
-                                {field.confidence === "review" ? "Check" : "Verified"}
-                              </span>
+                      {draft.fields.map((field, idx) => {
+                        const dateMode = detectDateFieldMode(
+                          field.key,
+                          field.label,
+                          draft.type
+                        );
+                        return (
+                          <div key={`${field.key}-${idx}`}>
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                                {field.label}
+                              </label>
+                              {field.confidence && (
+                                <span
+                                  className={`text-xs font-medium ${
+                                    field.confidence === "review"
+                                      ? "text-[#D97706]"
+                                      : "text-[#16A34A]"
+                                  }`}
+                                >
+                                  {field.confidence === "review" ? "Check" : "Verified"}
+                                </span>
+                              )}
+                            </div>
+                            {dateMode ? (
+                              <SmartDateInput
+                                mode={dateMode}
+                                value={field.value}
+                                onChange={(val) => {
+                                  const next = [...draft.fields];
+                                  next[idx] = { ...field, value: val };
+                                  setDraft({
+                                    ...draft,
+                                    fields: next,
+                                    ...(field.key === "expiry" || field.key === "valid_till" || field.key === "valid_upto"
+                                      ? { expiryDate: val }
+                                      : {}),
+                                  });
+                                }}
+                                className="w-full px-3 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                                style={{
+                                  backgroundColor: "var(--bg-sheet)",
+                                  color: "var(--text-primary)",
+                                  border: "1px solid var(--border-subtle)",
+                                }}
+                              />
+                            ) : (
+                              <input
+                                type="text"
+                                value={field.value}
+                                onChange={(e) => {
+                                  const next = [...draft.fields];
+                                  next[idx] = { ...field, value: e.target.value };
+                                  setDraft({ ...draft, fields: next });
+                                }}
+                                className="w-full px-3 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                                style={{
+                                  backgroundColor: "var(--bg-sheet)",
+                                  color: "var(--text-primary)",
+                                  border: "1px solid var(--border-subtle)",
+                                }}
+                              />
                             )}
                           </div>
-                          <input
-                            type="text"
-                            value={field.value}
-                            onChange={(e) => {
-                              const next = [...draft.fields];
-                              next[idx] = { ...field, value: e.target.value };
-                              setDraft({ ...draft, fields: next });
-                            }}
-                            className="w-full px-3 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
-                            style={{
-                              backgroundColor: "var(--bg-sheet)",
-                              color: "var(--text-primary)",
-                              border: "1px solid var(--border-subtle)",
-                            }}
-                          />
-                        </div>
-                      ))}
+                        );
+                      })}
                     </>
                   )}
                 </div>
