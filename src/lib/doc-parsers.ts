@@ -1063,23 +1063,73 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 7b. Voter ID (EPIC Card — both classic & newer colored formats)
-  const epicMatch = upper.match(/\b([A-Z]{3}\s?\d{7})\b/);
+  // 7b. Voter ID (EPIC Card — both classic & newer colored/barcode formats)
+  const cleanQrEpic = (qrText || "").trim().toUpperCase().replace(/\s+/g, "");
+  const qrEpicMatch = /^[A-Z]{3}\d{7}$/.test(cleanQrEpic) ? cleanQrEpic : "";
+  const strictEpicMatch = upper.match(/\b([A-Z]{3})\s?(\d{7})\b/);
+  const fuzzyEpicMatch = !strictEpicMatch
+    ? upper.match(/(?:^|[^A-Z])([A-Z]{3})\s*([0-9OSIZB]{7})(?![0-9A-Z])/)
+    : null;
+  const fuzzyEpicCandidate = fuzzyEpicMatch
+    ? `${fuzzyEpicMatch[1]}${fuzzyEpicMatch[2]
+        .replace(/O/g, "0")
+        .replace(/S/g, "5")
+        .replace(/I/g, "1")
+        .replace(/Z/g, "2")
+        .replace(/B/g, "8")}`
+    : "";
+  const isLikelyEpicPrefix =
+    fuzzyEpicCandidate &&
+    !/^(?:THE|AND|FOR|NOT|IND|GOV|PIC)\d{7}$/.test(fuzzyEpicCandidate);
+
+  const epicNo =
+    qrEpicMatch ||
+    (strictEpicMatch ? `${strictEpicMatch[1]}${strictEpicMatch[2]}` : "") ||
+    (isLikelyEpicPrefix ? fuzzyEpicCandidate : "");
+
   if (
-    epicMatch ||
-    /ELECTION COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|EPIC\s*NO|VOTER\s*ID/.test(
+    epicNo ||
+    /ELECTION COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|EPIC\s*NO|VOTER\s*ID|\bEPIC\b/.test(
       upper
     )
   ) {
-    const epicNo = epicMatch ? epicMatch[1].replace(/\s+/g, "") : "";
-    const name = pickBestLineAfterKeyword(
-      lines,
-      /(?:ELECTOR'?S?\s*NAME|^NAME)\b/i
-    ).replace(/^[:\-\s]+/, "");
-    const relation = pickBestLineAfterKeyword(
-      lines,
-      /(?:FATHER'?S?|HUSBAND'?S?|MOTHER'?S?)\s*NAME\b|FATHER|HUSBAND|MOTHER/i
-    ).replace(/^[:\-\s]+/, "");
+    const cleanVoterVal = (s: string) =>
+      s
+        .replace(/\bEPIC\b/gi, "")
+        .replace(/^[:\-\s.]+|[:\-\s.]+$/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+
+    const extractVoterField = (
+      matchLine: (l: string) => boolean,
+      stripLabel: (l: string) => string
+    ): string => {
+      for (let i = 0; i < lines.length; i++) {
+        if (!matchLine(lines[i])) continue;
+        const inline = cleanVoterVal(stripLabel(lines[i]));
+        if (inline.length >= 2 && /[A-Za-z]/.test(inline)) return inline;
+        if (i + 1 < lines.length) {
+          const next = cleanVoterVal(lines[i + 1]);
+          if (next.length >= 2 && /[A-Za-z]/.test(next)) return next;
+        }
+      }
+      return "";
+    };
+
+    const name = extractVoterField(
+      (l) =>
+        /(?:ELECTOR'?S?\s*NAME|\bNAME)\b/i.test(l) &&
+        !/FATHER|HUSBAND|MOTHER/i.test(l),
+      (l) => l.replace(/^.*?(?:ELECTOR'?S?\s*NAME|\bNAME)\b[:\-\s]*/i, "")
+    );
+    const relation = extractVoterField(
+      (l) => /(?:FATHER'?S?|HUSBAND'?S?|MOTHER'?S?)\s*(?:NAME)?\b/i.test(l),
+      (l) =>
+        l.replace(
+          /^.*?(?:FATHER'?S?|HUSBAND'?S?|MOTHER'?S?)\s*(?:NAME)?\b[:\-\s]*/i,
+          ""
+        )
+    );
     const dob = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] || "";
     const gender = /FEMALE/i.test(fullText) ? "Female" : /MALE/i.test(fullText) ? "Male" : "";
 
@@ -1093,7 +1143,7 @@ export function classifyAndExtractDocument(
       maskedNumber: epicNo ? `${epicNo.slice(0, 3)}••••${epicNo.slice(-3)}` : "••••",
       badge: "EPIC",
       statusLabel: epicNo ? "Verified" : "Check Number",
-      ocrSource: "ocr",
+      ocrSource: qrEpicMatch ? "qr" : "ocr",
       fields: [
         { key: "epic_no", label: "EPIC Number", value: epicNo, sensitive: true, confidence: epicNo ? "checksum_ok" : "review" },
         { key: "name", label: "Elector Name", value: name, confidence: name ? "checksum_ok" : "review" },
