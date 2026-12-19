@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import type { VaultDocument } from "@/types/vault";
+import { formatDocDisplayNumber } from "./doc-parsers";
 
 export async function renderSafeImageBlob(
   blob: Blob,
@@ -101,9 +102,10 @@ export async function buildSafeSharePdf(
     });
     cursorY -= 18;
 
-    const subtitle = `${entry.doc.holderName} • ${
+    const subtitle = `${entry.doc.holderName} • ${formatDocDisplayNumber(
+      entry.doc.type,
       options.maskSensitive ? entry.doc.maskedNumber : entry.doc.primaryNumber
-    }`;
+    )}`;
     page.drawText(subtitle, {
       x: margin,
       y: cursorY,

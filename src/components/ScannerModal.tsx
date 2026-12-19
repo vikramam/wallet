@@ -17,7 +17,7 @@ import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import {
   classifyAndExtractDocument,
   deriveMaskedNumber,
-  formatAadhaarGroups,
+  formatDocDisplayNumber,
   type ParsedDocumentDraft,
 } from "@/lib/doc-parsers";
 import {
@@ -1319,10 +1319,7 @@ export function ScannerModal({
                           value={draft.primaryNumber}
                           onChange={(e) => {
                             const rawVal = e.target.value;
-                            const formatted =
-                              draft.type === "aadhaar"
-                                ? formatAadhaarGroups(rawVal)
-                                : rawVal;
+                            const formatted = formatDocDisplayNumber(draft.type, rawVal);
                             setDraft({
                               ...draft,
                               primaryNumber: formatted,

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { ExtractedField, FamilyProfile, VaultDocument } from "@/types/vault";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
-import { deriveMaskedNumber, formatAadhaarGroups } from "@/lib/doc-parsers";
+import { deriveMaskedNumber, formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 
@@ -279,10 +279,7 @@ export function DocumentDetailModal({
     e.preventDefault();
     setSavingEdit(true);
     try {
-      const cleanPrimary =
-        doc.type === "aadhaar"
-          ? formatAadhaarGroups(editPrimary)
-          : editPrimary.trim();
+      const cleanPrimary = formatDocDisplayNumber(doc.type, editPrimary).trim();
       const masked = deriveMaskedNumber(doc.type, cleanPrimary) || cleanPrimary;
 
       let nextFields = editFields
@@ -872,10 +869,14 @@ export function DocumentDetailModal({
                         );
                       }
 
-                      const shown =
+                      const rawShown =
                         !revealed && field.sensitive && field.maskedValue
                           ? field.maskedValue
                           : field.value;
+                      const shown =
+                        field.key === "aadhaar_no" || field.key === "reg_no"
+                          ? formatDocDisplayNumber(doc.type, rawShown)
+                          : rawShown;
                       return (
                         <div
                           key={`${field.key}-${idx}`}

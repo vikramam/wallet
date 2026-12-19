@@ -6,6 +6,7 @@ import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle } from "@/components/SpatialCardArt";
 import { detectBankTheme } from "@/lib/bank-themes";
+import { formatDocDisplayNumber } from "@/lib/doc-parsers";
 
 function getThumbStyle(
   doc: VaultDocument | undefined,
@@ -483,73 +484,97 @@ export function VaultCategoriesView({
                     </span>
                   </div>
 
-                  {/* Table Header */}
-                  <div
-                    className="grid grid-cols-12 px-4 py-2 text-[10px] font-bold uppercase tracking-wider"
-                    style={{
-                      color: "var(--text-secondary)",
-                      borderBottom: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <div className="col-span-5">Document</div>
-                    <div className="col-span-4">ID / Number</div>
-                    <div className="col-span-3 text-right">Owner</div>
-                  </div>
-
-                  {/* Table Rows */}
+                  {/* Grouped Rows (Option A: Branded Mini-Cards + 2-Line Layout + Owner Pill) */}
                   <div>
                     {items.map((doc, idx) => {
-                      const profName =
-                        profileMap.get(doc.profileId)?.name || doc.holderName;
-                      const shownNum = revealIds
+                      const prof = profileMap.get(doc.profileId);
+                      const profName = prof?.name || doc.holderName;
+                      const rawNum = revealIds
                         ? doc.primaryNumber || doc.maskedNumber
                         : doc.maskedNumber || doc.primaryNumber;
+                      const shownNum = formatDocDisplayNumber(doc.type, rawNum);
                       const thumbStyle = getThumbStyle(doc, doc.type);
+                      const badge = getStatusBadge(doc);
+                      const miniCode = getMiniCardCode(doc);
 
                       return (
                         <button
                           key={doc.id}
                           type="button"
                           onClick={() => onOpenDoc(doc)}
-                          className="tap-press w-full grid grid-cols-12 items-center px-4 py-2.5 text-left gap-1.5"
+                          className="tap-press w-full px-4 py-3.5 flex items-center justify-between gap-2.5 text-left"
                           style={
                             idx < items.length - 1
                               ? { borderBottom: "1px solid var(--border-subtle)" }
                               : undefined
                           }
                         >
-                          <div className="col-span-5 flex items-center gap-2 min-w-0">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
                             <div
-                              className="w-7 h-5 rounded shrink-0 shadow-sm"
+                              className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
                               style={{
                                 background: thumbStyle.bg,
+                                color: thumbStyle.color,
                                 border: "1px solid var(--border-subtle)",
                               }}
-                            />
-                            <span
-                              className="text-xs font-semibold truncate"
-                              style={{ color: "var(--text-primary)" }}
                             >
-                              {doc.title}
-                            </span>
+                              {doc.type === "aadhaar" && (
+                                <div
+                                  className="absolute top-0 left-0 right-0 h-[2.5px]"
+                                  style={{
+                                    background:
+                                      "linear-gradient(90deg, #ff9933 33%, #ffffff 33% 66%, #138808 66%)",
+                                  }}
+                                />
+                              )}
+                              <span className="text-[8px] font-extrabold tracking-wider uppercase leading-none opacity-95 mt-0.5">
+                                {miniCode}
+                              </span>
+                              <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className="text-sm font-bold truncate"
+                                  style={{ color: "var(--text-primary)" }}
+                                >
+                                  {doc.title}
+                                </span>
+                                {badge && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
+                                    style={{
+                                      backgroundColor: badge.bg,
+                                      color: badge.color,
+                                    }}
+                                  >
+                                    {badge.label}
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
+                                style={{ color: "var(--text-primary)" }}
+                              >
+                                {shownNum}
+                              </div>
+                            </div>
                           </div>
-                          <div
-                            className="col-span-4 text-[11px] font-mono truncate"
-                            style={{ color: "var(--text-secondary)" }}
+
+                          <span
+                            className="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
+                            style={{
+                              backgroundColor: "var(--bg-thumb)",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
                           >
-                            {shownNum}
-                          </div>
-                          <div className="col-span-3 flex items-center justify-end min-w-0">
                             <span
-                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold truncate"
-                              style={{
-                                backgroundColor: "var(--bg-thumb)",
-                                color: "var(--text-primary)",
-                              }}
-                            >
-                              {profName}
-                            </span>
-                          </div>
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: prof?.color || "#6366f1" }}
+                            />
+                            <span className="truncate max-w-[76px]">{profName}</span>
+                          </span>
                         </button>
                       );
                     })}
@@ -626,9 +651,10 @@ export function VaultCategoriesView({
               "#334155",
             ];
             const renderPocketRow = (doc: VaultDocument, idx: number, total: number) => {
-              const shownNum = revealIds
+              const rawNum = revealIds
                 ? doc.primaryNumber || doc.maskedNumber
                 : doc.maskedNumber || doc.primaryNumber;
+              const shownNum = formatDocDisplayNumber(doc.type, rawNum);
               const thumbStyle = getThumbStyle(doc, doc.type);
               const badge = getStatusBadge(doc);
               const miniCode = getMiniCardCode(doc);
