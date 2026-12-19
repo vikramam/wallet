@@ -674,7 +674,7 @@ export function VaultApp() {
   return (
     <div
       data-theme={theme}
-      className="theme-shell vault-hero-in max-w-md mx-auto min-h-screen flex flex-col relative overflow-x-clip transition-colors duration-300"
+      className="theme-shell max-w-md mx-auto min-h-screen flex flex-col relative overflow-x-clip transition-colors duration-300"
       style={{
         backgroundColor: "var(--bg-canvas)",
         color: "var(--text-primary)",
@@ -1061,7 +1061,7 @@ export function VaultApp() {
       <div key={activeTab} className="page-enter flex-1 flex flex-col">
       {/* SCREEN 1: HOME (Spatial Wallet Stack pinned cleanly below sticky header) */}
       {activeTab === "home" ? (
-        <main className="flex-1 flex flex-col px-5 pt-3.5 pb-28 space-y-4">
+        <main className="vault-hero-in flex-1 flex flex-col px-5 pt-3.5 pb-28 space-y-4">
           {/* Optional Compact Biometric / Install Tip */}
           {showInstallTip && (
             <div
