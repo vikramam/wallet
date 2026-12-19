@@ -521,12 +521,16 @@ export function VaultCategoriesView({
               </button>
             </div>
           ) : (
-            <div className="space-y-3.5">
-              {groupedSections.map(({ bucket, items }) => (
+            <div
+              key={`${effectiveProfileId}-grouped`}
+              className="space-y-3.5"
+            >
+              {groupedSections.map(({ bucket, items }, sIdx) => (
                 <div
                   key={bucket.id}
-                  className="rounded-[22px] overflow-hidden"
+                  className="vault-row-stagger rounded-[22px] overflow-hidden"
                   style={{
+                    animationDelay: `${Math.min(sIdx, 4) * 45}ms`,
                     backgroundColor: "var(--bg-card)",
                     border: "1px solid var(--border-subtle)",
                     boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
@@ -924,7 +928,10 @@ export function VaultCategoriesView({
         </section>
       ) : (
         /* Option D: Overlapping Full-Width Wallet Passes */
-        <section key="pockets-grid" className="page-enter flex flex-col">
+        <section
+          key={`pockets-grid-${effectiveProfileId}`}
+          className="flex flex-col"
+        >
           {CATEGORY_BUCKETS.map((bucket, idx) => {
             const bucketDocs = profileFilteredDocs.filter((d) =>
               bucket.matchTypes.includes(d.type)
@@ -940,10 +947,11 @@ export function VaultCategoriesView({
                 key={bucket.id}
                 type="button"
                 onClick={() => setSelectedCategoryId(bucket.id)}
-                className={`tap-press w-full rounded-[22px] px-4 pt-3.5 text-left text-white transition relative overflow-hidden ${
+                className={`vault-row-stagger tap-press w-full rounded-[22px] px-4 pt-3.5 text-left text-white transition relative overflow-hidden ${
                   idx > 0 ? "-mt-3.5" : ""
                 } ${isLast ? "pb-4" : "pb-6"}`}
                 style={{
+                  animationDelay: `${idx * 40}ms`,
                   background: passBg,
                   border: "1px solid rgba(255,255,255,0.14)",
                   boxShadow: "0 -8px 22px rgba(0, 0, 0, 0.35)",
