@@ -560,14 +560,18 @@ export function classifyAndExtractDocument(
       )?.[0] ||
       dates[dates.length - 1] ||
       "";
+    const dlNameNoiseRe =
+      /\b(?:DOB|DATE\s*OF\s*BIRTH|INDIAN|UNION|DRIVING|LICEN|KARNATAKA|TRANSPORT|SARATHI|ADDRESS|VALID|BLOOD|HOLDER|AUTHORITY|ISSUE|EXPIRY|SON\s*OF|DAUGHTER|WIFE|SIGNATURE)\b/i;
+    const rawPickedDlName = pickBestLineAfterKeyword(lines, /^NAME\b/i).replace(
+      /^[:\-\s.]+/,
+      ""
+    );
     const name =
-      pickBestLineAfterKeyword(lines, /^NAME\b/i) ||
+      (rawPickedDlName && !dlNameNoiseRe.test(rawPickedDlName)
+        ? rawPickedDlName
+        : "") ||
       lines.find(
-        (l) =>
-          /^[A-Za-z\s.]{4,32}$/.test(l) &&
-          !/INDIAN|UNION|DRIVING|LICEN|KARNATAKA|TRANSPORT|SARATHI|ADDRESS|VALID|BLOOD|HOLDER|AUTHORITY/i.test(
-            l
-          )
+        (l) => /^[A-Za-z\s.]{4,32}$/.test(l) && !dlNameNoiseRe.test(l)
       ) ||
       "";
     const blood = upper.match(/\b(A|B|AB|O)[+-]\b/)?.[0] || "";
