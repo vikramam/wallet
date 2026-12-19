@@ -675,7 +675,13 @@ export function SpatialCardArt({
               <div className="text-xs font-bold text-[#78350F]">
                 RTO • SARATHI INDIA
               </div>
-              <div className="text-sm font-bold mt-0.5">{doc.holderName}</div>
+              <div className="text-sm font-bold mt-0.5 truncate">
+                {/^(?:DOB|DATE OF BIRTH|NAME|DL HOLDER|CARDHOLDER)$/i.test(
+                  (doc.holderName || "").trim()
+                ) || !doc.holderName?.trim()
+                  ? profileName || "DL Holder"
+                  : doc.holderName}
+              </div>
             </div>
             <div className="w-8 h-6 rounded bg-gradient-to-br from-[#FEF9C3] to-[#D97706] border border-amber-800/30 shrink-0" />
           </div>
