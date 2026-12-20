@@ -53,9 +53,12 @@ jobs:
           ./gradlew bundleRelease --no-daemon
           cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/DocVault-v1.0.${{ github.run_number }}.aab"
 
-          BUNDLETOOL_URL=$(curl -sSL https://api.github.com/repos/google/bundletool/releases/latest \
+          BUNDLETOOL_URL=$(curl -sSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/google/bundletool/releases/latest \
             | grep "browser_download_url.*bundletool-all-.*\.jar" \
             | cut -d '"' -f 4 | head -n 1)
+          if [ -z "$BUNDLETOOL_URL" ]; then
+            BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar"
+          fi
           curl -fSL "$BUNDLETOOL_URL" -o bundletool.jar
 
           java -jar bundletool.jar build-apks \
