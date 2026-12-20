@@ -357,13 +357,13 @@ export async function exportEncryptedBundle(
 
   const images: Record<string, { mimeType: string; base64: string }> = {};
   for (const doc of selectedDocs) {
-    for (const side of ["front", "back"] as const) {
+    for (const side of ["front", "back", "pdf"] as const) {
       const imgKey = `${doc.id}:${side}`;
       const rec = await db.get("images", imgKey);
       if (rec) {
         const plain = await decryptBytes(key, rec.payload);
         images[imgKey] = {
-          mimeType: rec.mimeType || "image/jpeg",
+          mimeType: rec.mimeType || (side === "pdf" ? "application/pdf" : "image/jpeg"),
           base64: bytesToBase64(plain),
         };
       }
@@ -493,6 +493,7 @@ export async function importEncryptedBundle(
 
     const frontEntry = payload.images?.[`${doc.id}:front`];
     const backEntry = payload.images?.[`${doc.id}:back`];
+    const pdfEntry = payload.images?.[`${doc.id}:pdf`];
 
     const frontBlob = frontEntry
       ? new Blob([base64ToBytes(frontEntry.base64).buffer as ArrayBuffer], {
@@ -502,6 +503,11 @@ export async function importEncryptedBundle(
     const backBlob = backEntry
       ? new Blob([base64ToBytes(backEntry.base64).buffer as ArrayBuffer], {
           type: backEntry.mimeType || "image/jpeg",
+        })
+      : null;
+    const pdfBlob = pdfEntry
+      ? new Blob([base64ToBytes(pdfEntry.base64).buffer as ArrayBuffer], {
+          type: pdfEntry.mimeType || "application/pdf",
         })
       : null;
 
@@ -519,7 +525,8 @@ export async function importEncryptedBundle(
         updatedAt: Date.now(),
       },
       frontBlob,
-      backBlob
+      backBlob,
+      pdfBlob
     );
     importedDocs++;
   }
