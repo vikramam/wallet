@@ -220,6 +220,13 @@ export function ScannerModal({
       blob.type === "application/pdf" ||
       (blob instanceof File && blob.name.toLowerCase().endsWith(".pdf"));
 
+    if (isPdf && blob.size > 10 * 1024 * 1024) {
+      setScanError(
+        "PDF is larger than 10 MB. Please upload a smaller/compressed PDF or a screenshot."
+      );
+      return;
+    }
+
     let scanTargetBlob = blob;
     let pdfTextLines: string[] | null = null;
 
@@ -318,6 +325,17 @@ export function ScannerModal({
 
       setStep("review");
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.startsWith("PDF_PASSWORD_PROTECTED:")) {
+        setPendingPdfBlob(null);
+        setFrontBlob(null);
+        if (frontPreviewUrl) {
+          URL.revokeObjectURL(frontPreviewUrl);
+          setFrontPreviewUrl(null);
+        }
+        setScanError(msg.replace("PDF_PASSWORD_PROTECTED:", "").trim());
+        return;
+      }
       setScanError(
         err instanceof Error
           ? `${err.message} You can still enter fields manually.`

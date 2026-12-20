@@ -1,4 +1,4 @@
-const CACHE_VERSION = "docvault-v1";
+const CACHE_VERSION = "docvault-v2";
 const STATIC_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -8,6 +8,7 @@ const STATIC_ASSETS = [
   "/wasm/zxing_reader.wasm",
   "/wasm/ort-wasm-simd-threaded.wasm",
   "/wasm/ort-wasm-simd-threaded.mjs",
+  "/wasm/pdf.worker.min.mjs",
   "/models/det.onnx",
   "/models/rec.onnx",
   "/models/dict.txt",

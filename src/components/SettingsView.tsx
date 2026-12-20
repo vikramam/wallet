@@ -185,7 +185,7 @@ export function SettingsView({
     }
   }
 
-  async function handleDriveUpload() {
+  async function handleDriveUpload(includePdfs = true) {
     setDriveErr("");
     setNeedsLegacyDrivePin(false);
     setDriveRestoreSummary(null);
@@ -196,6 +196,7 @@ export function SettingsView({
     try {
       const bytes = await exportEncryptedBundle(vaultKey, DRIVE_ENVELOPE_PASSPHRASE, {
         kind: "full_backup",
+        includePdfs,
       });
       const blob = new Blob([bytes.buffer as ArrayBuffer], {
         type: "application/octet-stream",
@@ -804,11 +805,19 @@ export function SettingsView({
                         );
                         if (!info) {
                           return (
-                            <div
-                              className="text-[11px] leading-snug mt-0.5"
-                              style={{ color: "var(--text-secondary)" }}
-                            >
-                              No Drive backup uploaded yet
+                            <div className="space-y-0.5 mt-0.5">
+                              <div
+                                className="text-[11px] leading-snug"
+                                style={{ color: "var(--text-secondary)" }}
+                              >
+                                No Drive backup uploaded yet
+                              </div>
+                              <div
+                                className="text-[10px] leading-snug opacity-80"
+                                style={{ color: "var(--text-secondary)" }}
+                              >
+                                Drive backups are separate between Web/iPhone and Android. Moving devices? Use Manual Offline Backup (.docvault).
+                              </div>
                             </div>
                           );
                         }
@@ -977,7 +986,7 @@ export function SettingsView({
                   <button
                     type="button"
                     disabled={driveBusy}
-                    onClick={handleDriveUpload}
+                    onClick={() => void handleDriveUpload(true)}
                     className="tap-press py-2 rounded-xl bg-[#326AFD] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
                   >
                     <Upload className="w-3.5 h-3.5" />
@@ -1009,6 +1018,14 @@ export function SettingsView({
                     </span>
                   </button>
                 </div>
+                <button
+                  type="button"
+                  disabled={driveBusy}
+                  onClick={() => void handleDriveUpload(false)}
+                  className="w-full text-center text-[11px] font-semibold text-[#326AFD] pt-0.5 disabled:opacity-50"
+                >
+                  Backup Without PDFs (Lightweight &amp; Fast)
+                </button>
               </>
             )}
           </div>

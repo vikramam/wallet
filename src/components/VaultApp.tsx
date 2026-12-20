@@ -111,6 +111,7 @@ export function VaultApp() {
   const homeSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [swUpdateReady, setSwUpdateReady] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
 
@@ -179,10 +180,24 @@ export function VaultApp() {
       }
     );
 
+    let swReg: ServiceWorkerRegistration | null = null;
+    const onSwControllerChange = () => {
+      setSwUpdateReady(true);
+    };
+    const onVisibilityForSw = () => {
+      if (document.visibilityState === "visible") {
+        void swReg?.update().catch(() => {});
+      }
+    };
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .then((reg) => {
+          swReg = reg;
+        })
         .catch(() => {});
+      navigator.serviceWorker.addEventListener("controllerchange", onSwControllerChange);
+      document.addEventListener("visibilitychange", onVisibilityForSw);
     }
 
     const fadeTimer = setTimeout(() => setSplashFading(true), 920);
@@ -1460,6 +1475,17 @@ export function VaultApp() {
       )}
 
       <SpotlightTour open={tourOpen} onClose={() => setTourOpen(false)} />
+
+      {/* PWA Update Available Banner */}
+      {swUpdateReady && (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full bg-[#326AFD] text-white text-xs font-bold shadow-xl whitespace-nowrap"
+        >
+          New update ready — Tap to refresh
+        </button>
+      )}
 
       {/* Toast */}
       {toast && (

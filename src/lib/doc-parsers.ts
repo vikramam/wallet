@@ -1410,6 +1410,7 @@ export function classifyAndExtractDocument(
     // Start & End Date: check Policy Starts / Own Damage Expires (ACKO) or Period of Insurance windows
     let startDate = "";
     let endDate = "";
+    let tpEndDate = "";
     for (let i = 0; i < lines.length; i++) {
       if (/^(?:POLICY\s*STARTS?|START\s*DATE)\b/i.test(lines[i])) {
         const win = [lines[i], lines[i + 1] || "", lines[i + 2] || "", lines[i + 3] || ""].join(" ");
@@ -1425,6 +1426,14 @@ export function classifyAndExtractDocument(
           endDate = found[found.length - 1].formatted;
         } else if (found[0]) {
           endDate = found[0].formatted;
+        }
+      }
+      if (/(?:THIRD\s*PARTY\s*EXPIRES?|THIRD\s*PARTY\s*VALIDITY|PERIOD\s*OF\s*INSURANCE\s*\(?\s*LIABILITY|TP\s*COVER\s*PERIOD|LIABILITY\b.*?\bTO\b)/i.test(lines[i])) {
+        const win = [lines[i], lines[i + 1] || "", lines[i + 2] || "", lines[i + 3] || ""].join(" ");
+        const found = extractDatesFromText(win);
+        if (found.length > 0) {
+          found.sort((a, b) => a.ts - b.ts);
+          tpEndDate = found[found.length - 1].formatted;
         }
       }
     }
@@ -1443,6 +1452,9 @@ export function classifyAndExtractDocument(
             // On bundled 1+3 / 1+5 policies, pick the earliest end date after startDate (OD expiry)
             const afterStart = found.filter((f) => f.ts > found[0].ts);
             endDate = endDate || (afterStart[0] || found[found.length - 1]).formatted;
+            if (afterStart.length >= 2 && !tpEndDate) {
+              tpEndDate = afterStart[afterStart.length - 1].formatted;
+            }
             break;
           }
         }
@@ -1538,6 +1550,16 @@ export function classifyAndExtractDocument(
           value: insurer,
           confidence: insurer !== "Motor Insurance" ? "checksum_ok" : "review",
         },
+        ...(tpEndDate && tpEndDate !== endDate
+          ? [
+              {
+                key: "tp_end_date",
+                label: "Third Party Valid Till",
+                value: tpEndDate,
+                confidence: "checksum_ok" as const,
+              },
+            ]
+          : []),
       ],
     };
   }

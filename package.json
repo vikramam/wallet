@@ -6,7 +6,8 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "npx --yes tsx --test tests/doc-parsers.test.ts"
   },
   "dependencies": {
     "idb": "^8.0.2",
