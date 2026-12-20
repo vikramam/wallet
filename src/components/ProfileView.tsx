@@ -462,11 +462,19 @@ export function ProfileView({
             </button>
           </div>
 
-          {profiles.map((p, idx) => {
+          {[...profiles]
+            .sort((a, b) => {
+              const aSelf = a.relation === "Self" || a.id === primaryOwner?.id;
+              const bSelf = b.relation === "Self" || b.id === primaryOwner?.id;
+              if (aSelf && !bSelf) return -1;
+              if (!aSelf && bSelf) return 1;
+              return 0;
+            })
+            .map((p, idx, sortedProfiles) => {
             const color = p.color || PROFILE_COLORS[idx % PROFILE_COLORS.length];
             const count = documents.filter((d) => d.profileId === p.id).length;
-            const isLast = idx === profiles.length - 1;
-            const canDelete = profiles.length > 1 && p.id !== primaryOwner?.id;
+            const isLast = idx === sortedProfiles.length - 1;
+            const canDelete = sortedProfiles.length > 1 && p.id !== primaryOwner?.id;
 
             return (
               <div
