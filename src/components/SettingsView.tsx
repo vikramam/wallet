@@ -14,6 +14,8 @@ import {
   LogIn,
   LogOut,
   Moon,
+  Scale,
+  Shield,
   Sun,
   Upload,
   X,
@@ -144,6 +146,7 @@ export function SettingsView({
   }
 
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
+  const [legalSheet, setLegalSheet] = useState<"privacy" | "disclaimer" | null>(null);
   const [driveVaultPass, setDriveVaultPass] = useState("");
   const [needsLegacyDrivePin, setNeedsLegacyDrivePin] = useState(false);
   const [driveAutoSync, setDriveAutoSync] = useState<boolean>(() => {
@@ -1066,12 +1069,184 @@ export function SettingsView({
         </div>
       </section>
 
-      <p
-        className="text-center text-[11px] pt-1"
+      {/* ABOUT & LEGAL */}
+      <section className="space-y-2.5">
+        <h2
+          className="text-xs font-semibold uppercase tracking-wider px-1"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          About &amp; Legal
+        </h2>
+        <div
+          className="rounded-[24px] overflow-hidden shadow-sm"
+          style={{ backgroundColor: "var(--bg-card)" }}
+        >
+          <button
+            type="button"
+            onClick={() => setLegalSheet("privacy")}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#059669]/15 text-[#10B981] flex items-center justify-center shrink-0">
+                <Shield className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Privacy Policy</div>
+                <div
+                  className="text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Zero servers · 100% on-device storage
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLegalSheet("disclaimer")}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#D97706]/15 text-[#F59E0B] flex items-center justify-center shrink-0">
+                <Scale className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Disclaimer &amp; Terms</div>
+                <div
+                  className="text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Not government-affiliated · OCR &amp; PIN notice
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+        </div>
+      </section>
+
+      <div
+        className="text-center text-[11px] pt-1 space-y-0.5"
         style={{ color: "var(--text-secondary)" }}
       >
-        me. Wallet • AES-256-GCM • On-Device OCR
-      </p>
+        <p>DocVault • AES-256-GCM • On-Device OCR</p>
+        <p>© 2026 DocVault (Vikram Mulgund). All rights reserved.</p>
+      </div>
+
+      {/* Legal & Privacy Sheet */}
+      {legalSheet && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLegalSheet(null);
+          }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+        >
+          <div
+            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] max-h-[82dvh] overflow-y-auto p-5 space-y-3 shadow-2xl modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">
+                {legalSheet === "privacy"
+                  ? "Privacy Policy"
+                  : "Disclaimer & Terms"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLegalSheet(null)}
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "var(--bg-card)" }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {legalSheet === "privacy" ? (
+              <div className="space-y-2.5 text-xs leading-relaxed">
+                <div
+                  className="rounded-2xl p-3 space-y-1"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="font-bold">1. 100% On-Device Storage</div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    All documents, scanned photos, and extracted fields are encrypted with AES-256 and stored locally on your device. DocVault operates no backend servers to collect or view your IDs.
+                  </p>
+                </div>
+                <div
+                  className="rounded-2xl p-3 space-y-1"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="font-bold">2. Camera &amp; Gallery Access</div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    Camera and photo library permissions are used strictly on-device for scanning IDs via offline OCR/QR. Photos are never uploaded to third-party AI or cloud services.
+                  </p>
+                </div>
+                <div
+                  className="rounded-2xl p-3 space-y-1"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="font-bold">3. Google Drive Backup (Optional)</div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    If you sign in with Google, DocVault only accesses its own encrypted backup files in your personal Google Drive when you back up or restore.
+                  </p>
+                </div>
+                <div
+                  className="rounded-2xl p-3 space-y-1"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="font-bold">4. Zero Ads or Tracking</div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    DocVault contains no advertising SDKs, behavioral analytics, or data brokers.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5 text-xs leading-relaxed">
+                <div
+                  className="rounded-2xl p-3 space-y-1"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="font-bold">1. Not a Government App</div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    DocVault is an independent personal document wallet and is NOT affiliated with, endorsed by, or connected to UIDAI, Income Tax Department, Passport Seva, Parivahan, Election Commission of India, or any government authority. Carry official physical or DigiLocker-verified originals where legally required.
+                  </p>
+                </div>
+                <div
+                  className="rounded-2xl p-3 space-y-1"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="font-bold">2. OCR &amp; Scanning Accuracy</div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    Auto-scanned fields (OCR, QR, MRZ) are extracted for convenience and may contain errors. You are responsible for verifying all saved details against your original documents.
+                  </p>
+                </div>
+                <div
+                  className="rounded-2xl p-3 space-y-1"
+                  style={{ backgroundColor: "var(--bg-card)" }}
+                >
+                  <div className="font-bold">3. PIN &amp; Data Recovery</div>
+                  <p style={{ color: "var(--text-secondary)" }}>
+                    Because DocVault has no servers and never stores your PIN or encryption keys, forgotten PINs or uninstalled devices cannot be recovered by us unless you saved a Google Drive backup or .docvault file.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* In-Settings Manual Offline Backup Sheet */}
       {backupSheetOpen && (
