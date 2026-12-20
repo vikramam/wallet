@@ -590,25 +590,12 @@ export function VaultCategoriesView({
                               </span>
                               <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
                             </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className="text-sm font-bold truncate"
-                                  style={{ color: "var(--text-primary)" }}
-                                >
-                                  {doc.title}
-                                </span>
-                                {badge && (
-                                  <span
-                                    className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
-                                    style={{
-                                      backgroundColor: badge.bg,
-                                      color: badge.color,
-                                    }}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                )}
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className="text-sm font-bold truncate"
+                                style={{ color: "var(--text-primary)" }}
+                              >
+                                {doc.title}
                               </div>
                               <div
                                 className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
@@ -619,34 +606,48 @@ export function VaultCategoriesView({
                             </div>
                           </button>
 
-                          {effectiveProfileId !== "all" ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyDoc(doc)}
-                              className="tap-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0"
-                              style={{
-                                backgroundColor: "var(--bg-thumb)",
-                                color: isCopied ? "#059669" : "var(--text-primary)",
-                              }}
-                            >
-                              {isCopied ? "Copied" : "Copy"}
-                            </button>
-                          ) : (
-                            <span
-                              className="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
-                              style={{
-                                backgroundColor: "var(--bg-thumb)",
-                                color: "var(--text-primary)",
-                                border: "1px solid var(--border-subtle)",
-                              }}
-                            >
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            {effectiveProfileId !== "all" ? (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyDoc(doc)}
+                                className="tap-press px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0"
+                                style={{
+                                  backgroundColor: "var(--bg-thumb)",
+                                  color: isCopied ? "#059669" : "var(--text-primary)",
+                                }}
+                              >
+                                {isCopied ? "Copied" : "Copy"}
+                              </button>
+                            ) : (
                               <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: prof?.color || "#6366f1" }}
-                              />
-                              <span className="truncate max-w-[76px]">{profName}</span>
-                            </span>
-                          )}
+                                className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
+                                style={{
+                                  backgroundColor: "var(--bg-thumb)",
+                                  color: "var(--text-primary)",
+                                  border: "1px solid var(--border-subtle)",
+                                }}
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: prof?.color || "#6366f1" }}
+                                />
+                                <span className="truncate max-w-[76px]">{profName}</span>
+                              </span>
+                            )}
+                            {badge && (
+                              <span
+                                className="inline-flex items-center gap-1 text-[10px] font-bold leading-none whitespace-nowrap pr-0.5"
+                                style={{ color: badge.color }}
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: badge.color }}
+                                />
+                                <span>{badge.label}</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
