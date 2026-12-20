@@ -1276,17 +1276,27 @@ export function classifyAndExtractDocument(
       if (monMatch && MONTHS[monMatch[2]]) {
         return `${monMatch[1].padStart(2, "0")}/${MONTHS[monMatch[2]]}/${monMatch[3]}`;
       }
+      const mdyMatch = raw
+        .toUpperCase()
+        .match(/^([A-Z]{3,4})\s+(\d{1,2}),?\s+(\d{4})$/);
+      if (mdyMatch && MONTHS[mdyMatch[1]]) {
+        return `${mdyMatch[2].padStart(2, "0")}/${MONTHS[mdyMatch[1]]}/${mdyMatch[3]}`;
+      }
       return "";
     };
     const extractDatesFromText = (txt: string): Array<{ formatted: string; ts: number }> => {
       const matches =
         txt.match(
-          /\b(?:\d{2}[-/]\d{2}[-/]\d{4}|\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[-\s,]*\d{4})\b/gi
+          /\b(?:\d{2}[-/]\d{2}[-/]\d{4}|\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[-\s,]*\d{4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/gi
         ) || [];
       const seen = new Set<string>();
       const out: Array<{ formatted: string; ts: number }> = [];
       for (const m of matches) {
-        const cleaned = m.replace(/([A-Za-z]+),?\s*(\d{4})/, "$1 $2");
+        const cleaned = m
+          .replace(/^(\d{1,2})([A-Za-z]+)/, "$1 $2")
+          .replace(/([A-Za-z]+),?\s*(\d{4})/, "$1 $2")
+          .replace(/\s+/g, " ")
+          .trim();
         const fmt = normalizeDateToken(cleaned);
         if (!fmt || seen.has(fmt)) continue;
         seen.add(fmt);
@@ -1323,21 +1333,32 @@ export function classifyAndExtractDocument(
     const insurer =
       INSURER_LIST.find(([rx]) => rx.test(fullText))?.[1] || "Motor Insurance";
 
-    // Policy number: check lines near Policy No / Certificate No, excluding GSTIN/UIN/CIN/Reg
+    // Policy number: check lines near Policy No / Certificate No, excluding GSTIN/UIN/CIN/Reg and dates
+    const pickPolicyToken = (txt: string): string => {
+      const candidates = [
+        txt.match(/\b\d{6,14}(?:\s+\d{2,4}){1,3}\b/)?.[0],
+        txt.match(/\b(?=[A-Z0-9/-]{7,32}\b)(?=.*\d)[A-Z0-9]+(?:[/-][A-Z0-9]+)+\b/i)?.[0],
+        txt.match(/\b(?=[A-Z0-9]{8,24}\b)(?=.*\d)[A-Z0-9]+\b/i)?.[0],
+      ].filter((t): t is string => Boolean(t));
+      for (const tok of candidates) {
+        if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(tok)) continue;
+        if (/^(GSTIN|IRDAI|UIN|CIN|PAN)/i.test(tok)) continue;
+        return tok.toUpperCase();
+      }
+      return "";
+    };
     let policyNo = "";
     for (let i = 0; i < lines.length; i++) {
       if (/(?:POLICY|CERTIFICATE|COVER\s*NOTE)\s*(?:NO|NUMBER|#)/i.test(lines[i])) {
-        const win = [lines[i], lines[i + 1] || ""].join(" ");
-        const stripped = win.replace(
+        const sameLine = lines[i].replace(
           /^.*?(?:POLICY|CERTIFICATE|COVER\s*NOTE)\s*(?:NO|NUMBER|#)[:.\s-]*/i,
           ""
         );
         const tok =
-          stripped.match(/\b\d{6,14}(?:\s+\d{2,4}){1,3}\b/)?.[0] ||
-          stripped.match(/\b(?=[A-Z0-9/-]{7,32}\b)(?=.*\d)[A-Z0-9]+(?:[/-][A-Z0-9]+)+\b/i)?.[0] ||
-          stripped.match(/\b(?=[A-Z0-9]{8,24}\b)(?=.*\d)[A-Z0-9]+\b/i)?.[0];
-        if (tok && !/^(GSTIN|IRDAI|UIN|CIN|PAN)/i.test(tok)) {
-          policyNo = tok.toUpperCase();
+          pickPolicyToken(sameLine) ||
+          pickPolicyToken(lines[i + 1] || "");
+        if (tok) {
+          policyNo = tok;
           break;
         }
       }
@@ -1399,10 +1420,15 @@ export function classifyAndExtractDocument(
       }
     }
 
-    // Vehicle registration number
-    const regMatch = upper.match(
-      /\b([A-Z]{2}\s?-?\d{1,2}\s?-?[A-Z]{1,3}\s?-?\d{4}|\d{2}\s?BH\s?\d{4}\s?[A-Z]{1,2})\b/
+    // Vehicle registration number (check Registration No. line first, reject date phrases like "TO 09 MAR 2025")
+    const vehRegRx =
+      /\b((?!(?:TO|IN|ON|AT|BY|OF|NO|ID)\b)[A-Z]{2}\s?-?\d{1,2}\s?-?(?!(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b)[A-Z]{1,3}\s?-?\d{4}|\d{2}\s?BH\s?\d{4}\s?[A-Z]{1,2})\b/i;
+    const regLine = pickBestLineAfterKeyword(
+      lines,
+      /(?:REGISTRATION|REGN?\.?|VEHICLE)\s*(?:NO|NUMBER)/i
     );
+    const regMatch =
+      regLine.toUpperCase().match(vehRegRx) || upper.match(vehRegRx);
     const vehicleNumber = regMatch ? formatVehicleReg(regMatch[1]) : "";
     const holderName =
       pickBestLineAfterKeyword(lines, /^(?:INSURED\s*NAME|NAME\s*OF\s*INSURED|PROPOSER\s*NAME|NAME)\b/i) ||
