@@ -637,8 +637,8 @@ export function ScannerModal({
                 </div>
               </div>
 
-              {/* Quick-Pick Horizontal Pills */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              {/* Quick-Pick Wrapped Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {DOC_TYPE_OPTIONS.filter((o) => o.type !== "bank").map((opt) => (
                   <button
                     key={opt.type}
@@ -717,7 +717,7 @@ export function ScannerModal({
                 <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
                   Document Type (Optional — auto-detected)
                 </span>
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                <div className="flex flex-wrap items-center gap-1.5 pb-1">
                   <button
                     type="button"
                     onClick={() => setPreferredType(undefined)}
@@ -920,7 +920,7 @@ export function ScannerModal({
                   <label className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
                     Assign to Family Member / Asset
                   </label>
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                  <div className="flex flex-wrap items-center gap-1.5 pb-1">
                     {profiles.map((p) => (
                       <button
                         key={p.id}
