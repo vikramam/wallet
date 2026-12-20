@@ -1264,37 +1264,56 @@ export function classifyAndExtractDocument(
   // 7e. Vehicle / Motor Insurance Policy (PDF or Image)
   if (isMotorIns) {
     const MONTHS: Record<string, string> = {
-      JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06",
-      JUL: "07", AUG: "08", SEP: "09", SEPT: "09", OCT: "10", NOV: "11", DEC: "12",
+      JAN: "01", JANUARY: "01",
+      FEB: "02", FEBRUARY: "02",
+      MAR: "03", MARCH: "03",
+      APR: "04", APRIL: "04",
+      MAY: "05",
+      JUN: "06", JUNE: "06",
+      JUL: "07", JULY: "07",
+      AUG: "08", AUGUST: "08",
+      SEP: "09", SEPT: "09", SEPTEMBER: "09",
+      OCT: "10", OCTOBER: "10",
+      NOV: "11", NOVEMBER: "11",
+      DEC: "12", DECEMBER: "12",
     };
+    const normYear = (y: string) => (y.length === 2 ? `20${y}` : y);
     const normalizeDateToken = (raw: string): string => {
       const numMatch = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
       if (numMatch) return `${numMatch[1]}/${numMatch[2]}/${numMatch[3]}`;
       const monMatch = raw
         .toUpperCase()
-        .match(/^(\d{1,2})[-\s]([A-Z]{3,4})[-\s,](\d{4})$/);
+        .match(/^(\d{1,2})(?:ST|ND|RD|TH)?[-\s]+([A-Z]{3,9})[-\s,]+(\d{2}|\d{4})$/);
       if (monMatch && MONTHS[monMatch[2]]) {
-        return `${monMatch[1].padStart(2, "0")}/${MONTHS[monMatch[2]]}/${monMatch[3]}`;
+        return `${monMatch[1].padStart(2, "0")}/${MONTHS[monMatch[2]]}/${normYear(monMatch[3])}`;
+      }
+      const ydmMatch = raw
+        .toUpperCase()
+        .match(/^(\d{4})[-\s]+(\d{1,2})(?:ST|ND|RD|TH)?[-\s]+([A-Z]{3,9})$/);
+      if (ydmMatch && MONTHS[ydmMatch[3]]) {
+        return `${ydmMatch[2].padStart(2, "0")}/${MONTHS[ydmMatch[3]]}/${ydmMatch[1]}`;
       }
       const mdyMatch = raw
         .toUpperCase()
-        .match(/^([A-Z]{3,4})\s+(\d{1,2}),?\s+(\d{4})$/);
+        .match(/^([A-Z]{3,9})\s+(\d{1,2})(?:ST|ND|RD|TH)?,?\s+(\d{2}|\d{4})$/);
       if (mdyMatch && MONTHS[mdyMatch[1]]) {
-        return `${mdyMatch[2].padStart(2, "0")}/${MONTHS[mdyMatch[1]]}/${mdyMatch[3]}`;
+        return `${mdyMatch[2].padStart(2, "0")}/${MONTHS[mdyMatch[1]]}/${normYear(mdyMatch[3])}`;
       }
       return "";
     };
     const extractDatesFromText = (txt: string): Array<{ formatted: string; ts: number }> => {
-      const matches =
-        txt.match(
-          /\b(?:\d{2}[-/]\d{2}[-/]\d{4}|\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[-\s,]*\d{4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/gi
-        ) || [];
+      const monthNames = "Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?";
+      const dateRx = new RegExp(
+        `\\b(?:\\d{2}[-/]\\d{2}[-/]\\d{4}|\\d{4}\\s+\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${monthNames})|\\d{1,2}(?:st|nd|rd|th)?[-\\s]+(?:${monthNames})[-\\s,]+(?:\\d{4}|\\d{2})|(?:${monthNames})\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+(?:\\d{4}|\\d{2}))\\b`,
+        "gi"
+      );
+      const matches = txt.match(dateRx) || [];
       const seen = new Set<string>();
       const out: Array<{ formatted: string; ts: number }> = [];
       for (const m of matches) {
         const cleaned = m
           .replace(/^(\d{1,2})([A-Za-z]+)/, "$1 $2")
-          .replace(/([A-Za-z]+),?\s*(\d{4})/, "$1 $2")
+          .replace(/([A-Za-z]+),?\s*(\d{2,4})/, "$1 $2")
           .replace(/\s+/g, " ")
           .trim();
         const fmt = normalizeDateToken(cleaned);
@@ -1383,22 +1402,44 @@ export function classifyAndExtractDocument(
       coverageType = "Standalone OD";
     }
 
-    // Start & End Date: look in a 3-line window around Period of Insurance / Policy Period / Valid From
+    // Start & End Date: check Policy Starts / Own Damage Expires (ACKO) or Period of Insurance windows
     let startDate = "";
     let endDate = "";
     for (let i = 0; i < lines.length; i++) {
-      if (
-        /(?:PERIOD\s*OF\s*INSURANCE|POLICY\s*PERIOD|COVERAGE\s*PERIOD|RISK\s*START|VALID\s*FROM|FROM\s*\d|MIDNIGHT\s*OF)/i.test(
-          lines[i]
-        )
-      ) {
-        const win = [lines[i], lines[i + 1] || "", lines[i + 2] || ""].join(" ");
+      if (/^(?:POLICY\s*STARTS?|START\s*DATE)\b/i.test(lines[i])) {
+        const win = [lines[i], lines[i + 1] || "", lines[i + 2] || "", lines[i + 3] || ""].join(" ");
+        const d = extractDatesFromText(win)[0];
+        if (d) startDate = d.formatted;
+      }
+      if (/^(?:OWN\s*DAMAGE\s*EXPIRES?|OWN\s*DAMAGE\s*VALIDITY)\b/i.test(lines[i])) {
+        const win = [lines[i], lines[i + 1] || "", lines[i + 2] || "", lines[i + 3] || ""].join(" ");
         const found = extractDatesFromText(win);
         if (found.length >= 2) {
           found.sort((a, b) => a.ts - b.ts);
-          startDate = found[0].formatted;
+          startDate = startDate || found[0].formatted;
           endDate = found[found.length - 1].formatted;
-          break;
+        } else if (found[0]) {
+          endDate = found[0].formatted;
+        }
+      }
+    }
+    if (!startDate || !endDate) {
+      for (let i = 0; i < lines.length; i++) {
+        if (
+          /(?:PERIOD\s*OF\s*INSURANCE|POLICY\s*PERIOD|COVERAGE\s*PERIOD|RISK\s*START|VALID\s*FROM|FROM\s*\d|MIDNIGHT\s*OF)/i.test(
+            lines[i]
+          )
+        ) {
+          const win = [lines[i], lines[i + 1] || "", lines[i + 2] || ""].join(" ");
+          const found = extractDatesFromText(win);
+          if (found.length >= 2) {
+            found.sort((a, b) => a.ts - b.ts);
+            startDate = startDate || found[0].formatted;
+            // On bundled 1+3 / 1+5 policies, pick the earliest end date after startDate (OD expiry)
+            const afterStart = found.filter((f) => f.ts > found[0].ts);
+            endDate = endDate || (afterStart[0] || found[found.length - 1]).formatted;
+            break;
+          }
         }
       }
     }
@@ -1420,9 +1461,9 @@ export function classifyAndExtractDocument(
       }
     }
 
-    // Vehicle registration number (check Registration No. line first, reject date phrases like "TO 09 MAR 2025")
+    // Vehicle registration number (supports "KA - 26 - EM - 3399", rejects date phrases like "TO 09 MAR 2025")
     const vehRegRx =
-      /\b((?!(?:TO|IN|ON|AT|BY|OF|NO|ID)\b)[A-Z]{2}\s?-?\d{1,2}\s?-?(?!(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b)[A-Z]{1,3}\s?-?\d{4}|\d{2}\s?BH\s?\d{4}\s?[A-Z]{1,2})\b/i;
+      /\b((?!(?:TO|IN|ON|AT|BY|OF|NO|ID)\b)[A-Z]{2}[\s-]*\d{1,2}[\s-]*(?!(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b)[A-Z]{1,3}[\s-]*\d{4}|\d{2}[\s-]*BH[\s-]*\d{4}[\s-]*[A-Z]{1,2})\b/i;
     const regLine = pickBestLineAfterKeyword(
       lines,
       /(?:REGISTRATION|REGN?\.?|VEHICLE)\s*(?:NO|NUMBER)/i
@@ -1430,14 +1471,22 @@ export function classifyAndExtractDocument(
     const regMatch =
       regLine.toUpperCase().match(vehRegRx) || upper.match(vehRegRx);
     const vehicleNumber = regMatch ? formatVehicleReg(regMatch[1]) : "";
-    const holderName =
-      pickBestLineAfterKeyword(lines, /^(?:INSURED\s*NAME|NAME\s*OF\s*INSURED|PROPOSER\s*NAME|NAME)\b/i) ||
-      "Policy Holder";
+    const rawHolder =
+      pickBestLineAfterKeyword(
+        lines,
+        /^(?:INSURED'?S?\s*NAME|NAME\s*OF\s*(?:THE\s*)?INSURED|PROPOSER\s*NAME|(?:BIKE|CAR|VEHICLE)\s*OWNER|NAME)\b/i
+      )
+        .replace(/\b(?:ISSUING\s*OFFICE|ADDRESS|MOBILE|EMAIL|PHONE)\b.*$/i, "")
+        .trim() || "Policy Holder";
+    const holderName = rawHolder;
+    const defaultInsTitle = /INSURANCE$/i.test(insurer)
+      ? insurer
+      : `${insurer} Insurance`;
 
     return {
       type: "insurance",
       category: "vehicle",
-      title: vehicleNumber ? `${vehicleNumber} Insurance` : `${insurer} Insurance`,
+      title: vehicleNumber ? `${vehicleNumber} Insurance` : defaultInsTitle,
       issuer: insurer,
       holderName,
       primaryNumber: policyNo,
