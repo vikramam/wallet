@@ -26,21 +26,25 @@ import {
   maskAccountNumber,
 } from "@/lib/bank-themes";
 import { compressImageForVault } from "@/lib/image-preprocess";
+import { extractPdfForScan } from "@/lib/pdf-reader";
 import { runLocalDocumentScan } from "@/lib/ocr-client";
 import { ImageCropModal } from "@/components/ImageCropModal";
 import { detectDateFieldMode, SmartDateInput } from "@/components/SmartDateInput";
+import { normalizeVehicleReg } from "@/lib/vault-db";
 
 interface ScannerModalProps {
   profiles: FamilyProfile[];
   defaultProfileId: string;
   nextOrderIndex: number;
   existingDocuments?: VaultDocument[];
+  initialFile?: File | Blob | null;
   onClose: () => void;
   onSave: (
     doc: VaultDocument,
     frontBlob: Blob | null,
     backBlob: Blob | null,
-    isUpdate?: boolean
+    isUpdate?: boolean,
+    pdfBlob?: Blob | null
   ) => Promise<void>;
 }
 
@@ -84,6 +88,7 @@ const DOC_TYPE_OPTIONS: Array<{ type: DocType; label: string; hint: string }> = 
   { type: "passport", label: "Passport", hint: "No., Expiry, Place" },
   { type: "dl", label: "Driving Lic.", hint: "DL No., Class, Blood" },
   { type: "rc", label: "Vehicle RC", hint: "Reg No., Fuel, Valid" },
+  { type: "insurance", label: "Insurance", hint: "Policy, Expiry, RC" },
   { type: "card", label: "Debit / Credit Card", hint: "Card No., Expiry, CVV" },
   { type: "bank", label: "Bank Account", hint: "A/C No., IFSC, Branch" },
   { type: "other", label: "Other ID", hint: "Custom ID fields" },
@@ -94,6 +99,7 @@ export function ScannerModal({
   defaultProfileId,
   nextOrderIndex,
   existingDocuments = [],
+  initialFile = null,
   onClose,
   onSave,
 }: ScannerModalProps) {
@@ -104,6 +110,8 @@ export function ScannerModal({
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
   const [originalFrontBlob, setOriginalFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
+  const [pendingPdfBlob, setPendingPdfBlob] = useState<Blob | null>(null);
+  const [linkedRcId, setLinkedRcId] = useState<string>("");
   const [frontPreviewUrl, setFrontPreviewUrl] = useState<string | null>(null);
   const [backPreviewUrl, setBackPreviewUrl] = useState<string | null>(null);
 
@@ -135,6 +143,9 @@ export function ScannerModal({
   const streamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
+    if (initialFile) {
+      void processCapturedBlob(initialFile, "front");
+    }
     return () => {
       stopCamera();
       if (frontPreviewUrl) URL.revokeObjectURL(frontPreviewUrl);
@@ -204,43 +215,94 @@ export function ScannerModal({
     scanOnly = false
   ) {
     setScanError("");
-    if (!scanOnly) {
-      const compressed = await compressImageForVault(blob, 1600, 0.85);
-      const url = URL.createObjectURL(compressed);
+    const isPdf =
+      blob.type === "application/pdf" ||
+      (blob instanceof File && blob.name.toLowerCase().endsWith(".pdf"));
 
-      if (side === "back") {
-        if (backPreviewUrl) URL.revokeObjectURL(backPreviewUrl);
-        setBackBlob(compressed);
-        setBackPreviewUrl(url);
-        return;
-      }
-
-      if (frontPreviewUrl) URL.revokeObjectURL(frontPreviewUrl);
-      setFrontBlob(compressed);
-      setFrontPreviewUrl(url);
-    }
+    let scanTargetBlob = blob;
+    let pdfTextLines: string[] | null = null;
 
     setScanning(true);
-    setScanStatus("Running local QR & PP-OCR...");
     try {
-      const result = await runLocalDocumentScan(blob, (stage) =>
-        setScanStatus(stage)
-      );
-      const parsed = classifyAndExtractDocument(
-        result.lines,
-        result.qrText,
-        preferredType
-      );
+      if (isPdf && side === "front") {
+        setPendingPdfBlob(blob);
+        const pdfRes = await extractPdfForScan(blob, setScanStatus);
+        scanTargetBlob = pdfRes.previewBlob;
+        if (pdfRes.isDigitalText) {
+          pdfTextLines = pdfRes.lines;
+        }
+      } else if (side === "front") {
+        setPendingPdfBlob(null);
+      }
+
+      if (!scanOnly) {
+        const compressed = await compressImageForVault(scanTargetBlob, 1600, 0.85);
+        const url = URL.createObjectURL(compressed);
+
+        if (side === "back") {
+          if (backPreviewUrl) URL.revokeObjectURL(backPreviewUrl);
+          setBackBlob(compressed);
+          setBackPreviewUrl(url);
+          return;
+        }
+
+        if (frontPreviewUrl) URL.revokeObjectURL(frontPreviewUrl);
+        setFrontBlob(compressed);
+        setFrontPreviewUrl(url);
+      }
+
+      let parsed: ParsedDocumentDraft;
+      if (pdfTextLines) {
+        setScanStatus("Extracting policy fields from PDF...");
+        parsed = classifyAndExtractDocument(pdfTextLines, null, preferredType);
+        parsed = { ...parsed, ocrSource: "pdf" };
+      } else {
+        setScanStatus("Running local QR & PP-OCR...");
+        const result = await runLocalDocumentScan(scanTargetBlob, (stage) =>
+          setScanStatus(stage)
+        );
+        parsed = classifyAndExtractDocument(
+          result.lines,
+          result.qrText,
+          preferredType
+        );
+      }
+
+      if (parsed.type === "insurance") {
+        const vehNo =
+          parsed.fields.find((f) => f.key === "vehicle_number")?.value || "";
+        const normVeh = normalizeVehicleReg(vehNo);
+        const matchedRc = normVeh
+          ? existingDocuments.find(
+              (d) =>
+                d.type === "rc" && normalizeVehicleReg(d.primaryNumber) === normVeh
+            )
+          : undefined;
+        if (matchedRc) {
+          setLinkedRcId(matchedRc.id);
+          setProfileId(matchedRc.profileId);
+          const rcBase = matchedRc.title.replace(/\s*RC$/i, "").trim();
+          if (rcBase) {
+            parsed = { ...parsed, title: `${rcBase} Insurance` };
+          }
+        } else {
+          setLinkedRcId("");
+        }
+      } else {
+        setLinkedRcId("");
+      }
+
       setDraft(parsed);
       setConfirmAccountNumber("");
 
-      // Suggest profile if holder name matches a family member
-      const holderLower = parsed.holderName.toLowerCase();
-      const matchedProfile = profiles.find((p) =>
-        holderLower.includes(p.name.toLowerCase())
-      );
-      if (matchedProfile) {
-        setProfileId(matchedProfile.id);
+      if (parsed.type !== "insurance") {
+        const holderLower = parsed.holderName.toLowerCase();
+        const matchedProfile = profiles.find((p) =>
+          holderLower.includes(p.name.toLowerCase())
+        );
+        if (matchedProfile) {
+          setProfileId(matchedProfile.id);
+        }
       }
 
       setStep("review");
@@ -376,6 +438,11 @@ export function ScannerModal({
       const now = Date.now();
       const primaryField = draft.fields[0]?.value || draft.primaryNumber;
       const existing = matchingExistingDoc;
+      const endDateField =
+        draft.type === "insurance"
+          ? draft.fields.find((f) => f.key === "end_date")?.value?.trim()
+          : undefined;
+      const resolvedExpiry = endDateField || draft.expiryDate;
       const doc: VaultDocument = {
         id: existing ? existing.id : `doc-${crypto.randomUUID().slice(0, 8)}`,
         profileId,
@@ -387,18 +454,23 @@ export function ScannerModal({
         primaryNumber: draft.primaryNumber || primaryField,
         maskedNumber:
           draft.maskedNumber || draft.primaryNumber || primaryField || "Saved",
-        expiryDate: draft.expiryDate,
+        expiryDate: resolvedExpiry,
         badge: draft.badge,
         statusLabel: draft.statusLabel,
         fields: draft.fields.filter((f) => f.label.trim()),
         hasFrontImage: Boolean(frontBlob) || Boolean(existing?.hasFrontImage),
         hasBackImage: Boolean(backBlob) || Boolean(existing?.hasBackImage),
+        hasPdfAttachment: Boolean(pendingPdfBlob) || Boolean(existing?.hasPdfAttachment),
+        linkedDocId:
+          draft.type === "insurance"
+            ? linkedRcId || existing?.linkedDocId
+            : existing?.linkedDocId,
         ocrSource: draft.ocrSource,
         createdAt: existing ? existing.createdAt : now,
         updatedAt: now,
         orderIndex: existing ? existing.orderIndex : nextOrderIndex,
       };
-      await onSave(doc, frontBlob, backBlob, Boolean(existing));
+      await onSave(doc, frontBlob, backBlob, Boolean(existing), pendingPdfBlob);
       onClose();
     } finally {
       setSaving(false);
@@ -793,10 +865,10 @@ export function ScannerModal({
                   }}
                 >
                   <ImagePlus className="w-4 h-4" />
-                  <span>Gallery / File</span>
+                  <span>Gallery / PDF</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,application/pdf,.pdf"
                     className="hidden"
                     disabled={scanning}
                     onChange={(e) => {
@@ -1314,6 +1386,57 @@ export function ScannerModal({
                     })()
                   ) : (
                     <>
+                      {draft.type === "insurance" && (() => {
+                        const rcDocs = existingDocuments.filter((d) => d.type === "rc");
+                        if (rcDocs.length === 0) return null;
+                        const selectedRc = rcDocs.find((r) => r.id === linkedRcId);
+                        return (
+                          <div
+                            className="rounded-2xl p-3 space-y-2"
+                            style={{
+                              backgroundColor: selectedRc
+                                ? "rgba(16,185,129,0.10)"
+                                : "rgba(245,158,11,0.10)",
+                              border: selectedRc
+                                ? "1px solid rgba(16,185,129,0.35)"
+                                : "1px solid rgba(245,158,11,0.32)",
+                            }}
+                          >
+                            <div className="text-xs font-bold">
+                              {selectedRc
+                                ? `Linked to ${selectedRc.title} (${selectedRc.primaryNumber})`
+                                : "Link to Existing Vehicle RC (Optional)"}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {rcDocs.map((rc) => {
+                                const active = linkedRcId === rc.id;
+                                return (
+                                  <button
+                                    key={rc.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setLinkedRcId(active ? "" : rc.id);
+                                      if (!active) setProfileId(rc.profileId);
+                                    }}
+                                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
+                                    style={
+                                      active
+                                        ? { backgroundColor: "#059669", color: "#fff" }
+                                        : {
+                                            backgroundColor: "var(--bg-sheet)",
+                                            color: "var(--text-primary)",
+                                            border: "1px solid var(--border-subtle)",
+                                          }
+                                    }
+                                  >
+                                    {rc.title} · {rc.primaryNumber}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
                       <div className="space-y-3">
                         <div>
                           <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>

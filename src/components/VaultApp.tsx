@@ -80,7 +80,7 @@ const HOME_CATEGORIES: Array<{
     dot: "#2563EB",
     matchTypes: ["aadhaar", "pan", "passport", "other"],
   },
-  { id: "vehicle", label: "Vehicle", dot: "#059669", matchTypes: ["dl", "rc"] },
+  { id: "vehicle", label: "Vehicle", dot: "#059669", matchTypes: ["dl", "rc", "insurance"] },
   { id: "cards", label: "Cards", dot: "#7C3AED", matchTypes: ["card"] },
   { id: "bank", label: "Bank", dot: "#0891B2", matchTypes: ["bank"] },
 ];
@@ -496,15 +496,22 @@ export function VaultApp() {
     [profiles]
   );
 
-  // Pick a document for the proactive renewal alert pill (expiring within 60 days or due)
+  // Pick a document for the proactive renewal alert pill (prioritize <=30 days expiring docs / policies)
   const alertDoc = useMemo(() => {
-    const soonThresholdMs = Date.now() + 60 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const soon30Ms = now + 30 * 24 * 60 * 60 * 1000;
+    const soon60Ms = now + 60 * 24 * 60 * 60 * 1000;
+    const within30 = documents.find((d) => {
+      const exp = parseExpiryDate(d.expiryDate);
+      return exp !== null && exp.getTime() >= now && exp.getTime() <= soon30Ms;
+    });
+    if (within30) return within30;
     return (
       documents.find((d) => /due|exp/i.test(d.statusLabel)) ||
       documents.find((d) => {
         if (!d.expiryDate) return false;
         const exp = parseExpiryDate(d.expiryDate);
-        return exp !== null && exp.getTime() <= soonThresholdMs;
+        return exp !== null && exp.getTime() <= soon60Ms;
       }) ||
       null
     );
@@ -1053,6 +1060,7 @@ export function VaultApp() {
             <section ref={deckSectionRef}>
               <SpatialCardStack
                 documents={homeDocs}
+                allDocuments={documents}
                 profiles={profiles}
                 revealIds={revealIds}
                 dropped={isDropped}
@@ -1403,8 +1411,8 @@ export function VaultApp() {
           nextOrderIndex={documents.length}
           existingDocuments={documents}
           onClose={() => setScannerOpen(false)}
-          onSave={async (doc, frontBlob, backBlob, isUpdate) => {
-            await saveDocument(vaultKey, doc, frontBlob, backBlob);
+          onSave={async (doc, frontBlob, backBlob, isUpdate, pdfBlob) => {
+            await saveDocument(vaultKey, doc, frontBlob, backBlob, pdfBlob);
             await refreshVault(vaultKey);
             notify(
               isUpdate
@@ -1419,11 +1427,13 @@ export function VaultApp() {
       {selectedDoc && (
         <DocumentDetailModal
           doc={selectedDoc}
+          allDocuments={documents}
           profiles={profiles}
           profileName={profileMap.get(selectedDoc.profileId)?.name}
           initialReveal={revealIds}
           vaultKey={vaultKey}
           loadImage={loadDocumentImage}
+          onSelectDoc={(nextDoc) => setSelectedDoc(nextDoc)}
           onAddBackScan={async (doc, backBlob) => {
             const updated: VaultDocument = {
               ...doc,

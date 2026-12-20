@@ -5,6 +5,7 @@ import type {
   PortableBundlePayload,
   VaultDocument,
 } from "@/types/vault";
+import { parseExpiryDate } from "@/lib/expiry-date";
 import {
   base64ToBytes,
   bytesToBase64,
@@ -243,7 +244,8 @@ export async function saveDocument(
   key: CryptoKey,
   doc: VaultDocument,
   frontBlob?: Blob | null,
-  backBlob?: Blob | null
+  backBlob?: Blob | null,
+  pdfBlob?: Blob | null
 ): Promise<void> {
   const db = await getDB();
   const payload = await encryptJson(key, doc);
@@ -272,6 +274,16 @@ export async function saveDocument(
       payload: enc,
     });
   }
+
+  if (pdfBlob) {
+    const bytes = new Uint8Array(await pdfBlob.arrayBuffer());
+    const enc = await encryptBytes(key, bytes);
+    await db.put("images", {
+      id: `${doc.id}:pdf`,
+      mimeType: pdfBlob.type || "application/pdf",
+      payload: enc,
+    });
+  }
 }
 
 export async function reorderDocuments(
@@ -297,12 +309,13 @@ export async function deleteDocument(docId: string): Promise<void> {
   await db.delete("documents", docId);
   await db.delete("images", `${docId}:front`);
   await db.delete("images", `${docId}:back`);
+  await db.delete("images", `${docId}:pdf`);
 }
 
 export async function loadDocumentImage(
   key: CryptoKey,
   docId: string,
-  side: "front" | "back"
+  side: "front" | "back" | "pdf"
 ): Promise<Blob | null> {
   const db = await getDB();
   const rec = await db.get("images", `${docId}:${side}`);
@@ -550,4 +563,67 @@ export function sortProfilesSelfFirst(
     if (!aSelf && bSelf) return 1;
     return 0;
   });
+}
+
+/** Normalize an Indian vehicle registration number for matching (e.g. KA-05-MM-4262 -> KA05MM4262). */
+export function normalizeVehicleReg(reg?: string): string {
+  return (reg || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+}
+
+export function getDocVehicleNumber(doc: VaultDocument): string {
+  if (doc.type === "rc") return doc.primaryNumber || "";
+  return (
+    doc.fields.find((f) => f.key === "vehicle_number")?.value || ""
+  );
+}
+
+/** Find the best matching Vehicle Insurance policy for an RC card (explicit link first, then normalized reg no). */
+export function findLinkedInsuranceForRc(
+  rcDoc: VaultDocument,
+  allDocs: VaultDocument[]
+): VaultDocument | null {
+  if (rcDoc.type !== "rc") return null;
+  const rcNorm = normalizeVehicleReg(rcDoc.primaryNumber);
+  const insurances = allDocs.filter((d) => d.type === "insurance");
+  if (insurances.length === 0) return null;
+
+  const explicit = insurances.filter(
+    (ins) =>
+      ins.linkedDocId === rcDoc.id || rcDoc.linkedDocId === ins.id
+  );
+  const candidates =
+    explicit.length > 0
+      ? explicit
+      : rcNorm
+        ? insurances.filter(
+            (ins) => normalizeVehicleReg(getDocVehicleNumber(ins)) === rcNorm
+          )
+        : [];
+
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((a, b) => {
+    const expA = parseExpiryDate(a.expiryDate)?.getTime() ?? 0;
+    const expB = parseExpiryDate(b.expiryDate)?.getTime() ?? 0;
+    if (expA !== expB) return expB - expA;
+    return b.updatedAt - a.updatedAt;
+  })[0];
+}
+
+/** Find the matching Vehicle RC for an Insurance policy (explicit link first, then normalized reg no). */
+export function findLinkedRcForInsurance(
+  insDoc: VaultDocument,
+  allDocs: VaultDocument[]
+): VaultDocument | null {
+  if (insDoc.type !== "insurance") return null;
+  const rcs = allDocs.filter((d) => d.type === "rc");
+  if (rcs.length === 0) return null;
+
+  const explicit = rcs.find(
+    (rc) => insDoc.linkedDocId === rc.id || rc.linkedDocId === insDoc.id
+  );
+  if (explicit) return explicit;
+
+  const insNorm = normalizeVehicleReg(getDocVehicleNumber(insDoc));
+  if (!insNorm) return null;
+  return rcs.find((rc) => normalizeVehicleReg(rc.primaryNumber) === insNorm) || null;
 }

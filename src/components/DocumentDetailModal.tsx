@@ -21,9 +21,14 @@ import { deriveMaskedNumber, formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { detectDateFieldMode, SmartDateInput } from "@/components/SmartDateInput";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
+import {
+  findLinkedInsuranceForRc,
+  findLinkedRcForInsurance,
+} from "@/lib/vault-db";
 
 interface DocumentDetailModalProps {
   doc: VaultDocument;
+  allDocuments?: VaultDocument[];
   profiles?: FamilyProfile[];
   profileName?: string;
   initialReveal?: boolean;
@@ -31,10 +36,11 @@ interface DocumentDetailModalProps {
   loadImage: (
     key: CryptoKey,
     docId: string,
-    side: "front" | "back"
+    side: "front" | "back" | "pdf"
   ) => Promise<Blob | null>;
   onAddBackScan: (doc: VaultDocument, backBlob: Blob) => Promise<void>;
   onUpdateDoc: (updated: VaultDocument) => Promise<void>;
+  onSelectDoc?: (doc: VaultDocument) => void;
   onDelete: (docId: string) => Promise<void>;
   onClose: () => void;
   onNotify: (msg: string) => void;
@@ -66,6 +72,7 @@ function buildBankMinimalSlipText(doc: VaultDocument): string {
 
 export function DocumentDetailModal({
   doc,
+  allDocuments = [],
   profiles = [],
   profileName,
   initialReveal = false,
@@ -73,11 +80,17 @@ export function DocumentDetailModal({
   loadImage,
   onAddBackScan,
   onUpdateDoc,
+  onSelectDoc,
   onDelete,
   onClose,
   onNotify,
 }: DocumentDetailModalProps) {
   const [closing, setClosing] = useState(false);
+  const [showLinkPicker, setShowLinkPicker] = useState(false);
+  const linkedInsurance =
+    doc.type === "rc" ? findLinkedInsuranceForRc(doc, allDocuments) : null;
+  const linkedRc =
+    doc.type === "insurance" ? findLinkedRcForInsurance(doc, allDocuments) : null;
 
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
@@ -807,9 +820,173 @@ export function DocumentDetailModal({
                       profileName={profileName}
                       cvvRevealed={cvvRevealed}
                       onToggleCvv={() => setCvvRevealed((v) => !v)}
+                      linkedInsurance={linkedInsurance}
                     />
                   </div>
                 </div>
+
+                {/* Linked Vehicle RC <-> Insurance Card + Manual Link Picker */}
+                {(doc.type === "rc" || doc.type === "insurance") && (() => {
+                  const partner = doc.type === "rc" ? linkedInsurance : linkedRc;
+                  const targetType = doc.type === "rc" ? "insurance" : "rc";
+                  const candidates = allDocuments.filter((d) => d.type === targetType);
+                  const partnerLabel =
+                    doc.type === "rc" ? "Linked Insurance" : "Linked Vehicle RC";
+                  const emptyLabel =
+                    doc.type === "rc"
+                      ? "No Insurance linked to this RC"
+                      : "No Vehicle RC linked yet";
+
+                  return (
+                    <div className="space-y-2">
+                      <div
+                        className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"
+                        style={
+                          partner
+                            ? {
+                                backgroundColor: "rgba(16, 185, 129, 0.10)",
+                                border: "1px solid rgba(16, 185, 129, 0.30)",
+                              }
+                            : {
+                                backgroundColor: "var(--bg-card)",
+                                border: "1px dashed var(--border-subtle)",
+                              }
+                        }
+                      >
+                        <button
+                          type="button"
+                          disabled={!partner || !onSelectDoc}
+                          onClick={() => partner && onSelectDoc?.(partner)}
+                          className="min-w-0 text-left flex-1 disabled:cursor-default"
+                        >
+                          <div
+                            className="text-[11px] font-bold"
+                            style={{
+                              color: partner ? "#10B981" : "var(--text-secondary)",
+                            }}
+                          >
+                            {partner ? partnerLabel : emptyLabel}
+                          </div>
+                          <div className="text-xs font-semibold truncate mt-0.5">
+                            {partner
+                              ? `${partner.title} • ${partner.expiryDate || partner.primaryNumber}`
+                              : candidates.length > 0
+                              ? `Tap Link to connect an existing ${targetType === "rc" ? "RC" : "policy"}`
+                              : `Add a ${targetType === "rc" ? "Vehicle RC" : "Motor Insurance"} to link`}
+                          </div>
+                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {partner && onSelectDoc && (
+                            <button
+                              type="button"
+                              onClick={() => onSelectDoc(partner)}
+                              className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold"
+                            >
+                              Open →
+                            </button>
+                          )}
+                          {candidates.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowLinkPicker((s) => !s)}
+                              className="px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                              style={{
+                                backgroundColor: "var(--bg-thumb)",
+                                color: "var(--text-primary)",
+                                border: "1px solid var(--border-subtle)",
+                              }}
+                            >
+                              {partner ? "Change" : targetType === "rc" ? "Link RC" : "Link Policy"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {showLinkPicker && candidates.length > 0 && (
+                        <div
+                          className="rounded-2xl p-3 space-y-2"
+                          style={{
+                            backgroundColor: "var(--bg-card)",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        >
+                          <div
+                            className="text-[11px] font-bold uppercase tracking-wider"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            Select {targetType === "rc" ? "Vehicle RC" : "Insurance Policy"}
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            {candidates.map((cand) => {
+                              const isLinked = partner?.id === cand.id;
+                              return (
+                                <button
+                                  key={cand.id}
+                                  type="button"
+                                  onClick={async () => {
+                                    await onUpdateDoc({
+                                      ...doc,
+                                      linkedDocId: cand.id,
+                                      updatedAt: Date.now(),
+                                    });
+                                    setShowLinkPicker(false);
+                                    onNotify(`Linked to ${cand.title}`);
+                                  }}
+                                  className="px-3 py-2 rounded-xl flex items-center justify-between text-xs font-semibold text-left"
+                                  style={
+                                    isLinked
+                                      ? {
+                                          backgroundColor: "rgba(16,185,129,0.16)",
+                                          border: "1px solid rgba(16,185,129,0.4)",
+                                          color: "#10B981",
+                                        }
+                                      : {
+                                          backgroundColor: "var(--bg-sheet)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }
+                                  }
+                                >
+                                  <span className="truncate">{cand.title}</span>
+                                  <span className="font-mono text-[11px] opacity-80 shrink-0 ml-2">
+                                    {cand.primaryNumber || cand.expiryDate || ""}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {doc.hasPdfAttachment && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const pdfBlob = await loadImage(vaultKey, doc.id, "pdf");
+                        if (!pdfBlob) {
+                          onNotify("Original PDF not found on this device.");
+                          return;
+                        }
+                        const safeName = `${doc.title.replace(/[^a-z0-9]+/gi, "_")}.pdf`;
+                        await shareOrDownloadFile(pdfBlob, safeName, doc.title);
+                      } catch {
+                        onNotify("Could not open PDF attachment.");
+                      }
+                    }}
+                    className="tap-press w-full py-2.5 px-4 rounded-2xl text-xs font-bold flex items-center justify-center gap-2"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-[#326AFD]" />
+                    <span>View / Share Original Policy PDF</span>
+                  </button>
+                )}
 
                 {/* Extracted Fields */}
                 <div
