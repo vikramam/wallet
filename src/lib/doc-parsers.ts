@@ -554,11 +554,27 @@ export function classifyAndExtractDocument(
       ? `${dlMatch[1]}${dlMatch[2]}${dlMatch[3]}${dlMatch[4]}${dlMatch[5]}`
       : "";
     const dates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
+    const parseDmyTs = (dStr: string): number => {
+      const [dd, mm, yyyy] = dStr.split(/[-/]/).map(Number);
+      const t = new Date(yyyy, mm - 1, dd).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
+    const expiryLineIdx = lines.findIndex((l) =>
+      /(?:DATE\s*OF\s*EXPIR|EXPIR(?:Y|ES)|VALID\s*(?:TILL|UPTO|THRU)|VALIDITY\s*\(?NT\b|\bVALID\s*UP\s*TO\b)/i.test(
+        l
+      )
+    );
+    const expiryWindow =
+      expiryLineIdx >= 0
+        ? [lines[expiryLineIdx], lines[expiryLineIdx + 1] || ""].join(" ")
+        : "";
+    const latestDate =
+      dates.length > 0
+        ? [...dates].sort((a, b) => parseDmyTs(b) - parseDmyTs(a))[0]
+        : "";
     const validTill =
-      pickBestLineAfterKeyword(lines, /VALID\s*TILL|VALIDITY|NT|TO/i).match(
-        /\b\d{2}[-/]\d{2}[-/]\d{4}\b/
-      )?.[0] ||
-      dates[dates.length - 1] ||
+      expiryWindow.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ||
+      latestDate ||
       "";
     const dlNameNoiseRe =
       /\b(?:DOB|DATE\s*OF\s*BIRTH|INDIAN|UNION|DRIVING|LICEN|KARNATAKA|TRANSPORT|SARATHI|ADDRESS|VALID|BLOOD|HOLDER|AUTHORITY|ISSUE|EXPIRY|SON\s*OF|DAUGHTER|WIFE|SIGNATURE)\b/i;

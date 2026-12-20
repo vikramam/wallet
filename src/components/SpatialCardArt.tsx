@@ -768,17 +768,40 @@ export function SpatialCardArt({
             <div className="font-mono text-sm font-bold tracking-wider">
               {displayNumber}
             </div>
-            <svg
-              className="w-7 h-7 text-[#78350F]/60 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <circle cx="12" cy="12" r="2.5" />
-              <path d="M3 12h6.5M14.5 12H21M12 14.5V21" />
-            </svg>
+            <div className="flex items-center gap-2 shrink-0">
+              {(() => {
+                const dlExpStr =
+                  doc.expiryDate ||
+                  findFieldVal(doc, ["valid_till"], /valid\s*till|expir/i);
+                if (!dlExpStr) return null;
+                const exp = parseExpiryDate(dlExpStr);
+                const isExp = exp ? exp.getTime() < Date.now() : false;
+                return (
+                  <div className="text-right leading-tight">
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-[#78350F]/75">
+                      {isExp ? "Expired" : "Valid Until"}
+                    </div>
+                    <div
+                      className="text-xs font-extrabold"
+                      style={{ color: isExp ? "#991B1B" : "#451A03" }}
+                    >
+                      {dlExpStr}
+                    </div>
+                  </div>
+                );
+              })()}
+              <svg
+                className="w-6 h-6 text-[#78350F]/55 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="2.5" />
+                <path d="M3 12h6.5M14.5 12H21M12 14.5V21" />
+              </svg>
+            </div>
           </div>
         </div>
       )}
