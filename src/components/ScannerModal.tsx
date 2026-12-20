@@ -1132,6 +1132,26 @@ export function ScannerModal({
                   </div>
                 </div>
 
+                {pendingPdfBlob && (
+                  <div
+                    className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                    style={{
+                      backgroundColor: "rgba(50, 106, 253, 0.10)",
+                      border: "1px solid rgba(50, 106, 253, 0.28)",
+                    }}
+                  >
+                    <span className="font-semibold text-[#326AFD]">
+                      Full PDF Attached (Page 1 preview shown above)
+                    </span>
+                    <span
+                      className="text-[11px] font-mono shrink-0"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {Math.max(1, Math.round(pendingPdfBlob.size / 1024))} KB
+                    </span>
+                  </div>
+                )}
+
                 {/* Editable Core Info */}
                 <div
                   className="rounded-[22px] p-4 space-y-3"

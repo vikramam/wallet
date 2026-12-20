@@ -895,7 +895,9 @@ export function classifyAndExtractDocument(
 
   if (
     preferredType === "card" ||
-    (preferredType !== "aadhaar" &&
+    (!isMotorIns &&
+      !isHealthTpa &&
+      preferredType !== "aadhaar" &&
       !(hasAadhaarSignals && !hasCardKeywords) &&
       ((cardDigits && (luhnValidate(cardDigits) || hasCardKeywords || Boolean(expiryMatch))) ||
         (expiryMatch && hasCardKeywords)))
