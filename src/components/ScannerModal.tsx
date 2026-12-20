@@ -1471,7 +1471,7 @@ export function ScannerModal({
                       <div className="space-y-3">
                         <div>
                           <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
-                            Title
+                            {draft.type === "rc" ? "Vehicle / Model Name" : "Title"}
                           </label>
                           <input
                             type="text"
@@ -1489,7 +1489,7 @@ export function ScannerModal({
                         </div>
                         <div>
                           <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
-                            Holder Name
+                            {draft.type === "rc" ? "Owner Name" : "Holder Name"}
                           </label>
                           <input
                             type="text"

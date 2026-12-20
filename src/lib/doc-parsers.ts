@@ -766,7 +766,7 @@ export function classifyAndExtractDocument(
     return {
       type: "rc",
       category: "vehicle",
-      title: "Vehicle RC",
+      title: model ? `${model} RC` : "Vehicle RC",
       issuer: authority || (regNo.startsWith("KA") ? "KARNATAKA RTO • PARIVAHAN" : "PARIVAHAN • REGISTRATION CERTIFICATE"),
       holderName: owner || "Vehicle Owner",
       primaryNumber: formattedRegNo,
@@ -779,10 +779,8 @@ export function classifyAndExtractDocument(
         { key: "reg_no", label: "Registration Number", value: formattedRegNo, confidence: formattedRegNo ? "checksum_ok" : "review" },
         { key: "reg_date", label: "Date of Registration", value: regDate, confidence: regDate ? "checksum_ok" : "review" },
         { key: "valid_upto", label: "Validity", value: validUpto, confidence: validUpto ? "checksum_ok" : "review" },
-        { key: "owner", label: "Owner Name", value: owner, confidence: owner ? "checksum_ok" : "review" },
         { key: "chassis", label: "Chassis No", value: chassis, confidence: chassis ? "checksum_ok" : "review" },
         { key: "engine", label: "Engine No", value: engine, confidence: engine ? "checksum_ok" : "review" },
-        ...(model ? [{ key: "model", label: "Model", value: model, confidence: "checksum_ok" as const }] : []),
       ],
     };
   }
