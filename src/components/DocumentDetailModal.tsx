@@ -486,7 +486,7 @@ export function DocumentDetailModal({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
-                      Title
+                      {doc.type === "rc" ? "Vehicle / Model Name" : "Title"}
                     </label>
                     <input
                       type="text"
@@ -498,7 +498,7 @@ export function DocumentDetailModal({
                   </div>
                   <div>
                     <label className="text-xs font-semibold block mb-1" style={{ color: "var(--text-secondary)" }}>
-                      Holder Name
+                      {doc.type === "rc" ? "Owner Name" : "Holder Name"}
                     </label>
                     <input
                       type="text"
