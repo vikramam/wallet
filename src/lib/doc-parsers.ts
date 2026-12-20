@@ -315,12 +315,20 @@ export function classifyAndExtractDocument(
   const fullText = lines.join("\n");
   const upper = fullText.toUpperCase();
 
+  const isHealthTpa = /\b(TPA|MEDI\s*ASSIST|FHPL|STAR\s*HEALTH|UHID|HEALTH\s*INSURANCE|MEDICLAIM)\b/.test(upper);
+  const isMotorIns =
+    preferredType === "insurance" ||
+    (!isHealthTpa &&
+      /\b(MOTOR\s*INSURANCE|VEHICLE\s*INSURANCE|PRIVATE\s*CAR|TWO\s*WHEELER|PACKAGE\s*POLICY|COMPREHENSIVE|THIRD[\s-]*PARTY\s*COVER|OWN\s*DAMAGE\s*COVER|PERIOD\s*OF\s*INSURANCE|CERTIFICATE\s*OF\s*INSURANCE\s*CUM\s*POLICY|ICICI\s*LOMBARD|HDFC\s*ERGO|BAJAJ\s*ALLIANZ|TATA\s*AIG|ACKO|GO\s*DIGIT|DIGIT\s*INSURANCE|NEW\s*INDIA|ORIENTAL\s*INSURANCE|UNITED\s*INDIA|SBI\s*GENERAL|IFFCO\s*TOKIO|CHOLAMANDALAM|ROYAL\s*SUNDARAM)\b/.test(
+        upper
+      ));
+
   // 2. Passport MRZ & Visual Inspection Zone check (Standard & e-Passport)
-  const mrz = parsePassportMrz(lines);
+  const mrz = !isMotorIns ? parsePassportMrz(lines) : null;
   if (
     mrz ||
     preferredType === "passport" ||
-    /PASSPORT|REPUBLIC OF INDIA|MINISTRY OF EXTERNAL AFFAIRS/.test(upper)
+    (!isMotorIns && /PASSPORT|REPUBLIC OF INDIA|MINISTRY OF EXTERNAL AFFAIRS/.test(upper))
   ) {
     const fullName = mrz
       ? `${mrz.givenNames} ${mrz.surname}`.trim()
@@ -622,10 +630,11 @@ export function classifyAndExtractDocument(
   const regMatch = upper.match(/\b[A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4}\b/);
   if (
     preferredType === "rc" ||
-    /REGISTRATION\s*CERT|REGN\.?\s*NUMBER|REG\s*NO|FORM-?23A?|CHAS+IS|ENGINE\.?\s*NO|PARIVAHAN|FUEL\s*TYPE/.test(
-      upper
-    ) ||
-    (regMatch && !/DRIVING/.test(upper))
+    (!isMotorIns &&
+      (/REGISTRATION\s*CERT|REGN\.?\s*NUMBER|REG\s*NO|FORM-?23A?|CHAS+IS|ENGINE\.?\s*NO|PARIVAHAN|FUEL\s*TYPE/.test(
+        upper
+      ) ||
+        (regMatch && !/DRIVING/.test(upper))))
   ) {
     const anyDateRe = /\b\d{2}[-/](?:[A-Za-z]{3}|\d{2})[-/]\d{4}\b/;
     const findDateAfter = (kw: RegExp): string => {
@@ -1245,15 +1254,6 @@ export function classifyAndExtractDocument(
   }
 
   // 7e. Vehicle / Motor Insurance Policy (PDF or Image)
-  const isInsuranceExplicit = preferredType === "insurance";
-  const isHealthTpa = /\b(TPA|MEDI\s*ASSIST|FHPL|STAR\s*HEALTH|UHID|HEALTH\s*INSURANCE|MEDICLAIM)\b/.test(upper);
-  const isMotorIns =
-    isInsuranceExplicit ||
-    (!isHealthTpa &&
-      /\b(MOTOR\s*INSURANCE|VEHICLE\s*INSURANCE|PRIVATE\s*CAR|TWO\s*WHEELER|PACKAGE\s*POLICY|COMPREHENSIVE|THIRD\s*PARTY|OWN\s*DAMAGE|PERIOD\s*OF\s*INSURANCE|POLICY\s*NO|POLICY\s*NUMBER|CERTIFICATE\s*OF\s*INSURANCE|ICICI\s*LOMBARD|HDFC\s*ERGO|BAJAJ\s*ALLIANZ|TATA\s*AIG|ACKO|GO\s*DIGIT|DIGIT\s*INSURANCE|NEW\s*INDIA|ORIENTAL\s*INSURANCE|UNITED\s*INDIA|SBI\s*GENERAL|IFFCO\s*TOKIO|CHOLAMANDALAM|ROYAL\s*SUNDARAM)\b/.test(
-        upper
-      ));
-
   if (isMotorIns) {
     const MONTHS: Record<string, string> = {
       JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06",
@@ -1324,8 +1324,10 @@ export function classifyAndExtractDocument(
           /^.*?(?:POLICY|CERTIFICATE|COVER\s*NOTE)\s*(?:NO|NUMBER|#)[:.\s-]*/i,
           ""
         );
-        const tok = stripped.match(/\b(?=[A-Z0-9/-]{7,32}\b)(?=.*\d)[A-Z0-9]+(?:[/-][A-Z0-9]+)+\b/i)?.[0]
-          || stripped.match(/\b(?=[A-Z0-9]{8,24}\b)(?=.*\d)[A-Z0-9]+\b/i)?.[0];
+        const tok =
+          stripped.match(/\b\d{6,14}(?:\s+\d{2,4}){1,3}\b/)?.[0] ||
+          stripped.match(/\b(?=[A-Z0-9/-]{7,32}\b)(?=.*\d)[A-Z0-9]+(?:[/-][A-Z0-9]+)+\b/i)?.[0] ||
+          stripped.match(/\b(?=[A-Z0-9]{8,24}\b)(?=.*\d)[A-Z0-9]+\b/i)?.[0];
         if (tok && !/^(GSTIN|IRDAI|UIN|CIN|PAN)/i.test(tok)) {
           policyNo = tok.toUpperCase();
           break;
@@ -1395,7 +1397,7 @@ export function classifyAndExtractDocument(
     );
     const vehicleNumber = regMatch ? formatVehicleReg(regMatch[1]) : "";
     const holderName =
-      pickBestLineAfterKeyword(lines, /(?:INSURED\s*NAME|NAME\s*OF\s*INSURED|PROPOSER\s*NAME)/i) ||
+      pickBestLineAfterKeyword(lines, /^(?:INSURED\s*NAME|NAME\s*OF\s*INSURED|PROPOSER\s*NAME|NAME)\b/i) ||
       "Policy Holder";
 
     return {

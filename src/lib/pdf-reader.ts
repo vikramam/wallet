@@ -26,7 +26,7 @@ export async function extractPdfForScan(
   const pdf = await loadingTask.promise;
 
   const lines: string[] = [];
-  const maxPages = Math.min(pdf.numPages, 2);
+  const maxPages = Math.min(pdf.numPages, 5);
 
   for (let p = 1; p <= maxPages; p++) {
     const page = await pdf.getPage(p);
