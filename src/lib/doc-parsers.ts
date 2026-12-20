@@ -19,6 +19,7 @@ export interface ParsedDocumentDraft {
   badge: string;
   statusLabel: string;
   ocrSource: "qr" | "ocr" | "pdf" | "manual";
+  unidentified?: boolean;
   fields: ExtractedField[];
 }
 
@@ -324,11 +325,14 @@ export function classifyAndExtractDocument(
       ));
 
   // 2. Passport MRZ & Visual Inspection Zone check (Standard & e-Passport)
-  const mrz = !isMotorIns ? parsePassportMrz(lines) : null;
+  const hasPassportSignals = /PASSPORT|REPUBLIC OF INDIA|MINISTRY OF EXTERNAL AFFAIRS/.test(upper);
+  const hasMrzChevrons = lines.some((l) => /P<|<<[A-Z<]{2,}/.test(l.toUpperCase()));
+  const rawMrz = !isMotorIns ? parsePassportMrz(lines) : null;
+  const mrz = rawMrz && (hasMrzChevrons || hasPassportSignals) ? rawMrz : null;
   if (
     mrz ||
     preferredType === "passport" ||
-    (!isMotorIns && /PASSPORT|REPUBLIC OF INDIA|MINISTRY OF EXTERNAL AFFAIRS/.test(upper))
+    (!isMotorIns && hasPassportSignals)
   ) {
     const fullName = mrz
       ? `${mrz.givenNames} ${mrz.surname}`.trim()
@@ -392,13 +396,14 @@ export function classifyAndExtractDocument(
     ) &&
     !/INCOME\s*TAX|PERMANENT ACCOUNT/.test(upper);
   const panFound = findPanNumber(upper);
+  const hasStrictPanShape = /\b[A-Z]{3}[ABCFGHLJPTF][A-Z]\d{4}[A-Z]\b/.test(upper);
+  const hasPanContext = /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper);
   if (
     preferredType === "pan" ||
     (!isMotorIns &&
       !isHealthTpa &&
       !looksLikeVoterId &&
-      (panFound ||
-        /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper)))
+      (hasPanContext || (panFound && hasStrictPanShape && /GOVT|INDIA|FATHER|BIRTH|\bDOB\b/.test(upper))))
   ) {
     const pan = panFound;
 
@@ -903,7 +908,7 @@ export function classifyAndExtractDocument(
       !isHealthTpa &&
       preferredType !== "aadhaar" &&
       !(hasAadhaarSignals && !hasCardKeywords) &&
-      ((cardDigits && (luhnValidate(cardDigits) || hasCardKeywords || Boolean(expiryMatch))) ||
+      ((cardDigits && (luhnValidate(cardDigits) || hasCardKeywords)) ||
         (expiryMatch && hasCardKeywords)))
   ) {
     const digits = cardDigits;
@@ -1568,7 +1573,7 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 8. Generic Document Fallback
+  // 8. Generic Document Fallback (mark unidentified when Auto mode couldn't match a known ID)
   return {
     type: preferredType || "other",
     category: "other",
@@ -1580,6 +1585,7 @@ export function classifyAndExtractDocument(
     badge: "OCR",
     statusLabel: "Review Fields",
     ocrSource: "ocr",
+    unidentified: !preferredType,
     fields: [
       { key: "title", label: "Title / Line 1", value: lines[0] || "", confidence: "review" },
       { key: "number", label: "ID / Reference", value: lines[1] || "", confidence: "review" },

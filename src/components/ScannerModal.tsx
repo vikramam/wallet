@@ -112,6 +112,7 @@ export function ScannerModal({
   const [originalFrontBlob, setOriginalFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
   const [pendingPdfBlob, setPendingPdfBlob] = useState<Blob | null>(null);
+  const [lastExtractedLines, setLastExtractedLines] = useState<string[]>([]);
   const [linkedRcId, setLinkedRcId] = useState<string>("");
   const [frontPreviewUrl, setFrontPreviewUrl] = useState<string | null>(null);
   const [backPreviewUrl, setBackPreviewUrl] = useState<string | null>(null);
@@ -271,6 +272,7 @@ export function ScannerModal({
 
       let parsed: ParsedDocumentDraft;
       if (pdfTextLines) {
+        setLastExtractedLines(pdfTextLines);
         setScanStatus("Extracting policy fields from PDF...");
         parsed = classifyAndExtractDocument(pdfTextLines, null, preferredType);
         parsed = { ...parsed, ocrSource: "pdf" };
@@ -279,11 +281,20 @@ export function ScannerModal({
         const result = await runLocalDocumentScan(scanTargetBlob, (stage) =>
           setScanStatus(stage)
         );
+        setLastExtractedLines(result.lines);
         parsed = classifyAndExtractDocument(
           result.lines,
           result.qrText,
           preferredType
         );
+      }
+
+      if (parsed.unidentified && !preferredType) {
+        setScanError(
+          "Unable to identify document automatically. Please select the document type below and enter or review details."
+        );
+        setStep("manual-pick");
+        return;
       }
 
       // Auto-match Vehicle Insurance -> existing RC by normalized registration number
@@ -346,10 +357,10 @@ export function ScannerModal({
     setPreferredType(targetType);
     setScanError("");
     setConfirmAccountNumber("");
-    const manualDraft = classifyAndExtractDocument([], null, targetType);
+    const manualDraft = classifyAndExtractDocument(lastExtractedLines, null, targetType);
     setDraft({
       ...manualDraft,
-      ocrSource: "manual",
+      ocrSource: pendingPdfBlob ? "pdf" : lastExtractedLines.length > 0 ? "ocr" : "manual",
     });
     setStep("review");
   }
