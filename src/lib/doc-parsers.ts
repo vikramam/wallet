@@ -692,17 +692,17 @@ export function classifyAndExtractDocument(
     })();
     const engine = engineByLabel || "";
     const isBadOwnerLine = (s: string) =>
-      /\b(?:SERIAL|SNO|INDIVIDUAL|SON|WIFE|DAUGHTER|CHASSIS|ENGINE|FUEL|PETROL|DIESEL|EMISSION|ADDRESS|ISSUED|VALIDITY|NUMBER|DATE)\b/i.test(
+      /\b(?:SERIAL|SNO|INDIVIDUAL|SON|WIFE|DAUGHTER|CHASSIS|ENGINE|FUEL|PETROL|DIESEL|EMISSION|ADDRESS|ISSUED|VALIDITY|NUMBER|DATE|OWNER\s*DETAILS|VIRTUAL)\b/i.test(
         s
       ) || /^\d+$/.test(s.trim());
 
     const ownerNameIdx = lines.findIndex((l) =>
-      /[O0]WNER\s*NA[MN]E|OWNERNAME/i.test(l)
+      /[O0]WNER\s*NA[MN]E|OWNERNAME|^\s*NAME\b/i.test(l)
     );
     let owner = "";
     if (ownerNameIdx >= 0) {
       const inline = cleanVal(
-        lines[ownerNameIdx].replace(/^.*?([O0]WNER\s*NA[MN]E|OWNERNAME)[:\-\s.]*/i, "")
+        lines[ownerNameIdx].replace(/^.*?([O0]WNER\s*NA[MN]E|OWNERNAME|\bNAME)[:\-\s.]*/i, "")
       );
       if (inline.length >= 3 && !isBadOwnerLine(inline)) {
         owner = inline;
@@ -716,13 +716,13 @@ export function classifyAndExtractDocument(
         }
       }
     }
-    // Fallback for Chip RC when "Owner Name" label is garbled: line right above "Son / Wife / Daughter of"
+    // Fallback for Chip RC / mParivahan when "Owner Name" label is garbled: line right above "Son / Daughter / Wife of"
     if (!owner) {
       const relIdx = lines.findIndex((l) =>
-        /SON\s*\/\s*WIFE|S\s*\/\s*W\s*\/\s*D|S\/W\/D/i.test(l)
+        /SON\s*\/\s*(?:DAUGHTER\s*\/\s*)?WIFE|S\s*\/\s*W\s*\/\s*D|S\/W\/D/i.test(l)
       );
       if (relIdx > 0) {
-        const prev = cleanVal(lines[relIdx - 1]);
+        const prev = cleanVal(lines[relIdx - 1]).replace(/^NAME[:\-\s.]*/i, "").trim();
         if (prev.length >= 3 && !isBadOwnerLine(prev) && /^[A-Za-z][A-Za-z\s.]{2,40}$/.test(prev)) {
           owner = prev;
         }
@@ -735,8 +735,8 @@ export function classifyAndExtractDocument(
       /(?:REG\.?\s*DATE|REGN\.?\s*DATE|DATE\s*OF\s*REGN\.?|REGISTRATION\s*DATE)/i
     );
     const labeledValidity =
-      findDateAfter(/(?:REG\/FC\s*UPTO|REG\.?\s*UPTO|REGN\.?\s*VALIDITY\*?|FITNESS\s*CERTIFICATE[^]*?VALID\s*UPTO)/i) ||
-      findDateAfter(/TAX\s*UP\s*TO/i);
+      findDateAfter(/(?:REG\/FC\s*UPTO|REG\.?\s*UPTO|REGN\.?\s*VALIDITY\*?|FITNESS\s*(?:CERTIFICATE\s*)?VALID\s*UP\s*TO)/i) ||
+      findDateAfter(/TAX\s*(?:VALID\s*)?UP\s*TO/i);
 
     // On 3-column header rows (Chip RC: Regn No | Date of Regn | Regn Validity),
     // the row underneath holds [regDate, validity] in order.
@@ -749,21 +749,24 @@ export function classifyAndExtractDocument(
         ? labeledValidity
         : allRcDates.find((d) => d !== regDate) || labeledValidity || "";
 
-    const modelIdx = lines.findIndex((l) => /(?:VEHICLE\s*)?MODEL\b/i.test(l));
+    const modelIdx = lines.findIndex((l) => /(?:VEHICLE\s*)?MODEL(?:\s*NAME)?\b/i.test(l));
     let model = "";
     if (modelIdx >= 0) {
       const afterModel = lines[modelIdx]
-        .replace(/^.*?(?:VEHICLE\s*)?MODEL\b[:\-\s.]*/i, "")
+        .replace(/^.*?(?:VEHICLE\s*)?MODEL(?:\s*NAME)?\b[:\-\s.]*/i, "")
         .replace(/\b(?:VEHICLE\s*COLOR|COLOUR|COLOR|BODY|NO\.?\s*OF\s*CYL|UNLADEN|SEATING|MFR|CLASS)\b.*$/i, "")
         .replace(/^[:\-\s.]+|[:\-\s]+$/g, "")
         .trim();
-      if (afterModel.length >= 2) {
+      if (afterModel.length >= 2 && !/^(?:NAME|NO|NUMBER)$/i.test(afterModel)) {
         model = afterModel;
       } else if (modelIdx + 1 < lines.length) {
-        model = lines[modelIdx + 1]
-          .replace(/\b(?:VEHICLE\s*COLOR|COLOUR|COLOR|BODY|NO\.?\s*OF\s*CYL|UNLADEN|SEATING)\b.*$/i, "")
+        const nextModel = lines[modelIdx + 1]
+          .replace(/\b(?:VEHICLE\s*COLOR|COLOUR|COLOR|BODY|NO\.?\s*OF\s*CYL|UNLADEN|SEATING|REGISTRATION\s*DATE)\b.*$/i, "")
           .replace(/^[:\-\s.]+|[:\-\s]+$/g, "")
           .trim();
+        if (nextModel.length >= 2 && !/^(?:NAME|NO|NUMBER)$/i.test(nextModel)) {
+          model = nextModel;
+        }
       }
     }
 
