@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import type { DocType, VaultDocument } from "@/types/vault";
 import { detectCardNetwork, formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { detectBankTheme } from "@/lib/bank-themes";
