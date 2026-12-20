@@ -287,18 +287,26 @@ export function LockGate({
           />
 
           {!initialized && (
-            <input
-              type="password"
-              value={confirmPassphrase}
-              onChange={(e) => setConfirmPassphrase(e.target.value)}
-              placeholder="Confirm PIN or passphrase"
-              className="w-full px-4 py-2.5 rounded-2xl text-base focus:outline-none"
-              style={{
-                backgroundColor: "var(--bg-card)",
-                color: "var(--text-primary)",
-                border: "1px solid var(--border-subtle)",
-              }}
-            />
+            <>
+              <input
+                type="password"
+                value={confirmPassphrase}
+                onChange={(e) => setConfirmPassphrase(e.target.value)}
+                placeholder="Confirm PIN or passphrase"
+                className="w-full px-4 py-2.5 rounded-2xl text-base focus:outline-none"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              />
+              <p
+                className="text-[11px] leading-snug px-1"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Your PIN encrypts this vault locally and cannot be recovered. Enable Google Drive or save a <code className="font-mono">.docvault</code> backup after setup.
+              </p>
+            </>
           )}
 
           {error && (
