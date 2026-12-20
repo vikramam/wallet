@@ -18,7 +18,7 @@ export interface ParsedDocumentDraft {
   expiryDate?: string;
   badge: string;
   statusLabel: string;
-  ocrSource: "qr" | "ocr" | "manual";
+  ocrSource: "qr" | "ocr" | "pdf" | "manual";
   fields: ExtractedField[];
 }
 
@@ -1227,9 +1227,216 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 7e. Motor / Health Insurance Policy & TPA Card
-  if (/\b(POLICY\s*NO|INSURANCE|TPA|SUM\s*INSURED|MEDI\s*ASSIST|FHPL|STAR\s*HEALTH|ACKO|DIGIT|ICICI\s*LOMBARD|HDFC\s*ERGO)\b/.test(upper)) {
-    const isHealth = /\b(TPA|HEALTH|MEDICAL|MEDI\s*ASSIST|FHPL|STAR\s*HEALTH|SUM\s*INSURED|UHID)\b/.test(upper);
+  // 7e. Vehicle / Motor Insurance Policy (PDF or Image)
+  const isInsuranceExplicit = preferredType === "insurance";
+  const isHealthTpa = /\b(TPA|MEDI\s*ASSIST|FHPL|STAR\s*HEALTH|UHID|HEALTH\s*INSURANCE|MEDICLAIM)\b/.test(upper);
+  const isMotorIns =
+    isInsuranceExplicit ||
+    (!isHealthTpa &&
+      /\b(MOTOR\s*INSURANCE|VEHICLE\s*INSURANCE|PRIVATE\s*CAR|TWO\s*WHEELER|PACKAGE\s*POLICY|COMPREHENSIVE|THIRD\s*PARTY|OWN\s*DAMAGE|PERIOD\s*OF\s*INSURANCE|POLICY\s*NO|POLICY\s*NUMBER|CERTIFICATE\s*OF\s*INSURANCE|ICICI\s*LOMBARD|HDFC\s*ERGO|BAJAJ\s*ALLIANZ|TATA\s*AIG|ACKO|GO\s*DIGIT|DIGIT\s*INSURANCE|NEW\s*INDIA|ORIENTAL\s*INSURANCE|UNITED\s*INDIA|SBI\s*GENERAL|IFFCO\s*TOKIO|CHOLAMANDALAM|ROYAL\s*SUNDARAM)\b/.test(
+        upper
+      ));
+
+  if (isMotorIns) {
+    const MONTHS: Record<string, string> = {
+      JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06",
+      JUL: "07", AUG: "08", SEP: "09", SEPT: "09", OCT: "10", NOV: "11", DEC: "12",
+    };
+    const normalizeDateToken = (raw: string): string => {
+      const numMatch = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+      if (numMatch) return `${numMatch[1]}/${numMatch[2]}/${numMatch[3]}`;
+      const monMatch = raw
+        .toUpperCase()
+        .match(/^(\d{1,2})[-\s]([A-Z]{3,4})[-\s,](\d{4})$/);
+      if (monMatch && MONTHS[monMatch[2]]) {
+        return `${monMatch[1].padStart(2, "0")}/${MONTHS[monMatch[2]]}/${monMatch[3]}`;
+      }
+      return "";
+    };
+    const extractDatesFromText = (txt: string): Array<{ formatted: string; ts: number }> => {
+      const matches =
+        txt.match(
+          /\b(?:\d{2}[-/]\d{2}[-/]\d{4}|\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[-\s,]*\d{4})\b/gi
+        ) || [];
+      const seen = new Set<string>();
+      const out: Array<{ formatted: string; ts: number }> = [];
+      for (const m of matches) {
+        const cleaned = m.replace(/([A-Za-z]+),?\s*(\d{4})/, "$1 $2");
+        const fmt = normalizeDateToken(cleaned);
+        if (!fmt || seen.has(fmt)) continue;
+        seen.add(fmt);
+        const [dd, mm, yyyy] = fmt.split("/").map(Number);
+        const ts = new Date(yyyy, mm - 1, dd).getTime();
+        if (!Number.isNaN(ts)) out.push({ formatted: fmt, ts });
+      }
+      return out;
+    };
+
+    const INSURER_LIST: Array<[RegExp, string]> = [
+      [/ICICI\s*LOMBARD/i, "ICICI Lombard"],
+      [/HDFC\s*ERGO/i, "HDFC ERGO"],
+      [/\bACKO\b/i, "ACKO General"],
+      [/GO\s*DIGIT|DIGIT\s*GENERAL/i, "Go Digit"],
+      [/BAJAJ\s*ALLIANZ/i, "Bajaj Allianz"],
+      [/TATA\s*AIG/i, "Tata AIG"],
+      [/SBI\s*GENERAL/i, "SBI General"],
+      [/RELIANCE\s*GENERAL/i, "Reliance General"],
+      [/KOTAK\s*(?:MAHINDRA\s*)?GENERAL/i, "Kotak General"],
+      [/CHOLA(?:MANDALAM)?\s*MS/i, "Cholamandalam MS"],
+      [/ROYAL\s*SUNDARAM/i, "Royal Sundaram"],
+      [/FUTURE\s*GENERALI/i, "Future Generali"],
+      [/IFFCO[\s-]*TOKIO/i, "IFFCO Tokio"],
+      [/NEW\s*INDIA\s*ASSURANCE/i, "New India Assurance"],
+      [/ORIENTAL\s*INSURANCE/i, "Oriental Insurance"],
+      [/UNITED\s*INDIA\s*INSURANCE/i, "United India Insurance"],
+      [/NATIONAL\s*INSURANCE/i, "National Insurance"],
+      [/LIBERTY\s*GENERAL/i, "Liberty General"],
+      [/MAGMA\s*HDI/i, "Magma HDI"],
+      [/UNIVERSAL\s*SOMPO/i, "Universal Sompo"],
+      [/ZUNO|EDELWEISS\s*GENERAL/i, "Zuno General"],
+    ];
+    const insurer =
+      INSURER_LIST.find(([rx]) => rx.test(fullText))?.[1] || "Motor Insurance";
+
+    // Policy number: check lines near Policy No / Certificate No, excluding GSTIN/UIN/CIN/Reg
+    let policyNo = "";
+    for (let i = 0; i < lines.length; i++) {
+      if (/(?:POLICY|CERTIFICATE|COVER\s*NOTE)\s*(?:NO|NUMBER|#)/i.test(lines[i])) {
+        const win = [lines[i], lines[i + 1] || ""].join(" ");
+        const stripped = win.replace(
+          /^.*?(?:POLICY|CERTIFICATE|COVER\s*NOTE)\s*(?:NO|NUMBER|#)[:.\s-]*/i,
+          ""
+        );
+        const tok = stripped.match(/\b(?=[A-Z0-9/-]{7,32}\b)(?=.*\d)[A-Z0-9]+(?:[/-][A-Z0-9]+)+\b/i)?.[0]
+          || stripped.match(/\b(?=[A-Z0-9]{8,24}\b)(?=.*\d)[A-Z0-9]+\b/i)?.[0];
+        if (tok && !/^(GSTIN|IRDAI|UIN|CIN|PAN)/i.test(tok)) {
+          policyNo = tok.toUpperCase();
+          break;
+        }
+      }
+    }
+    if (!policyNo) {
+      const fallbackTok = upper.match(
+        /\b(?=[A-Z0-9/-]{10,30}\b)(?=.*\d)(?!2[0-9][A-Z]{5}\d{4}[A-Z])[A-Z0-9]+(?:[/-][A-Z0-9]+){1,4}\b/
+      )?.[0];
+      if (fallbackTok) policyNo = fallbackTok;
+    }
+
+    // Coverage Type: Comprehensive / Third Party / Standalone OD
+    let coverageType = "Comprehensive";
+    if (
+      /\b(THIRD\s*PARTY\s*ONLY|LIABILITY\s*ONLY|ACT\s*ONLY|TP\s*ONLY)\b/i.test(fullText) &&
+      !/\b(COMPREHENSIVE|PACKAGE\s*POLICY|OWN\s*DAMAGE\s*PREMIUM|BUMPER\s*TO\s*BUMPER|ZERO\s*DEP)\b/i.test(
+        fullText
+      )
+    ) {
+      coverageType = "Third Party";
+    } else if (/\b(STANDALONE\s*OWN\s*DAMAGE|SAOD|OWN\s*DAMAGE\s*ONLY)\b/i.test(fullText)) {
+      coverageType = "Standalone OD";
+    }
+
+    // Start & End Date: look in a 3-line window around Period of Insurance / Policy Period / Valid From
+    let startDate = "";
+    let endDate = "";
+    for (let i = 0; i < lines.length; i++) {
+      if (
+        /(?:PERIOD\s*OF\s*INSURANCE|POLICY\s*PERIOD|COVERAGE\s*PERIOD|RISK\s*START|VALID\s*FROM|FROM\s*\d|MIDNIGHT\s*OF)/i.test(
+          lines[i]
+        )
+      ) {
+        const win = [lines[i], lines[i + 1] || "", lines[i + 2] || ""].join(" ");
+        const found = extractDatesFromText(win);
+        if (found.length >= 2) {
+          found.sort((a, b) => a.ts - b.ts);
+          startDate = found[0].formatted;
+          endDate = found[found.length - 1].formatted;
+          break;
+        }
+      }
+    }
+    if (!endDate) {
+      const explicitFrom = pickBestLineAfterKeyword(lines, /(?:START\s*DATE|FROM\s*DATE|EFFECTIVE\s*FROM)/i);
+      const explicitTo = pickBestLineAfterKeyword(lines, /(?:END\s*DATE|EXPIR(?:Y|ES)|VALID\s*(?:UPTO|TILL)|TO\s*DATE)/i);
+      startDate = extractDatesFromText(explicitFrom)[0]?.formatted || "";
+      endDate = extractDatesFromText(explicitTo)[0]?.formatted || "";
+    }
+    if (!endDate) {
+      const allDates = extractDatesFromText(fullText);
+      if (allDates.length >= 2) {
+        allDates.sort((a, b) => a.ts - b.ts);
+        // Pick the latest future/recent pair
+        endDate = allDates[allDates.length - 1].formatted;
+        startDate = startDate || allDates[allDates.length - 2].formatted;
+      } else if (allDates.length === 1) {
+        endDate = allDates[0].formatted;
+      }
+    }
+
+    // Vehicle registration number
+    const regMatch = upper.match(
+      /\b([A-Z]{2}\s?-?\d{1,2}\s?-?[A-Z]{1,3}\s?-?\d{4}|\d{2}\s?BH\s?\d{4}\s?[A-Z]{1,2})\b/
+    );
+    const vehicleNumber = regMatch ? formatVehicleReg(regMatch[1]) : "";
+    const holderName =
+      pickBestLineAfterKeyword(lines, /(?:INSURED\s*NAME|NAME\s*OF\s*INSURED|PROPOSER\s*NAME)/i) ||
+      "Policy Holder";
+
+    return {
+      type: "insurance",
+      category: "vehicle",
+      title: vehicleNumber ? `${vehicleNumber} Insurance` : `${insurer} Insurance`,
+      issuer: insurer,
+      holderName,
+      primaryNumber: policyNo,
+      maskedNumber: policyNo ? maskKeepLast4(policyNo, "•") : "Policy",
+      expiryDate: endDate || undefined,
+      badge: coverageType,
+      statusLabel: endDate ? `Valid ${endDate}` : "Check Expiry",
+      ocrSource: "ocr",
+      fields: [
+        {
+          key: "policy_no",
+          label: "Policy Number",
+          value: policyNo,
+          sensitive: true,
+          confidence: policyNo ? "checksum_ok" : "review",
+        },
+        {
+          key: "coverage_type",
+          label: "Coverage Type",
+          value: coverageType,
+          confidence: "checksum_ok",
+        },
+        {
+          key: "start_date",
+          label: "Start Date",
+          value: startDate,
+          confidence: startDate ? "checksum_ok" : "review",
+        },
+        {
+          key: "end_date",
+          label: "End Date",
+          value: endDate,
+          confidence: endDate ? "checksum_ok" : "review",
+        },
+        {
+          key: "vehicle_number",
+          label: "Vehicle Number",
+          value: vehicleNumber,
+          confidence: vehicleNumber ? "checksum_ok" : "review",
+        },
+        {
+          key: "insurer",
+          label: "Insurer",
+          value: insurer,
+          confidence: insurer !== "Motor Insurance" ? "checksum_ok" : "review",
+        },
+      ],
+    };
+  }
+
+  // 7f. Health Insurance Policy / TPA Card
+  if (isHealthTpa) {
     const policyNo =
       pickBestLineAfterKeyword(lines, /POLICY\s*NO|MEMBER\s*ID|UHID|TPA\s*ID/i) ||
       upper.match(/\b[A-Z0-9]{2,6}[-/][A-Z0-9-/]{5,18}\b/)?.[0] ||
@@ -1242,18 +1449,18 @@ export function classifyAndExtractDocument(
 
     return {
       type: "other",
-      category: isHealth ? "identity" : "vehicle",
-      title: isHealth ? "Health Insurance / TPA" : "Motor Insurance",
+      category: "identity",
+      title: "Health Insurance / TPA",
       issuer: "INSURANCE POLICY",
       holderName: pickBestLineAfterKeyword(lines, /INSURED|NAME|HOLDER/i) || "Policy Holder",
       primaryNumber: policyNo,
       maskedNumber: policyNo ? maskKeepLast4(policyNo, "•") : "Policy",
       expiryDate: validTill || undefined,
-      badge: isHealth ? "Health" : "Insurance",
+      badge: "Health",
       statusLabel: validTill ? `Valid ${validTill}` : "Check Policy",
       ocrSource: "ocr",
       fields: [
-        { key: "policy_no", label: isHealth ? "Policy / Member ID" : "Policy Number", value: policyNo, sensitive: true, confidence: policyNo ? "checksum_ok" : "review" },
+        { key: "policy_no", label: "Policy / Member ID", value: policyNo, sensitive: true, confidence: policyNo ? "checksum_ok" : "review" },
         { key: "valid_till", label: "Valid Till", value: validTill, confidence: validTill ? "checksum_ok" : "review" },
       ],
     };

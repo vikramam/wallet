@@ -100,7 +100,7 @@ const HOME_CATEGORIES: Array<{
     dot: "#2563EB",
     matchTypes: ["aadhaar", "pan", "passport", "other"],
   },
-  { id: "vehicle", label: "Vehicle", dot: "#059669", matchTypes: ["dl", "rc"] },
+  { id: "vehicle", label: "Vehicle", dot: "#059669", matchTypes: ["dl", "rc", "insurance"] },
   { id: "cards", label: "Cards", dot: "#7C3AED", matchTypes: ["card"] },
   { id: "bank", label: "Bank", dot: "#0891B2", matchTypes: ["bank"] },
 ];
@@ -133,6 +133,7 @@ export function VaultApp() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const [pendingSharedScanFile, setPendingSharedScanFile] = useState<File | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
   const [showInstallTip, setShowInstallTip] = useState<"ios" | "android" | null>(
@@ -384,6 +385,40 @@ export function VaultApp() {
     }
   }, [hasBackableState, selectedDoc, scannerOpen, activeTab]);
 
+  // Pick up incoming PDF/image shared from WhatsApp, Gmail, or Files on Android
+  useEffect(() => {
+    if (!vaultKey || !isNativeAndroid()) return;
+    let active = true;
+
+    const checkSharedFile = async () => {
+      try {
+        const res = await DocVaultNative.getPendingSharedFile();
+        if (!active || !res?.base64) return;
+        const bin = atob(res.base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const mime = res.mimeType || "application/pdf";
+        const name =
+          res.fileName ||
+          (mime.includes("pdf") ? "shared-policy.pdf" : "shared-document.jpg");
+        const file = new File([bytes], name, { type: mime });
+        setPendingSharedScanFile(file);
+        setScannerOpen(true);
+      } catch {
+        // Ignore when no shared file is pending
+      }
+    };
+
+    void checkSharedFile();
+    const subPromise = CapApp.addListener("appStateChange", ({ isActive }) => {
+      if (isActive) void checkSharedFile();
+    });
+    return () => {
+      active = false;
+      void subPromise.then((h) => h.remove());
+    };
+  }, [vaultKey]);
+
   // Keep root HTML, body, color-scheme, and iOS/Android <meta name="theme-color"> synced with active theme
   useEffect(() => {
     const canvasColor = theme === "dark" ? "#0B0D12" : "#F8F9FB";
@@ -571,15 +606,22 @@ export function VaultApp() {
     [profiles]
   );
 
-  // Pick a document for the proactive renewal alert pill (expiring within 60 days or due)
+  // Pick a document for the proactive renewal alert pill (prioritize <=30 days expiring docs / policies)
   const alertDoc = useMemo(() => {
-    const soonThresholdMs = Date.now() + 60 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const soon30Ms = now + 30 * 24 * 60 * 60 * 1000;
+    const soon60Ms = now + 60 * 24 * 60 * 60 * 1000;
+    const within30 = documents.find((d) => {
+      const exp = parseExpiryDate(d.expiryDate);
+      return exp !== null && exp.getTime() >= now && exp.getTime() <= soon30Ms;
+    });
+    if (within30) return within30;
     return (
       documents.find((d) => /due|exp/i.test(d.statusLabel)) ||
       documents.find((d) => {
         if (!d.expiryDate) return false;
         const exp = parseExpiryDate(d.expiryDate);
-        return exp !== null && exp.getTime() <= soonThresholdMs;
+        return exp !== null && exp.getTime() <= soon60Ms;
       }) ||
       null
     );
@@ -1128,6 +1170,7 @@ export function VaultApp() {
             <section ref={deckSectionRef}>
               <SpatialCardStack
                 documents={homeDocs}
+                allDocuments={documents}
                 profiles={profiles}
                 revealIds={revealIds}
                 dropped={isDropped}
@@ -1477,10 +1520,15 @@ export function VaultApp() {
           }
           nextOrderIndex={documents.length}
           existingDocuments={documents}
-          onClose={() => setScannerOpen(false)}
-          onSave={async (doc, frontBlob, backBlob, isUpdate) => {
-            await saveDocument(vaultKey, doc, frontBlob, backBlob);
+          initialFile={pendingSharedScanFile}
+          onClose={() => {
+            setScannerOpen(false);
+            setPendingSharedScanFile(null);
+          }}
+          onSave={async (doc, frontBlob, backBlob, isUpdate, pdfBlob) => {
+            await saveDocument(vaultKey, doc, frontBlob, backBlob, pdfBlob);
             await refreshVault(vaultKey);
+            setPendingSharedScanFile(null);
             notify(
               isUpdate
                 ? `Updated existing ${doc.title} locally`
@@ -1494,11 +1542,13 @@ export function VaultApp() {
       {selectedDoc && (
         <DocumentDetailModal
           doc={selectedDoc}
+          allDocuments={documents}
           profiles={profiles}
           profileName={profileMap.get(selectedDoc.profileId)?.name}
           initialReveal={revealIds}
           vaultKey={vaultKey}
           loadImage={loadDocumentImage}
+          onSelectDoc={(nextDoc) => setSelectedDoc(nextDoc)}
           onAddBackScan={async (doc, backBlob) => {
             const updated: VaultDocument = {
               ...doc,

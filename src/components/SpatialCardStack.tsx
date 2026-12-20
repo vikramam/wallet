@@ -5,9 +5,11 @@ import { Capacitor } from "@capacitor/core";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import type { FamilyProfile, VaultDocument } from "@/types/vault";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
+import { findLinkedInsuranceForRc } from "@/lib/vault-db";
 
 interface SpatialCardStackProps {
   documents: VaultDocument[];
+  allDocuments?: VaultDocument[];
   profiles: FamilyProfile[];
   revealIds: boolean;
   dropped?: boolean;
@@ -30,6 +32,7 @@ function easeOutBack(t: number): number {
 
 export function SpatialCardStack({
   documents,
+  allDocuments,
   profiles,
   revealIds,
   dropped = false,
@@ -332,6 +335,11 @@ export function SpatialCardStack({
               doc={doc}
               revealed={revealIds}
               profileName={profileMap.get(doc.profileId)}
+              linkedInsurance={
+                doc.type === "rc"
+                  ? findLinkedInsuranceForRc(doc, allDocuments || documents)
+                  : null
+              }
             />
           </div>
         ))}

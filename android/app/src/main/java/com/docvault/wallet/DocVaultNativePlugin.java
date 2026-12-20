@@ -38,6 +38,8 @@ import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -246,5 +248,43 @@ public class DocVaultNativePlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Silent refresh error: " + e.getMessage());
         }
+    }
+
+    @PluginMethod
+    public void getPendingSharedFile(PluginCall call) {
+        String[] data = MainActivity.consumePendingSharedFile();
+        if (data == null || data.length < 3) {
+            JSObject ret = new JSObject();
+            ret.put("base64", JSObject.NULL);
+            call.resolve(ret);
+            return;
+        }
+        String cachePath = data[0];
+        String mimeType = data[1];
+        String fileName = data[2];
+        executor.execute(() -> {
+            File file = new File(cachePath);
+            try (FileInputStream fis = new FileInputStream(file)) {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = fis.read(chunk)) != -1) {
+                    buffer.write(chunk, 0, n);
+                }
+                String b64 = Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP);
+                JSObject ret = new JSObject();
+                ret.put("base64", b64);
+                ret.put("mimeType", mimeType);
+                ret.put("fileName", fileName);
+                call.resolve(ret);
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("base64", JSObject.NULL);
+                call.resolve(ret);
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+        });
     }
 }

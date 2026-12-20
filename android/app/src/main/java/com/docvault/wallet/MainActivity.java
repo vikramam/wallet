@@ -1,9 +1,16 @@
 package com.docvault.wallet;
 
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.view.View;
 import android.view.WindowManager;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -19,6 +26,7 @@ import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 
 public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
     private static volatile String pendingShortcutAction = null;
+    private static volatile String[] pendingSharedFile = null; // [cachePath, mimeType, fileName]
 
     public static String consumePendingShortcut() {
         String action = pendingShortcutAction;
@@ -26,11 +34,55 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         return action;
     }
 
-    private void captureShortcut(Intent intent) {
-        if (intent != null && intent.hasExtra("docvault_shortcut")) {
+    public static String[] consumePendingSharedFile() {
+        String[] data = pendingSharedFile;
+        pendingSharedFile = null;
+        return data;
+    }
+
+    private void captureIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        if (intent.hasExtra("docvault_shortcut")) {
             String val = intent.getStringExtra("docvault_shortcut");
             if (val != null && !val.isEmpty()) {
                 pendingShortcutAction = val;
+            }
+        }
+        String action = intent.getAction();
+        Uri uri = null;
+        if (Intent.ACTION_SEND.equals(action)) {
+            uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        } else if (Intent.ACTION_VIEW.equals(action)) {
+            uri = intent.getData();
+        }
+        if (uri != null) {
+            String mime = intent.getType();
+            if (mime == null) mime = getContentResolver().getType(uri);
+            if (mime != null && (mime.equals("application/pdf") || mime.startsWith("image/"))) {
+                String fileName = "shared_doc";
+                try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                        if (idx >= 0) {
+                            String n = cursor.getString(idx);
+                            if (n != null && !n.isEmpty()) fileName = n;
+                        }
+                    }
+                } catch (Exception ignored) {}
+                try (InputStream is = getContentResolver().openInputStream(uri)) {
+                    if (is != null) {
+                        String ext = mime.contains("pdf") ? ".pdf" : ".jpg";
+                        File outFile = new File(getCacheDir(), "shared_import_" + System.currentTimeMillis() + ext);
+                        try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                            byte[] buf = new byte[8192];
+                            int len;
+                            while ((len = is.read(buf)) != -1) {
+                                fos.write(buf, 0, len);
+                            }
+                        }
+                        pendingSharedFile = new String[]{ outFile.getAbsolutePath(), mime, fileName };
+                    }
+                } catch (Exception ignored) {}
             }
         }
     }
@@ -41,7 +93,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         super.onCreate(savedInstanceState);
         // Enable FLAG_SECURE by default to protect IDs from screenshots/recents previews
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        captureShortcut(getIntent());
+        captureIncomingIntent(getIntent());
 
         // Ensure Android 15+ edge-to-edge system bars, cutouts, and IME keyboard never overlap the WebView
         View contentView = findViewById(android.R.id.content);
@@ -62,7 +114,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        captureShortcut(intent);
+        captureIncomingIntent(intent);
     }
 
     @Override

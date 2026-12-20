@@ -3,6 +3,7 @@
 import type { DocType, VaultDocument } from "@/types/vault";
 import { detectCardNetwork, formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { detectBankTheme } from "@/lib/bank-themes";
+import { detectInsuranceTheme } from "@/lib/insurance-themes";
 import { parseExpiryDate } from "@/lib/expiry-date";
 
 function findFieldVal(
@@ -95,6 +96,8 @@ export function getCategoryAccentColor(type: DocType): string {
     case "rc":
     case "dl":
       return "#059669";
+    case "insurance":
+      return "#2563EB";
     case "card":
       return "#7C3AED";
     case "bank":
@@ -187,6 +190,11 @@ export function getCardStyle(
         bg: "linear-gradient(135deg, #FEF3C7 0%, #FDE68A 55%, #F59E0B 100%)",
         color: "#291802",
       };
+    case "insurance":
+      return {
+        bg: "linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 48%, #1E1B4B 100%)",
+        color: "#FFFFFF",
+      };
     case "bank":
       return {
         bg: "linear-gradient(135deg, #0F2942 0%, #0E4D64 58%, #0A2533 100%)",
@@ -206,12 +214,14 @@ export function SpatialCardArt({
   profileName,
   cvvRevealed = false,
   onToggleCvv,
+  linkedInsurance,
 }: {
   doc: VaultDocument;
   revealed?: boolean;
   profileName?: string;
   cvvRevealed?: boolean;
   onToggleCvv?: () => void;
+  linkedInsurance?: VaultDocument | null;
 }) {
   const isVoter = isVoterIdDoc(doc);
   const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
@@ -263,8 +273,25 @@ export function SpatialCardArt({
       ? detectBankTheme(`${bankIfsc} ${doc.issuer}`, bankName)
       : null;
 
-  const effectiveBg = bankTheme ? bankTheme.bg : bg;
-  const effectiveColor = bankTheme ? bankTheme.color : color;
+  const insInsurer =
+    doc.type === "insurance"
+      ? findFieldVal(doc, ["insurer"], /insurer/i) || doc.issuer || "Motor Insurance"
+      : "";
+  const insCoverage =
+    doc.type === "insurance"
+      ? findFieldVal(doc, ["coverage_type"], /coverage/i) || doc.badge || "Comprehensive"
+      : "";
+  const insVehicleNo =
+    doc.type === "insurance"
+      ? findFieldVal(doc, ["vehicle_number"], /vehicle/i)
+      : "";
+  const insTheme =
+    doc.type === "insurance"
+      ? detectInsuranceTheme(insInsurer, doc.title)
+      : null;
+
+  const effectiveBg = bankTheme ? bankTheme.bg : insTheme ? insTheme.bg : bg;
+  const effectiveColor = bankTheme ? bankTheme.color : insTheme ? "#FFFFFF" : color;
   const borderColor = bankTheme
     ? bankTheme.borderColor
     : doc.type === "aadhaar"
@@ -660,9 +687,61 @@ export function SpatialCardArt({
                 {displayNumber}
               </span>
             </div>
-            <span className="text-xs font-semibold text-[#A7F3D0]">
-              {doc.statusLabel}
-            </span>
+            {linkedInsurance ? (
+              (() => {
+                const exp = parseExpiryDate(linkedInsurance.expiryDate);
+                const daysLeft = exp
+                  ? Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                  : null;
+                const expShort = exp
+                  ? exp.toLocaleDateString("en-GB", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "2-digit",
+                    })
+                  : linkedInsurance.expiryDate || "Check";
+                const insurerLabel =
+                  findFieldVal(linkedInsurance, ["insurer"], /insurer/i) ||
+                  linkedInsurance.issuer ||
+                  "Insured";
+                const isExp = daysLeft !== null && daysLeft < 0;
+                const isSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
+                const pillBg = isExp
+                  ? "rgba(239,68,68,0.32)"
+                  : isSoon
+                  ? "rgba(245,158,11,0.3)"
+                  : "rgba(16,185,129,0.24)";
+                const pillText = isExp
+                  ? "#FCA5A5"
+                  : isSoon
+                  ? "#FDE68A"
+                  : "#A7F3D0";
+                const dayLabel =
+                  daysLeft === null
+                    ? ""
+                    : daysLeft < 0
+                    ? `Exp ${Math.abs(daysLeft)}d ago`
+                    : `${expShort} · ${daysLeft}d`;
+
+                return (
+                  <div className="flex flex-col items-end gap-0.5 min-w-0">
+                    <span className="text-[11px] font-bold text-[#ECFDF5] truncate max-w-[130px]">
+                      {insurerLabel}
+                    </span>
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap"
+                      style={{ backgroundColor: pillBg, color: pillText }}
+                    >
+                      {dayLabel || expShort}
+                    </span>
+                  </div>
+                );
+              })()
+            ) : (
+              <span className="text-xs font-semibold text-[#A7F3D0]">
+                {doc.statusLabel}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -758,6 +837,98 @@ export function SpatialCardArt({
                 {bankBranch || "—"}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {doc.type === "insurance" && (
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+          {/* Watermark Shield */}
+          <svg
+            className="absolute -right-4 -bottom-5 w-32 h-32 opacity-[0.08] pointer-events-none"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+          >
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
+          </svg>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: "rgba(255,255,255,0.16)",
+                  border: "1px solid rgba(255,255,255,0.22)",
+                }}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={insTheme?.accent || "#93C5FD"}
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
+                  <path d="M9 12l2 2 4-4" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-white truncate">
+                  {insInsurer}
+                </div>
+                <div className="text-[10px] font-semibold text-white/70 uppercase tracking-wider">
+                  Motor Insurance
+                </div>
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold text-white shrink-0">
+              {insCoverage}
+            </span>
+          </div>
+
+          <div className="mt-1">
+            <div className="text-[9px] font-bold uppercase tracking-wider text-white/60">
+              Policy Number
+            </div>
+            <div className="font-mono text-xs font-bold tracking-wider text-white truncate">
+              {displayNumber}
+            </div>
+          </div>
+
+          <div className="flex items-end justify-between gap-2">
+            <span className="px-2 py-1 rounded-lg bg-black/25 border border-white/15 font-mono text-[11px] font-bold text-white truncate">
+              {insVehicleNo || "Motor Policy"}
+            </span>
+            {(() => {
+              const exp = parseExpiryDate(doc.expiryDate);
+              const daysLeft = exp
+                ? Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                : null;
+              const expColor =
+                daysLeft !== null && daysLeft < 0
+                  ? "#FCA5A5"
+                  : daysLeft !== null && daysLeft <= 30
+                  ? "#FDE68A"
+                  : "#6EE7B7";
+              return (
+                <div className="text-right shrink-0">
+                  <div className="text-[9px] uppercase tracking-wider text-white/65">
+                    {daysLeft !== null && daysLeft < 0 ? "Expired" : "Valid Until"}
+                  </div>
+                  <div className="text-[11px] font-extrabold" style={{ color: expColor }}>
+                    {doc.expiryDate || "Check Date"}
+                    {daysLeft !== null
+                      ? daysLeft < 0
+                        ? ` (${Math.abs(daysLeft)}d ago)`
+                        : ` (${daysLeft}d)`
+                      : ""}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

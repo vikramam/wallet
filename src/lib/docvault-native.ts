@@ -10,6 +10,11 @@ import { parseExpiryDate } from "@/lib/expiry-date";
 export interface DocVaultNativePlugin {
   setScreenPrivacy(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
   getPendingShortcut(): Promise<{ action?: string | null }>;
+  getPendingSharedFile(): Promise<{
+    base64?: string | null;
+    mimeType?: string | null;
+    fileName?: string | null;
+  }>;
   scanDocument(): Promise<{ base64: string }>;
   recognizeImage(options: {
     base64: string;

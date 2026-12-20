@@ -6,6 +6,7 @@ import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle, isVoterIdDoc } from "@/components/SpatialCardArt";
 import { detectBankTheme } from "@/lib/bank-themes";
+import { detectInsuranceTheme } from "@/lib/insurance-themes";
 import { formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { sortProfilesSelfFirst } from "@/lib/vault-db";
 
@@ -30,6 +31,10 @@ function getThumbStyle(
       .map((f) => f.value)
       .join(" ")}`;
     return getCardStyle("card", netText);
+  }
+  if (doc?.type === "insurance") {
+    const t = detectInsuranceTheme(doc.issuer, doc.title);
+    return { bg: t.bg, color: "#FFFFFF" };
   }
   if (doc && isVoterIdDoc(doc)) {
     return getCardStyle(doc.type, undefined, true);
@@ -64,6 +69,8 @@ function getDocTypeRank(doc: VaultDocument): number {
       return 1;
     case "rc":
       return 2;
+    case "insurance":
+      return 3;
     case "card":
       return 1;
     case "bank":
@@ -86,6 +93,8 @@ function getMiniCardCode(doc: VaultDocument): string {
       return "DL";
     case "rc":
       return "RC";
+    case "insurance":
+      return "INS";
     case "bank":
       return "BANK";
     case "card": {
@@ -182,7 +191,7 @@ const CATEGORY_BUCKETS: CategoryBucket[] = [
   {
     id: "vehicles",
     title: "Vehicles",
-    matchTypes: ["dl", "rc"],
+    matchTypes: ["dl", "rc", "insurance"],
     dot: "#6EE7B7",
     leatherBg: "linear-gradient(155deg, #233E33 0%, #162921 100%)",
   },

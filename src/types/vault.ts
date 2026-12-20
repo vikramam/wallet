@@ -4,6 +4,7 @@ export type DocType =
   | "pan"
   | "dl"
   | "rc"
+  | "insurance"
   | "card"
   | "bank"
   | "other";
@@ -52,7 +53,9 @@ export interface VaultDocument {
   fields: ExtractedField[];
   hasFrontImage: boolean;
   hasBackImage: boolean;
-  ocrSource: "qr" | "ocr" | "manual";
+  hasPdfAttachment?: boolean;
+  linkedDocId?: string;
+  ocrSource: "qr" | "ocr" | "pdf" | "manual";
   createdAt: number;
   updatedAt: number;
   orderIndex: number;
