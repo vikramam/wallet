@@ -23,7 +23,18 @@ export async function extractPdfForScan(
   onProgress?.("Reading PDF pages locally...");
   const buffer = await file.arrayBuffer();
   const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer) });
-  const pdf = await loadingTask.promise;
+  let pdf: Awaited<typeof loadingTask.promise>;
+  try {
+    pdf = await loadingTask.promise;
+  } catch (err) {
+    const e = err as { name?: string; message?: string };
+    if (e?.name === "PasswordException" || /password/i.test(e?.message || "")) {
+      throw new Error(
+        "PDF_PASSWORD_PROTECTED: This PDF is password-protected. Please remove the password or upload a screenshot instead."
+      );
+    }
+    throw err;
+  }
 
   const lines: string[] = [];
   const maxPages = Math.min(pdf.numPages, 9);

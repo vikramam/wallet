@@ -333,6 +333,7 @@ export async function exportEncryptedBundle(
     profileId?: string;
     docIds?: string[];
     kind?: "family_transfer" | "full_backup";
+    includePdfs?: boolean;
   }
 ): Promise<Uint8Array> {
   const { profiles, documents } = await loadVaultData(key);
@@ -355,9 +356,13 @@ export async function exportEncryptedBundle(
       ? profiles
       : profiles.filter((p) => usedProfileIds.has(p.id));
 
+  const includePdfs = options?.includePdfs !== false;
+  const sides = includePdfs
+    ? (["front", "back", "pdf"] as const)
+    : (["front", "back"] as const);
   const images: Record<string, { mimeType: string; base64: string }> = {};
   for (const doc of selectedDocs) {
-    for (const side of ["front", "back", "pdf"] as const) {
+    for (const side of sides) {
       const imgKey = `${doc.id}:${side}`;
       const rec = await db.get("images", imgKey);
       if (rec) {
