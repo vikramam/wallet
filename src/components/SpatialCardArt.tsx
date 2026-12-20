@@ -383,6 +383,8 @@ export function SpatialCardArt({
             ? bankAccType
             : doc.type === "passport"
             ? passportBadge
+            : doc.type === "insurance"
+            ? "Insurance"
             : isVoter
             ? "EPIC"
             : doc.badge}
@@ -907,9 +909,10 @@ export function SpatialCardArt({
                 </div>
               </div>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold text-white shrink-0">
-              {insCoverage}
-            </span>
+            <div className="text-right shrink-0">
+              <span className="text-[10.5px] font-semibold text-white/70">Type: </span>
+              <span className="text-[11.5px] font-bold text-white">{insCoverage}</span>
+            </div>
           </div>
 
           <div className="mt-1">
