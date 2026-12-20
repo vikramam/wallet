@@ -120,6 +120,7 @@ export function ScannerModal({
   const [previewZoom, setPreviewZoom] = useState(1);
   const [cropPendingBlob, setCropPendingBlob] = useState<Blob | null>(null);
   const [showBackSourcePicker, setShowBackSourcePicker] = useState(false);
+  const [showSaveConfirm, setShowSaveConfirm] = useState(false);
 
   function closePreviewLightbox() {
     if (closingPreview) return;
@@ -368,6 +369,12 @@ export function ScannerModal({
     }
 
     setScanError("");
+    setShowSaveConfirm(true);
+  }
+
+  async function executeSaveDocument() {
+    if (!draft) return;
+    setShowSaveConfirm(false);
     setSaving(true);
     try {
       const now = Date.now();
@@ -1491,6 +1498,113 @@ export function ScannerModal({
           )}
         </div>
       </div>
+
+      {/* Option A: Verify Details Before Saving Confirmation Modal */}
+      {showSaveConfirm && draft && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowSaveConfirm(false);
+          }}
+          className="fixed inset-0 z-[65] bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 modal-backdrop-in"
+        >
+          <div
+            className="w-full max-w-sm rounded-[26px] p-5 space-y-4 shadow-2xl modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-base font-bold"
+                style={{
+                  backgroundColor: "rgba(245, 158, 11, 0.16)",
+                  color: "#F59E0B",
+                }}
+              >
+                !
+              </div>
+              <div>
+                <h3 className="text-base font-bold leading-snug">
+                  Verify Details Before Saving
+                </h3>
+                <p
+                  className="text-xs mt-1 leading-relaxed"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Auto-scanned documents are not always 100% accurate. Please verify your details one more time before saving.
+                </p>
+              </div>
+            </div>
+
+            <div
+              className="rounded-2xl p-3 space-y-1.5 text-xs"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: "var(--text-secondary)" }}>Document</span>
+                <span className="font-bold truncate">{draft.title || "Document"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: "var(--text-secondary)" }}>Name</span>
+                <span className="font-bold truncate">{draft.holderName || "—"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: "var(--text-secondary)" }}>ID Number</span>
+                <span className="font-mono font-bold truncate">
+                  {formatDocDisplayNumber(
+                    draft.type,
+                    draft.primaryNumber || draft.fields[0]?.value || ""
+                  ) || "—"}
+                </span>
+              </div>
+              {(draft.expiryDate ||
+                draft.fields.find((f) => f.key === "dob")?.value) && (
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: "var(--text-secondary)" }}>
+                    {draft.expiryDate ? "Expiry" : "DOB"}
+                  </span>
+                  <span className="font-semibold">
+                    {draft.expiryDate ||
+                      draft.fields.find((f) => f.key === "dob")?.value}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowSaveConfirm(false)}
+                className="tap-press py-3 rounded-full text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                Review Again
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void executeSaveDocument()}
+                className="tap-press py-3 rounded-full text-xs font-semibold disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--accent-fab-bg)",
+                  color: "var(--accent-fab-icon)",
+                }}
+              >
+                Confirm &amp; Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Full-Screen Crop & Rotate Modal before OCR */}
       {cropPendingBlob && (
