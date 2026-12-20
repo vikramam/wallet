@@ -537,3 +537,17 @@ export async function clearEntireVault(): Promise<void> {
   await db.clear("documents");
   await db.clear("images");
 }
+
+/** Sort profiles with `Self` (or `primaryOwnerId`) first, preserving relative order. */
+export function sortProfilesSelfFirst(
+  profiles: FamilyProfile[],
+  primaryOwnerId?: string
+): FamilyProfile[] {
+  return [...profiles].sort((a, b) => {
+    const aSelf = a.relation === "Self" || (primaryOwnerId ? a.id === primaryOwnerId : false);
+    const bSelf = b.relation === "Self" || (primaryOwnerId ? b.id === primaryOwnerId : false);
+    if (aSelf && !bSelf) return -1;
+    if (!aSelf && bSelf) return 1;
+    return 0;
+  });
+}

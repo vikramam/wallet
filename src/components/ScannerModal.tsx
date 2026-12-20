@@ -111,8 +111,6 @@ export function ScannerModal({
   const [scanning, setScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState("");
   const [scanError, setScanError] = useState("");
-  const [rawOcrLines, setRawOcrLines] = useState<string[]>([]);
-  const [showRawOcr, setShowRawOcr] = useState(false);
   const [draft, setDraft] = useState<ParsedDocumentDraft | null>(null);
   const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
   const [saving, setSaving] = useState(false);
@@ -242,12 +240,10 @@ export function ScannerModal({
 
     setScanning(true);
     setScanStatus("Running local QR & PP-OCR...");
-    setRawOcrLines([]);
     try {
       const result = await runLocalDocumentScan(blob, (stage) =>
         setScanStatus(stage)
       );
-      setRawOcrLines(result.lines);
       const parsed = classifyAndExtractDocument(
         result.lines,
         result.qrText,
@@ -1113,19 +1109,6 @@ export function ScannerModal({
                       )}
                     </div>
                   </div>
-
-                  {showRawOcr && rawOcrLines.length > 0 && (
-                    <pre
-                      className="rounded-xl p-2.5 text-xs font-mono whitespace-pre-wrap max-h-32 overflow-y-auto"
-                      style={{
-                        backgroundColor: "var(--bg-sheet)",
-                        color: "var(--text-secondary)",
-                        border: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      {rawOcrLines.join("\n")}
-                    </pre>
-                  )}
 
                   {draft.type === "bank" ? (
                     (() => {

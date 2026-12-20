@@ -23,6 +23,7 @@ import {
   importEncryptedBundle,
   loadDocumentImage,
   previewEncryptedBundle,
+  sortProfilesSelfFirst,
 } from "@/lib/vault-db";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 
@@ -100,9 +101,6 @@ export function ProfileView({
   const [newName, setNewName] = useState("");
   const [newRelation, setNewRelation] = useState<ProfileRelation>("Spouse");
 
-  const [exportProfileId, setExportProfileId] = useState<string>(
-    primaryOwner?.id || "all"
-  );
   const [exportPass, setExportPass] = useState(() => generateTransferCode());
   const [exporting, setExporting] = useState(false);
   const [sharingPdf, setSharingPdf] = useState(false);
@@ -462,15 +460,7 @@ export function ProfileView({
             </button>
           </div>
 
-          {[...profiles]
-            .sort((a, b) => {
-              const aSelf = a.relation === "Self" || a.id === primaryOwner?.id;
-              const bSelf = b.relation === "Self" || b.id === primaryOwner?.id;
-              if (aSelf && !bSelf) return -1;
-              if (!aSelf && bSelf) return 1;
-              return 0;
-            })
-            .map((p, idx, sortedProfiles) => {
+          {sortProfilesSelfFirst(profiles, primaryOwner?.id).map((p, idx, sortedProfiles) => {
             const color = p.color || PROFILE_COLORS[idx % PROFILE_COLORS.length];
             const count = documents.filter((d) => d.profileId === p.id).length;
             const isLast = idx === sortedProfiles.length - 1;

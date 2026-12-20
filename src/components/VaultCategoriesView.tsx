@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle, isVoterIdDoc } from "@/components/SpatialCardArt";
 import { detectBankTheme } from "@/lib/bank-themes";
 import { formatDocDisplayNumber } from "@/lib/doc-parsers";
+import { sortProfilesSelfFirst } from "@/lib/vault-db";
 
 function getThumbStyle(
   doc: VaultDocument | undefined,
@@ -150,26 +151,6 @@ function getStatusBadge(doc: VaultDocument): {
   return null;
 }
 
-function getGlanceSubtitle(doc: VaultDocument, profName?: string): string {
-  const parts: string[] = [];
-  if (doc.issuer) parts.push(doc.issuer);
-  const usefulField = doc.fields.find(
-    (f) =>
-      f.value &&
-      !f.sensitive &&
-      f.key !== "bank_name" &&
-      f.key !== "account_type" &&
-      f.value !== doc.primaryNumber
-  );
-  if (usefulField) {
-    parts.push(`${usefulField.label}: ${usefulField.value}`);
-  } else if (doc.holderName && doc.holderName !== profName) {
-    parts.push(doc.holderName);
-  }
-  if (profName) parts.push(profName);
-  return parts.slice(0, 2).join(" · ");
-}
-
 interface VaultCategoriesViewProps {
   documents: VaultDocument[];
   profiles: FamilyProfile[];
@@ -284,11 +265,7 @@ export function VaultCategoriesView({
   }, [documents, effectiveProfileId]);
 
   const profileOrderMap = useMemo(() => {
-    const ordered = [...profiles].sort((a, b) => {
-      if (a.relation === "Self" && b.relation !== "Self") return -1;
-      if (b.relation === "Self" && a.relation !== "Self") return 1;
-      return 0;
-    });
+    const ordered = sortProfilesSelfFirst(profiles);
     return new Map(ordered.map((p, idx) => [p.id, idx]));
   }, [profiles]);
 
@@ -342,6 +319,122 @@ export function VaultCategoriesView({
   const handleSelectVaultProfile = (id: string) => {
     setVaultProfileId(id);
     onSelectProfile(id);
+  };
+
+  const renderDocRow = (
+    doc: VaultDocument,
+    idx: number,
+    total: number,
+    options?: {
+      stagger?: boolean;
+      ownerPill?: { name: string; color: string };
+    }
+  ) => {
+    const rawNum = revealIds
+      ? doc.primaryNumber || doc.maskedNumber
+      : doc.maskedNumber || doc.primaryNumber;
+    const shownNum = formatDocDisplayNumber(doc.type, rawNum);
+    const thumbStyle = getThumbStyle(doc, doc.type);
+    const badge = getStatusBadge(doc);
+    const miniCode = getMiniCardCode(doc);
+    const isCopied = copiedDocId === doc.id;
+
+    return (
+      <div
+        key={doc.id}
+        className={`${options?.stagger ? "vault-row-stagger " : ""}px-4 py-3.5 flex items-center justify-between gap-2.5`}
+        style={{
+          ...(options?.stagger ? { animationDelay: `${Math.min(idx, 6) * 45}ms` } : {}),
+          ...(idx < total - 1 ? { borderBottom: "1px solid var(--border-subtle)" } : {}),
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => onOpenDoc(doc)}
+          className="tap-press flex items-center gap-3 min-w-0 text-left flex-1"
+        >
+          <div
+            className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
+            style={{
+              background: thumbStyle.bg,
+              color: thumbStyle.color,
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            {doc.type === "aadhaar" && (
+              <div
+                className="absolute top-0 left-0 right-0 h-[2.5px]"
+                style={{
+                  background:
+                    "linear-gradient(90deg, #ff9933 33%, #ffffff 33% 66%, #138808 66%)",
+                }}
+              />
+            )}
+            <span className="text-[8px] font-extrabold tracking-wider uppercase leading-none opacity-95 mt-0.5">
+              {miniCode}
+            </span>
+            <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div
+              className="text-sm font-bold truncate"
+              style={{ color: "var(--text-primary)" }}
+            >
+              {doc.title}
+            </div>
+            <div
+              className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
+              style={{ color: "var(--text-primary)" }}
+            >
+              {shownNum}
+            </div>
+          </div>
+        </button>
+
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          {options?.ownerPill ? (
+            <span
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
+              style={{
+                backgroundColor: "var(--bg-thumb)",
+                color: "var(--text-primary)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: options.ownerPill.color }}
+              />
+              <span className="truncate max-w-[76px]">{options.ownerPill.name}</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleCopyDoc(doc)}
+              className="tap-press px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0"
+              style={{
+                backgroundColor: "var(--bg-thumb)",
+                color: isCopied ? "#059669" : "var(--text-primary)",
+              }}
+            >
+              {isCopied ? "Copied" : "Copy"}
+            </button>
+          )}
+          {badge && (
+            <span
+              className="inline-flex items-center gap-1 text-[10px] font-bold leading-none whitespace-nowrap pr-0.5"
+              style={{ color: badge.color }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: badge.color }}
+              />
+              <span>{badge.label}</span>
+            </span>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -539,117 +632,19 @@ export function VaultCategoriesView({
                     </span>
                   </div>
 
-                  {/* Grouped Rows (Option A: Branded Mini-Cards + 2-Line Layout) */}
+                  {/* Grouped Rows */}
                   <div>
                     {items.map((doc, idx) => {
                       const prof = profileMap.get(doc.profileId);
-                      const profName = prof?.name || doc.holderName;
-                      const rawNum = revealIds
-                        ? doc.primaryNumber || doc.maskedNumber
-                        : doc.maskedNumber || doc.primaryNumber;
-                      const shownNum = formatDocDisplayNumber(doc.type, rawNum);
-                      const thumbStyle = getThumbStyle(doc, doc.type);
-                      const badge = getStatusBadge(doc);
-                      const miniCode = getMiniCardCode(doc);
-                      const isCopied = copiedDocId === doc.id;
-
-                      return (
-                        <div
-                          key={doc.id}
-                          className="px-4 py-3.5 flex items-center justify-between gap-2.5"
-                          style={
-                            idx < items.length - 1
-                              ? { borderBottom: "1px solid var(--border-subtle)" }
-                              : undefined
-                          }
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onOpenDoc(doc)}
-                            className="tap-press flex items-center gap-3 min-w-0 text-left flex-1"
-                          >
-                            <div
-                              className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
-                              style={{
-                                background: thumbStyle.bg,
-                                color: thumbStyle.color,
-                                border: "1px solid var(--border-subtle)",
-                              }}
-                            >
-                              {doc.type === "aadhaar" && (
-                                <div
-                                  className="absolute top-0 left-0 right-0 h-[2.5px]"
-                                  style={{
-                                    background:
-                                      "linear-gradient(90deg, #ff9933 33%, #ffffff 33% 66%, #138808 66%)",
-                                  }}
-                                />
-                              )}
-                              <span className="text-[8px] font-extrabold tracking-wider uppercase leading-none opacity-95 mt-0.5">
-                                {miniCode}
-                              </span>
-                              <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div
-                                className="text-sm font-bold truncate"
-                                style={{ color: "var(--text-primary)" }}
-                              >
-                                {doc.title}
-                              </div>
-                              <div
-                                className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
-                                style={{ color: "var(--text-primary)" }}
-                              >
-                                {shownNum}
-                              </div>
-                            </div>
-                          </button>
-
-                          <div className="flex flex-col items-end gap-1 shrink-0">
-                            {effectiveProfileId !== "all" ? (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyDoc(doc)}
-                                className="tap-press px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0"
-                                style={{
-                                  backgroundColor: "var(--bg-thumb)",
-                                  color: isCopied ? "#059669" : "var(--text-primary)",
-                                }}
-                              >
-                                {isCopied ? "Copied" : "Copy"}
-                              </button>
-                            ) : (
-                              <span
-                                className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
-                                style={{
-                                  backgroundColor: "var(--bg-thumb)",
-                                  color: "var(--text-primary)",
-                                  border: "1px solid var(--border-subtle)",
-                                }}
-                              >
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: prof?.color || "#6366f1" }}
-                                />
-                                <span className="truncate max-w-[76px]">{profName}</span>
-                              </span>
-                            )}
-                            {badge && (
-                              <span
-                                className="inline-flex items-center gap-1 text-[10px] font-bold leading-none whitespace-nowrap pr-0.5"
-                                style={{ color: badge.color }}
-                              >
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: badge.color }}
-                                />
-                                <span>{badge.label}</span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
+                      return renderDocRow(doc, idx, items.length, {
+                        ownerPill:
+                          effectiveProfileId === "all"
+                            ? {
+                                name: prof?.name || doc.holderName,
+                                color: prof?.color || "#6366f1",
+                              }
+                            : undefined,
+                      });
                     })}
                   </div>
                 </div>
@@ -726,98 +721,8 @@ export function VaultCategoriesView({
               "#DB2777",
               "#334155",
             ];
-            const renderPocketRow = (doc: VaultDocument, idx: number, total: number) => {
-              const rawNum = revealIds
-                ? doc.primaryNumber || doc.maskedNumber
-                : doc.maskedNumber || doc.primaryNumber;
-              const shownNum = formatDocDisplayNumber(doc.type, rawNum);
-              const thumbStyle = getThumbStyle(doc, doc.type);
-              const badge = getStatusBadge(doc);
-              const miniCode = getMiniCardCode(doc);
-              const isCopied = copiedDocId === doc.id;
-
-              return (
-                <div
-                  key={doc.id}
-                  className="vault-row-stagger px-4 py-3.5 flex items-center justify-between gap-2.5"
-                  style={{
-                    animationDelay: `${Math.min(idx, 6) * 45}ms`,
-                    ...(idx < total - 1
-                      ? { borderBottom: "1px solid var(--border-subtle)" }
-                      : {}),
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onOpenDoc(doc)}
-                    className="flex items-center gap-3 min-w-0 text-left flex-1"
-                  >
-                    <div
-                      className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
-                      style={{
-                        background: thumbStyle.bg,
-                        color: thumbStyle.color,
-                        border: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      {doc.type === "aadhaar" && (
-                        <div
-                          className="absolute top-0 left-0 right-0 h-[2.5px]"
-                          style={{
-                            background:
-                              "linear-gradient(90deg, #ff9933 33%, #ffffff 33% 66%, #138808 66%)",
-                          }}
-                        />
-                      )}
-                      <span className="text-[8px] font-extrabold tracking-wider uppercase leading-none opacity-95 mt-0.5">
-                        {miniCode}
-                      </span>
-                      <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className="text-sm font-bold truncate"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {doc.title}
-                      </div>
-                      <div
-                        className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {shownNum}
-                      </div>
-                    </div>
-                  </button>
-
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleCopyDoc(doc)}
-                      className="tap-press px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0"
-                      style={{
-                        backgroundColor: "var(--bg-thumb)",
-                        color: isCopied ? "#059669" : "var(--text-primary)",
-                      }}
-                    >
-                      {isCopied ? "Copied" : "Copy"}
-                    </button>
-                    {badge && (
-                      <span
-                        className="inline-flex items-center gap-1 text-[10px] font-bold leading-none whitespace-nowrap pr-0.5"
-                        style={{ color: badge.color }}
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: badge.color }}
-                        />
-                        <span>{badge.label}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            };
+            const renderPocketRow = (doc: VaultDocument, idx: number, total: number) =>
+              renderDocRow(doc, idx, total, { stagger: true });
 
             if (effectiveProfileId !== "all") {
               return (

@@ -73,31 +73,6 @@ export async function updateScreenPrivacy(enabled: boolean): Promise<void> {
   }
 }
 
-function parseFlexibleDate(raw?: string): Date | null {
-  if (!raw) return null;
-  const s = raw.trim();
-  if (!s) return null;
-
-  // DD/MM/YYYY or DD-MM-YYYY
-  const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
-  if (dmy) {
-    const d = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 9, 0, 0);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  // MM/YY (card expiry)
-  const my = s.match(/^(\d{2})\/(\d{2})$/);
-  if (my) {
-    const d = new Date(2000 + Number(my[2]), Number(my[1]) - 1, 1, 9, 0, 0);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  const parsed = new Date(s);
-  if (Number.isNaN(parsed.getTime())) return null;
-  parsed.setHours(9, 0, 0, 0);
-  return parsed;
-}
-
 export async function syncExpiryNotifications(
   documents: VaultDocument[]
 ): Promise<number> {

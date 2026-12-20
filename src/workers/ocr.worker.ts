@@ -414,7 +414,7 @@ self.onmessage = async (event: MessageEvent<OcrWorkerRequest>) => {
     const cropRgba = (
       src: Uint8ClampedArray,
       srcW: number,
-      srcH: number,
+      _srcH: number,
       x0: number,
       y0: number,
       cw: number,

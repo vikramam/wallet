@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { Download } from "lucide-react";
