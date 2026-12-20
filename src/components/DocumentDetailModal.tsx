@@ -86,6 +86,8 @@ export function DocumentDetailModal({
   onNotify,
 }: DocumentDetailModalProps) {
   const [closing, setClosing] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingDoc, setDeletingDoc] = useState(false);
   const [showLinkPicker, setShowLinkPicker] = useState(false);
   const linkedInsurance =
     doc.type === "rc" ? findLinkedInsuranceForRc(doc, allDocuments) : null;
@@ -1227,11 +1229,8 @@ export function DocumentDetailModal({
 
                 <button
                   type="button"
-                  onClick={async () => {
-                    await onDelete(doc.id);
-                    handleSmoothClose();
-                  }}
-                  className="w-full py-2.5 rounded-full text-xs font-semibold text-[#DC2626] bg-[#EF4444]/10 flex items-center justify-center gap-1.5"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  className="tap-press w-full py-2.5 rounded-full text-xs font-semibold text-[#DC2626] bg-[#EF4444]/10 flex items-center justify-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Delete Document from Device
                 </button>
@@ -1463,6 +1462,80 @@ export function DocumentDetailModal({
 
           <div className="py-3 text-center text-xs text-white/60 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             Double-tap or pinch to zoom • Drag to pan
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Bottom Action Sheet (Option B) */}
+      {confirmDeleteOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingDoc) {
+              setConfirmDeleteOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-[75] bg-black/55 backdrop-blur-sm flex items-end justify-center modal-backdrop-in"
+        >
+          <div
+            className="w-full max-w-md rounded-t-[26px] px-5 pt-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              borderTop: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div
+              className="w-9 h-1 rounded-full mx-auto opacity-25"
+              style={{ backgroundColor: "var(--text-primary)" }}
+            />
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#EF4444]/15 text-[#DC2626] flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[15px] font-bold truncate">
+                  Delete {doc.title}?
+                </div>
+                <div
+                  className="text-xs leading-snug mt-0.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Permanently removes this ID and its encrypted files from your device.
+                </div>
+              </div>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingDoc}
+                onClick={async () => {
+                  setDeletingDoc(true);
+                  try {
+                    await onDelete(doc.id);
+                    setConfirmDeleteOpen(false);
+                    handleSmoothClose();
+                  } finally {
+                    setDeletingDoc(false);
+                  }
+                }}
+                className="tap-press w-full py-3 rounded-2xl bg-[#DC2626] text-white text-sm font-bold disabled:opacity-60"
+              >
+                {deletingDoc ? "Deleting..." : "Delete Document Permanently"}
+              </button>
+              <button
+                type="button"
+                disabled={deletingDoc}
+                onClick={() => setConfirmDeleteOpen(false)}
+                className="tap-press w-full py-3 rounded-2xl text-sm font-semibold"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}
