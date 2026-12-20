@@ -393,10 +393,12 @@ export function classifyAndExtractDocument(
     !/INCOME\s*TAX|PERMANENT ACCOUNT/.test(upper);
   const panFound = findPanNumber(upper);
   if (
-    !looksLikeVoterId &&
-    (panFound ||
-      preferredType === "pan" ||
-      /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper))
+    preferredType === "pan" ||
+    (!isMotorIns &&
+      !isHealthTpa &&
+      !looksLikeVoterId &&
+      (panFound ||
+        /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper)))
   ) {
     const pan = panFound;
 
@@ -554,7 +556,9 @@ export function classifyAndExtractDocument(
   );
   if (
     preferredType === "dl" ||
-    (!hasStrongRcSignals &&
+    (!isMotorIns &&
+      !isHealthTpa &&
+      !hasStrongRcSignals &&
       preferredType !== "rc" &&
       (Boolean(dlMatch) || hasStrongDlSignals))
   ) {
@@ -982,11 +986,13 @@ export function classifyAndExtractDocument(
   const maskedAadhaarMatch = upper.match(/\b[X*]{4}\s?[X*]{4}\s?(\d{4})\b/);
   const vidMatch = upper.match(/\bVID\s*[:\-]?\s*(\d{4}\s?\d{4}\s?\d{4}\s?\d{4})\b/);
   if (
-    aadhaarMatch ||
-    maskedAadhaarMatch ||
-    vidMatch ||
     preferredType === "aadhaar" ||
-    /AADHAAR|UNIQUE IDENTIFICATION|UIDAI|MERA AADHAAR/.test(upper)
+    (!isMotorIns &&
+      !isHealthTpa &&
+      (aadhaarMatch ||
+        maskedAadhaarMatch ||
+        vidMatch ||
+        /AADHAAR|UNIQUE IDENTIFICATION|UIDAI|MERA AADHAAR/.test(upper)))
   ) {
     const rawNum = aadhaarMatch?.[0]?.replace(/\s+/g, "") || "";
     const valid = rawNum ? verhoeffValidate(rawNum) : false;
