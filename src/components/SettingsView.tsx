@@ -51,6 +51,7 @@ import {
 interface DriveStatus {
   configured: boolean;
   signedIn: boolean;
+  email?: string | null;
   backup?: {
     id: string;
     modifiedTime?: string;
@@ -740,6 +741,7 @@ export function SettingsView({
             type="button"
             onClick={onLockNow}
             className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
           >
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 flex items-center justify-center shrink-0">
@@ -856,9 +858,23 @@ export function SettingsView({
                         <span className="text-sm font-semibold">
                           Google Drive
                         </span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-600">
-                          Synced
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            driveStatus.backup
+                              ? "bg-emerald-500/15 text-emerald-600"
+                              : "bg-blue-500/15 text-blue-500"
+                          }`}
+                        >
+                          {driveStatus.backup ? "Synced" : "Connected"}
                         </span>
+                        {driveStatus.email && (
+                          <span
+                            className="text-[10px] truncate"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            {driveStatus.email}
+                          </span>
+                        )}
                       </div>
                       {(() => {
                         const info = formatDriveBackupTime(
@@ -1084,6 +1100,7 @@ export function SettingsView({
               setBackupSheetOpen(true);
             }}
             className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div
@@ -1115,6 +1132,7 @@ export function SettingsView({
             type="button"
             onClick={() => window.dispatchEvent(new Event("docvault-replay-tour"))}
             className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-[#326AFD] flex items-center justify-center shrink-0">

@@ -127,7 +127,7 @@ async function findExistingBackup(
 ): Promise<DriveBackupInfo | null> {
   const q = encodeURIComponent(`name='${DRIVE_BACKUP_NAME}' and trashed=false`);
   const res = await fetch(
-    `${DRIVE_FILES_API}?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime,size)`,
+    `${DRIVE_FILES_API}?spaces=appDataFolder&orderBy=modifiedTime%20desc&q=${q}&fields=files(id,name,modifiedTime,size)`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: "no-store",
