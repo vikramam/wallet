@@ -788,8 +788,14 @@ export function SettingsView({
                         <span className="text-sm font-semibold">
                           Google Drive
                         </span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-600">
-                          Synced
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            driveStatus.backup
+                              ? "bg-emerald-500/15 text-emerald-600"
+                              : "bg-blue-500/15 text-blue-500"
+                          }`}
+                        >
+                          {driveStatus.backup ? "Synced" : "Connected"}
                         </span>
                       </div>
                       {(() => {
@@ -1015,6 +1021,7 @@ export function SettingsView({
               setBackupSheetOpen(true);
             }}
             className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div
