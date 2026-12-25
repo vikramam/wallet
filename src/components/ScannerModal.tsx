@@ -293,9 +293,14 @@ export function ScannerModal({
         return;
       }
 
-      if (parsed.type === "insurance") {
+      // Auto-match Vehicle Insurance / PUC -> existing RC by normalized registration number
+      const isPucParsed =
+        parsed.type === "other" &&
+        parsed.category === "vehicle" &&
+        (parsed.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(parsed.title));
+      if (parsed.type === "insurance" || isPucParsed) {
         const vehNo =
-          parsed.fields.find((f) => f.key === "vehicle_number")?.value || "";
+          parsed.fields.find((f) => f.key === "vehicle_number" || f.key === "reg_no")?.value || "";
         const normVeh = normalizeVehicleReg(vehNo);
         const matchedRc = normVeh
           ? existingDocuments.find(
@@ -307,7 +312,7 @@ export function ScannerModal({
           setLinkedRcId(matchedRc.id);
           setProfileId(matchedRc.profileId);
           const rcBase = matchedRc.title.replace(/\s*RC$/i, "").trim();
-          if (rcBase) {
+          if (rcBase && parsed.type === "insurance") {
             parsed = { ...parsed, title: `${rcBase} Insurance` };
           }
         } else {
@@ -436,6 +441,49 @@ export function ScannerModal({
     return findExistingMatchingDoc(existingDocuments, draft.type, rawNum, profileId);
   }, [draft, existingDocuments, profileId]);
 
+  const isPucDraft = Boolean(
+    draft &&
+      draft.type === "other" &&
+      draft.category === "vehicle" &&
+      (draft.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(draft.title))
+  );
+
+  // Detect existing Insurance or PUC for the same vehicle (renewal replacement)
+  const renewalTargetDoc = useMemo(() => {
+    if (!draft || matchingExistingDoc) return null;
+    if (draft.type !== "insurance" && !isPucDraft) return null;
+
+    const vehNo =
+      draft.fields.find((f) => f.key === "vehicle_number" || f.key === "reg_no")?.value || "";
+    const normVeh = normalizeVehicleReg(vehNo);
+    const linkedRc = linkedRcId
+      ? existingDocuments.find((d) => d.id === linkedRcId && d.type === "rc")
+      : undefined;
+    const rcNorm = linkedRc ? normalizeVehicleReg(linkedRc.primaryNumber) : "";
+    const targetVeh = normVeh || rcNorm;
+
+    const pool = existingDocuments.filter((d) => {
+      if (draft.type === "insurance") return d.type === "insurance";
+      return (
+        d.type === "other" &&
+        d.category === "vehicle" &&
+        (d.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(d.title))
+      );
+    });
+
+    const matches = pool.filter((d) => {
+      if (linkedRcId && d.linkedDocId === linkedRcId) return true;
+      if (!targetVeh) return false;
+      const dVeh =
+        d.fields.find((f) => f.key === "vehicle_number" || f.key === "reg_no")?.value ||
+        d.maskedNumber ||
+        "";
+      return normalizeVehicleReg(dVeh) === targetVeh;
+    });
+
+    return matches[0] || null;
+  }, [draft, matchingExistingDoc, isPucDraft, existingDocuments, linkedRcId]);
+
   async function handleSaveDocument(e: React.FormEvent) {
     e.preventDefault();
     if (!draft) return;
@@ -466,14 +514,14 @@ export function ScannerModal({
     setShowSaveConfirm(true);
   }
 
-  async function executeSaveDocument() {
+  async function executeSaveDocument(replaceRenewal = true) {
     if (!draft) return;
     setShowSaveConfirm(false);
     setSaving(true);
     try {
       const now = Date.now();
       const primaryField = draft.fields[0]?.value || draft.primaryNumber;
-      const existing = matchingExistingDoc;
+      const existing = matchingExistingDoc || (replaceRenewal ? renewalTargetDoc : null);
       const endDateField =
         draft.type === "insurance"
           ? draft.fields.find((f) => f.key === "end_date")?.value?.trim()
@@ -498,7 +546,7 @@ export function ScannerModal({
         hasBackImage: Boolean(backBlob) || Boolean(existing?.hasBackImage),
         hasPdfAttachment: Boolean(pendingPdfBlob) || Boolean(existing?.hasPdfAttachment),
         linkedDocId:
-          draft.type === "insurance"
+          draft.type === "insurance" || isPucDraft
             ? linkedRcId || existing?.linkedDocId
             : existing?.linkedDocId,
         ocrSource: draft.ocrSource,
@@ -1738,32 +1786,96 @@ export function ScannerModal({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setShowSaveConfirm(false)}
-                className="tap-press py-3 rounded-full text-xs font-semibold"
+            {renewalTargetDoc && (
+              <div
+                className="rounded-2xl p-3 text-xs space-y-1"
                 style={{
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-subtle)",
+                  backgroundColor: "rgba(245, 158, 11, 0.12)",
+                  border: "1px solid rgba(245, 158, 11, 0.35)",
                 }}
               >
-                Review Again
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void executeSaveDocument()}
-                className="tap-press py-3 rounded-full text-xs font-semibold disabled:opacity-60"
-                style={{
-                  backgroundColor: "var(--accent-fab-bg)",
-                  color: "var(--accent-fab-icon)",
-                }}
-              >
-                Confirm &amp; Save
-              </button>
-            </div>
+                <div className="font-bold text-amber-400">
+                  Existing {isPucDraft ? "PUC" : "Insurance"} Found for This Vehicle
+                </div>
+                <div style={{ color: "var(--text-secondary)" }}>
+                  <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                    {renewalTargetDoc.title}
+                  </span>{" "}
+                  ({renewalTargetDoc.expiryDate || renewalTargetDoc.primaryNumber || "Saved"}). Replace it with this new document so no expired duplicate remains?
+                </div>
+              </div>
+            )}
+
+            {renewalTargetDoc ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void executeSaveDocument(true)}
+                  className="tap-press w-full py-3 rounded-full text-xs font-semibold disabled:opacity-60"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  Replace Existing &amp; Save
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void executeSaveDocument(false)}
+                    className="tap-press py-2.5 rounded-full text-xs font-semibold"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    Keep Both
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveConfirm(false)}
+                    className="tap-press py-2.5 rounded-full text-xs font-semibold"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-secondary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    Review Again
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSaveConfirm(false)}
+                  className="tap-press py-3 rounded-full text-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  Review Again
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void executeSaveDocument(false)}
+                  className="tap-press py-3 rounded-full text-xs font-semibold disabled:opacity-60"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
+                  }}
+                >
+                  Confirm &amp; Save
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
