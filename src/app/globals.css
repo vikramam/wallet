@@ -429,3 +429,68 @@ html[data-theme="dark"],
 .scan-bar-sweep {
   animation: scanBarSlide 1.3s ease-in-out infinite;
 }
+
+@keyframes bentoFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bentoAuraBreath {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes bentoPulseBeacon {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(248, 113, 113, 0);
+  }
+}
+
+@keyframes bentoRingDraw {
+  from {
+    stroke-dashoffset: 138;
+  }
+}
+
+.bento-anim-1 {
+  animation: bentoFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bento-anim-2 {
+  animation: bentoFadeUp 0.45s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bento-anim-3 {
+  animation: bentoFadeUp 0.45s 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bento-anim-4 {
+  animation: bentoFadeUp 0.45s 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bento-aura-breath {
+  animation: bentoAuraBreath 4s ease-in-out infinite;
+}
+
+.bento-ring-draw {
+  animation: bentoRingDraw 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bento-pulse-beacon {
+  animation: bentoPulseBeacon 2.2s infinite;
+}

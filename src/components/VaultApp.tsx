@@ -764,20 +764,46 @@ export function VaultApp() {
               <span className="opacity-60">.</span>
             </div>
             {activeTab === "home" ? (
-              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em] whitespace-nowrap">
-                <span
-                  className="font-light"
-                  style={{ color: "var(--text-secondary)" }}
+              <div className="flex items-baseline gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => setHomeSubView("overview")}
+                  className="relative text-[22px] leading-[1.08] tracking-[-0.02em] font-extrabold transition"
+                  style={{
+                    color:
+                      homeSubView === "overview"
+                        ? "var(--text-primary)"
+                        : "var(--text-secondary)",
+                  }}
                 >
-                  Digital{" "}
-                </span>
-                <span
-                  className="font-bold"
-                  style={{ color: "var(--text-primary)" }}
+                  Overview
+                  {homeSubView === "overview" && (
+                    <span className="absolute left-0 right-0 -bottom-1 h-[2.5px] rounded-full bg-emerald-500" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHomeSubView("wallet")}
+                  className="relative text-[22px] leading-[1.08] tracking-[-0.02em] font-extrabold transition flex items-baseline gap-1"
+                  style={{
+                    color:
+                      homeSubView === "wallet"
+                        ? "var(--text-primary)"
+                        : "var(--text-secondary)",
+                  }}
                 >
-                  Wallet
-                </span>
-              </h1>
+                  <span>Wallet</span>
+                  <span
+                    className="text-xs font-bold"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {documents.length}
+                  </span>
+                  {homeSubView === "wallet" && (
+                    <span className="absolute left-0 right-0 -bottom-1 h-[2.5px] rounded-full bg-emerald-500" />
+                  )}
+                </button>
+              </div>
             ) : activeTab === "vault" ? (
               <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
                 <span
@@ -827,7 +853,7 @@ export function VaultApp() {
           </div>
 
           {/* Cleaner Top Utility Capsule */}
-          {activeTab === "home" ? (
+          {activeTab === "home" && homeSubView === "wallet" ? (
             <div
               data-tour="capsule"
               className="inline-flex items-center p-1 rounded-full gap-0.5 mb-0.5 shrink-0"
@@ -952,48 +978,6 @@ export function VaultApp() {
             </div>
           )}
         </div>
-
-        {/* Overview | Wallet Segmented Switch on Home */}
-        {activeTab === "home" && (
-          <div
-            className="grid grid-cols-2 gap-1 p-1 rounded-2xl mb-2.5"
-            style={{
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setHomeSubView("overview")}
-              className="tap-press py-1.5 rounded-xl text-xs font-bold transition"
-              style={
-                homeSubView === "overview"
-                  ? {
-                      backgroundColor: "var(--text-primary)",
-                      color: "var(--bg-canvas)",
-                    }
-                  : { color: "var(--text-secondary)" }
-              }
-            >
-              Overview
-            </button>
-            <button
-              type="button"
-              onClick={() => setHomeSubView("wallet")}
-              className="tap-press py-1.5 rounded-xl text-xs font-bold transition"
-              style={
-                homeSubView === "wallet"
-                  ? {
-                      backgroundColor: "var(--text-primary)",
-                      color: "var(--bg-canvas)",
-                    }
-                  : { color: "var(--text-secondary)" }
-              }
-            >
-              Wallet ({documents.length})
-            </button>
-          </div>
-        )}
 
         {/* Minimal Tabs Category Strip (pinned at bottom of sticky header) */}
         {activeTab === "home" && homeSubView === "wallet" && (
@@ -1229,7 +1213,6 @@ export function VaultApp() {
                 setActiveCategory("vehicle");
                 setHomeSubView("wallet");
               }}
-              onOpenSettings={() => setActiveTab("settings")}
             />
           ) : homeDocs.length > 0 ? (
             <section ref={deckSectionRef}>
@@ -1327,7 +1310,7 @@ export function VaultApp() {
 
           {/* Proactive Renewal Alert Pill (or Biometric quick setup pill) */}
           <div className="flex justify-center">
-            {alertDoc ? (
+            {homeSubView === "wallet" && alertDoc ? (
               <button
                 type="button"
                 onClick={() => setSelectedDoc(alertDoc)}
