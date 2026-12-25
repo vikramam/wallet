@@ -561,9 +561,9 @@ export function ScannerModal({
         badge: draft.badge,
         statusLabel: draft.statusLabel,
         fields: draft.fields.filter((f) => f.label.trim()),
-        hasFrontImage: Boolean(frontBlob) || Boolean(existing?.hasFrontImage),
-        hasBackImage: Boolean(backBlob) || Boolean(existing?.hasBackImage),
-        hasPdfAttachment: Boolean(pendingPdfBlob) || Boolean(existing?.hasPdfAttachment),
+        hasFrontImage: Boolean(frontBlob) || Boolean(matchingExistingDoc?.hasFrontImage),
+        hasBackImage: Boolean(backBlob) || Boolean(matchingExistingDoc?.hasBackImage),
+        hasPdfAttachment: Boolean(pendingPdfBlob) || Boolean(matchingExistingDoc?.hasPdfAttachment),
         linkedDocId:
           draft.type === "insurance" || isPucDraft
             ? linkedRcId || existing?.linkedDocId
