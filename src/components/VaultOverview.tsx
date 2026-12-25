@@ -12,6 +12,7 @@ interface VaultOverviewProps {
   onSelectProfile: (id: string) => void;
   onSelectDoc: (doc: VaultDocument) => void;
   onOpenVehicleWallet: () => void;
+  onOpenScanner?: () => void;
 }
 
 interface AttentionItem {
@@ -138,6 +139,7 @@ export function VaultOverview({
   onSelectProfile,
   onSelectDoc,
   onOpenVehicleWallet,
+  onOpenScanner,
 }: VaultOverviewProps) {
   const [onlyExpiringFilter, setOnlyExpiringFilter] = useState(false);
 
@@ -472,7 +474,7 @@ export function VaultOverview({
             className="text-[11px] font-bold uppercase tracking-wider mt-1.5"
             style={{ color: "var(--text-secondary)" }}
           >
-            Due ≤ 30d
+            Due in 30 days
           </div>
           <div
             className="text-xs font-semibold truncate mt-0.5"
@@ -520,14 +522,26 @@ export function VaultOverview({
 
       {/* Conversational Metro Greeting */}
       <div className="bento-anim-3 flex items-baseline justify-between gap-2">
-        <div
-          className="text-[20px] font-light tracking-[-0.02em] leading-snug"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          <strong style={{ color: "var(--text-primary)", fontWeight: 800 }}>
-            {selfDisplayName}
-          </strong>
-          , here is your Vault summary
+        <div>
+          <div
+            className="text-[20px] font-light tracking-[-0.02em] leading-snug"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <strong style={{ color: "var(--text-primary)", fontWeight: 800 }}>
+              {selfDisplayName}
+            </strong>
+            {documents.length === 0
+              ? ", let’s set up your Vault"
+              : ", here is your Vault summary"}
+          </div>
+          {documents.length === 0 && (
+            <p
+              className="text-xs leading-relaxed mt-1"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              Scan any ID or vehicle PDF — everything is read locally on your phone with zero cloud uploads.
+            </p>
+          )}
         </div>
         {onlyExpiringFilter && (
           <button
@@ -540,8 +554,63 @@ export function VaultOverview({
         )}
       </div>
 
-      {/* Open-Canvas Categorized Metro Alert Feed */}
-      {groupedAttention.length === 0 ? (
+      {/* Open-Canvas Categorized Metro Alert Feed (or First-Time Quick Start) */}
+      {documents.length === 0 ? (
+        <div className="bento-anim-4 space-y-3">
+          <div
+            className="text-xs font-extrabold uppercase tracking-[0.1em]"
+            style={{ color: "#10B981" }}
+          >
+            Quick Start
+          </div>
+          {[
+            {
+              accent: "#326AFD",
+              title: "Scan your first Identity ID",
+              sub: "Aadhaar, PAN, Passport, or Voter ID",
+            },
+            {
+              accent: "#10B981",
+              title: "Add Vehicle RC, Insurance & PUC",
+              sub: "Auto-links policies & tracks expiry",
+            },
+            {
+              accent: "#8B5CF6",
+              title: "Save Cards & Bank Details",
+              sub: "Mask numbers & copy in 1 tap",
+            },
+          ].map((item) => (
+            <button
+              key={item.title}
+              type="button"
+              onClick={() => onOpenScanner?.()}
+              className="tap-press w-full pl-3 py-1 flex items-center justify-between gap-3 text-left"
+              style={{ borderLeft: `2.5px solid ${item.accent}` }}
+            >
+              <div className="min-w-0">
+                <div
+                  className="text-sm font-bold truncate"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {item.title}
+                </div>
+                <div
+                  className="text-xs truncate mt-0.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {item.sub}
+                </div>
+              </div>
+              <span
+                className="text-lg font-semibold shrink-0"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                ›
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : groupedAttention.length === 0 ? (
         <div
           className="bento-anim-4 pl-3 py-1 text-sm font-semibold"
           style={{

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { VaultOverview } from "@/components/VaultOverview";
+import { OverviewBriefingOverlay } from "@/components/OverviewBriefingOverlay";
 import { signIn } from "next-auth/react";
 import {
   ChevronsDownUp,
@@ -15,6 +15,8 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Upload,
@@ -100,7 +102,7 @@ export function VaultApp() {
   const [activeTab, setActiveTab] = useState<
     "home" | "vault" | "profile" | "settings"
   >("home");
-  const [homeSubView, setHomeSubView] = useState<"overview" | "wallet">("overview");
+  const [overviewOpen, setOverviewOpen] = useState(true);
   const [activeCategory, setActiveCategory] = useState<HomeCategoryId>("identity");
   const [isDropped, setIsDropped] = useState(false);
   const [revealIds, setRevealIds] = useState(false);
@@ -239,7 +241,14 @@ export function VaultApp() {
   }, [vaultKey]);
 
   useEffect(() => {
+    if (!vaultKey) {
+      setOverviewOpen(true);
+    }
+  }, [vaultKey]);
+
+  useEffect(() => {
     const onReplay = () => {
+      setOverviewOpen(false);
       setActiveTab("home");
       setTimeout(() => setTourOpen(true), 120);
     };
@@ -513,6 +522,21 @@ export function VaultApp() {
     [profiles]
   );
 
+  const overviewAlertStatus = useMemo<"expired" | "expiring" | "healthy">(() => {
+    const now = Date.now();
+    const soon30Ms = now + 30 * 24 * 60 * 60 * 1000;
+    let hasExpiring = false;
+    for (const d of documents) {
+      if (!d.expiryDate) continue;
+      const exp = parseExpiryDate(d.expiryDate);
+      if (!exp) continue;
+      const ts = exp.getTime();
+      if (ts < now) return "expired";
+      if (ts <= soon30Ms) hasExpiring = true;
+    }
+    return hasExpiring ? "expiring" : "healthy";
+  }, [documents]);
+
   // Pick a document for the proactive renewal alert pill (prioritize <=30 days expiring docs / policies)
   const alertDoc = useMemo(() => {
     const now = Date.now();
@@ -674,46 +698,29 @@ export function VaultApp() {
               <span className="opacity-60">.</span>
             </div>
             {activeTab === "home" ? (
-              <div data-tour="home-switcher" className="flex items-baseline gap-3.5">
-                <button
-                  type="button"
-                  onClick={() => setHomeSubView("overview")}
-                  className="relative text-[22px] leading-[1.08] tracking-[-0.02em] font-extrabold transition"
-                  style={{
-                    color:
-                      homeSubView === "overview"
-                        ? "var(--text-primary)"
-                        : "var(--text-secondary)",
-                  }}
+              <h1
+                data-tour="home-switcher"
+                className="text-[26px] leading-[1.08] tracking-[-0.02em] flex items-baseline gap-1.5"
+              >
+                <span
+                  className="font-light"
+                  style={{ color: "var(--text-secondary)" }}
                 >
-                  Overview
-                  {homeSubView === "overview" && (
-                    <span className="absolute left-0 right-0 -bottom-1 h-[2.5px] rounded-full bg-emerald-500" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHomeSubView("wallet")}
-                  className="relative text-[22px] leading-[1.08] tracking-[-0.02em] font-extrabold transition flex items-baseline gap-1"
-                  style={{
-                    color:
-                      homeSubView === "wallet"
-                        ? "var(--text-primary)"
-                        : "var(--text-secondary)",
-                  }}
+                  Digital{" "}
+                </span>
+                <span
+                  className="font-bold"
+                  style={{ color: "var(--text-primary)" }}
                 >
-                  <span>Wallet</span>
-                  <span
-                    className="text-xs font-bold"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    {documents.length}
-                  </span>
-                  {homeSubView === "wallet" && (
-                    <span className="absolute left-0 right-0 -bottom-1 h-[2.5px] rounded-full bg-emerald-500" />
-                  )}
-                </button>
-              </div>
+                  Wallet
+                </span>
+                <span
+                  className="text-xs font-bold"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {documents.length}
+                </span>
+              </h1>
             ) : activeTab === "vault" ? (
               <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
                 <span
@@ -763,7 +770,7 @@ export function VaultApp() {
           </div>
 
           {/* Cleaner Top Utility Capsule */}
-          {activeTab === "home" && homeSubView === "wallet" ? (
+          {activeTab === "home" ? (
             <div
               data-tour="capsule"
               className="inline-flex items-center p-1 rounded-full gap-0.5 mb-0.5 shrink-0"
@@ -772,6 +779,50 @@ export function VaultApp() {
                 border: "1px solid var(--border-subtle)",
               }}
             >
+              <button
+                type="button"
+                onClick={() => setOverviewOpen(true)}
+                aria-label="Open Vault Briefing"
+                title={
+                  overviewAlertStatus === "expired"
+                    ? "Expired documents — Open Vault Briefing"
+                    : overviewAlertStatus === "expiring"
+                      ? "Expiring soon — Open Vault Briefing"
+                      : "Vault healthy — Open Vault Briefing"
+                }
+                className="tap-press relative w-8 h-8 rounded-full flex items-center justify-center transition"
+                style={{
+                  backgroundColor:
+                    overviewAlertStatus === "expired"
+                      ? "rgba(239, 68, 68, 0.16)"
+                      : overviewAlertStatus === "expiring"
+                        ? "rgba(245, 158, 11, 0.16)"
+                        : "rgba(16, 185, 129, 0.16)",
+                  color:
+                    overviewAlertStatus === "expired"
+                      ? "#EF4444"
+                      : overviewAlertStatus === "expiring"
+                        ? "#F59E0B"
+                        : "#10B981",
+                }}
+              >
+                {overviewAlertStatus === "healthy" ? (
+                  <ShieldCheck className="w-4 h-4" />
+                ) : (
+                  <>
+                    <ShieldAlert className="w-4 h-4" />
+                    <span
+                      className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full"
+                      style={{
+                        backgroundColor:
+                          overviewAlertStatus === "expired"
+                            ? "#EF4444"
+                            : "#F59E0B",
+                      }}
+                    />
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => setIsDropped((d) => !d)}
@@ -890,7 +941,7 @@ export function VaultApp() {
         </div>
 
         {/* Minimal Tabs Category Strip (pinned at bottom of sticky header) */}
-        {activeTab === "home" && homeSubView === "wallet" && (
+        {activeTab === "home" && (
           <nav
             aria-label="Document categories"
             className="flex items-center gap-5 overflow-x-auto no-scrollbar pb-2"
@@ -930,7 +981,7 @@ export function VaultApp() {
         )}
 
         {/* Option B Member Chips + Inline Search Pill (Design 3) */}
-        {activeTab === "home" && homeSubView === "wallet" && (
+        {activeTab === "home" && (
           <div className="pt-2.5 pb-1">
             {homeSearchOpen ? (
               <div
@@ -1110,20 +1161,8 @@ export function VaultApp() {
             </div>
           )}
 
-          {/* Centerpiece: Overview OR 3D Spatial Card Stack */}
-          {homeSubView === "overview" ? (
-            <VaultOverview
-              documents={documents}
-              profiles={profiles}
-              activeProfileId={activeProfileId}
-              onSelectProfile={(id) => setActiveProfileId(id)}
-              onSelectDoc={(doc) => setSelectedDoc(doc)}
-              onOpenVehicleWallet={() => {
-                setActiveCategory("vehicle");
-                setHomeSubView("wallet");
-              }}
-            />
-          ) : homeDocs.length > 0 ? (
+          {/* Centerpiece: 3D Spatial Card Stack */}
+          {homeDocs.length > 0 ? (
             <section ref={deckSectionRef}>
               <SpatialCardStack
                 documents={homeDocs}
@@ -1208,7 +1247,7 @@ export function VaultApp() {
 
           {/* Proactive Renewal Alert Pill (or Biometric quick setup pill) */}
           <div className="flex justify-center">
-            {homeSubView === "wallet" && alertDoc ? (
+            {alertDoc ? (
               <button
                 type="button"
                 onClick={() => setSelectedDoc(alertDoc)}
@@ -1518,6 +1557,29 @@ export function VaultApp() {
           onNotify={notify}
         />
       )}
+
+      <OverviewBriefingOverlay
+        open={overviewOpen}
+        theme={theme}
+        primaryOwnerName={primaryOwnerName}
+        documents={documents}
+        profiles={profiles}
+        activeProfileId={activeProfileId}
+        onSelectProfile={(id) => setActiveProfileId(id)}
+        onSelectDoc={(doc) => setSelectedDoc(doc)}
+        onOpenVehicleWallet={() => {
+          setActiveTab("home");
+          setActiveCategory("vehicle");
+        }}
+        onOpenScanner={() => setScannerOpen(true)}
+        onLock={() => {
+          setVaultKey(null);
+          setSelectedDoc(null);
+          setRevealIds(false);
+          setOverviewOpen(true);
+        }}
+        onDismiss={() => setOverviewOpen(false)}
+      />
 
       <SpotlightTour open={tourOpen} onClose={() => setTourOpen(false)} />
 

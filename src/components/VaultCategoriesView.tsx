@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, LayoutGrid, List, Search } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle, isPucDoc, isVoterIdDoc } from "@/components/SpatialCardArt";
@@ -290,6 +290,10 @@ export function VaultCategoriesView({
   };
 
   useEffect(() => {
+    setExpandedVehicleIds({});
+  }, [selectedCategoryId, vaultProfileId, showAllTable]);
+
+  useEffect(() => {
     if (!onRegisterBackHandler) return;
     onRegisterBackHandler(() => {
       if (showAllTable || selectedCategoryId || searchQuery.trim()) {
@@ -462,18 +466,23 @@ export function VaultCategoriesView({
               {hasBundle && (
                 <button
                   type="button"
+                  aria-label={isExpanded ? "Collapse linked documents" : "Expand linked documents"}
                   onClick={(e) => {
                     e.stopPropagation();
                     toggleVehicleBundle(doc.id);
                   }}
-                  className="tap-press px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+                  className="tap-press w-7 h-7 rounded-full flex items-center justify-center shrink-0"
                   style={{
                     backgroundColor: "var(--bg-thumb)",
                     color: "var(--text-primary)",
                     border: "1px solid var(--border-subtle)",
                   }}
                 >
-                  {1 + linkedDocs.length} docs {isExpanded ? "▴" : "▾"}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                      isExpanded ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
               )}
               {options?.ownerPill ? (

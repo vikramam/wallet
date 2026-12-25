@@ -82,13 +82,19 @@ function findExistingMatchingDoc(
   return matches.find((d) => d.profileId === profileId) || matches[0];
 }
 
-const DOC_TYPE_OPTIONS: Array<{ type: DocType; label: string; hint: string }> = [
+const DOC_TYPE_OPTIONS: Array<{
+  type: DocType;
+  preset?: "puc";
+  label: string;
+  hint: string;
+}> = [
   { type: "aadhaar", label: "Aadhaar", hint: "UID, DOB, Address" },
   { type: "pan", label: "PAN Card", hint: "PAN, Father, DOB" },
   { type: "passport", label: "Passport", hint: "No., Expiry, Place" },
   { type: "dl", label: "Driving Lic.", hint: "DL No., Class, Blood" },
   { type: "rc", label: "Vehicle RC", hint: "Reg No., Fuel, Valid" },
   { type: "insurance", label: "Insurance", hint: "Policy, Expiry, RC" },
+  { type: "other", preset: "puc", label: "PUC", hint: "Reg No., Valid Upto" },
   { type: "card", label: "Debit / Credit Card", hint: "Card No., Expiry, CVV" },
   { type: "bank", label: "Bank Account", hint: "A/C No., IFSC, Branch" },
   { type: "other", label: "Other ID", hint: "Custom ID fields" },
@@ -105,6 +111,8 @@ export function ScannerModal({
 }: ScannerModalProps) {
   const [step, setStep] = useState<"quick" | "capture" | "manual-pick" | "review">("quick");
   const [preferredType, setPreferredType] = useState<DocType | undefined>(undefined);
+  const [preferredPreset, setPreferredPreset] = useState<"puc" | undefined>(undefined);
+  const [typeSwitcherOpen, setTypeSwitcherOpen] = useState(false);
   const [profileId, setProfileId] = useState<string>(defaultProfileId);
 
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
@@ -278,11 +286,14 @@ export function ScannerModal({
           setScanStatus(stage)
         );
         setLastExtractedLines(result.lines);
-        parsed = classifyAndExtractDocument(
-          result.lines,
-          result.qrText,
-          preferredType
-        );
+        parsed =
+          preferredPreset === "puc"
+            ? classifyAndExtractDocument(["POLLUTION", ...result.lines], result.qrText)
+            : classifyAndExtractDocument(
+                result.lines,
+                result.qrText,
+                preferredType
+              );
       }
 
       if (parsed.unidentified && !preferredType) {
@@ -323,6 +334,7 @@ export function ScannerModal({
       }
 
       setDraft(parsed);
+      setTypeSwitcherOpen(false);
       setConfirmAccountNumber("");
 
       if (parsed.type !== "insurance") {
@@ -362,16 +374,57 @@ export function ScannerModal({
     }
   }
 
-  function startManualEntry(typeOverride?: DocType) {
-    const targetType = typeOverride || preferredType || "aadhaar";
+  function applyDocumentTypeSwitch(targetType: DocType, targetPreset?: "puc") {
     setPreferredType(targetType);
+    setPreferredPreset(targetPreset);
     setScanError("");
     setConfirmAccountNumber("");
-    const manualDraft = classifyAndExtractDocument(lastExtractedLines, null, targetType);
+
+    let nextParsed =
+      targetPreset === "puc"
+        ? classifyAndExtractDocument(["POLLUTION", ...lastExtractedLines], null)
+        : classifyAndExtractDocument(lastExtractedLines, null, targetType);
+
+    const isPucNext =
+      nextParsed.type === "other" &&
+      nextParsed.category === "vehicle" &&
+      (nextParsed.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(nextParsed.title));
+
+    if (nextParsed.type === "insurance" || isPucNext) {
+      const vehNo =
+        nextParsed.fields.find((f) => f.key === "vehicle_number" || f.key === "reg_no")?.value ||
+        "";
+      const normVeh = normalizeVehicleReg(vehNo);
+      const matchedRc = normVeh
+        ? existingDocuments.find(
+            (d) => d.type === "rc" && normalizeVehicleReg(d.primaryNumber) === normVeh
+          )
+        : undefined;
+      if (matchedRc) {
+        setLinkedRcId(matchedRc.id);
+        setProfileId(matchedRc.profileId);
+        const rcBase = matchedRc.title.replace(/\s*RC$/i, "").trim();
+        if (rcBase && nextParsed.type === "insurance") {
+          nextParsed = { ...nextParsed, title: `${rcBase} Insurance` };
+        }
+      } else {
+        setLinkedRcId("");
+      }
+    } else {
+      setLinkedRcId("");
+    }
+
     setDraft({
-      ...manualDraft,
+      ...nextParsed,
       ocrSource: pendingPdfBlob ? "pdf" : lastExtractedLines.length > 0 ? "ocr" : "manual",
     });
+    setTypeSwitcherOpen(false);
+  }
+
+  function startManualEntry(typeOverride?: DocType, presetOverride?: "puc") {
+    const targetPreset = presetOverride ?? (typeOverride ? undefined : preferredPreset);
+    const targetType = typeOverride || preferredType || "aadhaar";
+    applyDocumentTypeSwitch(targetType, targetPreset);
     setStep("review");
   }
 
@@ -725,9 +778,9 @@ export function ScannerModal({
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {DOC_TYPE_OPTIONS.filter((o) => o.type !== "bank").map((opt) => (
                   <button
-                    key={opt.type}
+                    key={`${opt.type}-${opt.preset || opt.label}`}
                     type="button"
-                    onClick={() => startManualEntry(opt.type)}
+                    onClick={() => startManualEntry(opt.type, opt.preset)}
                     className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold shrink-0"
                     style={{
                       backgroundColor: "var(--bg-card)",
@@ -759,9 +812,9 @@ export function ScannerModal({
               <div className="grid grid-cols-2 gap-2.5">
                 {DOC_TYPE_OPTIONS.map((opt) => (
                   <button
-                    key={opt.type}
+                    key={`${opt.type}-${opt.preset || opt.label}`}
                     type="button"
-                    onClick={() => startManualEntry(opt.type)}
+                    onClick={() => startManualEntry(opt.type, opt.preset)}
                     className="tap-press rounded-2xl p-3.5 text-left space-y-1 transition"
                     style={{
                       backgroundColor: "var(--bg-card)",
@@ -804,10 +857,13 @@ export function ScannerModal({
                 <div className="flex flex-wrap items-center gap-1.5 pb-1">
                   <button
                     type="button"
-                    onClick={() => setPreferredType(undefined)}
+                    onClick={() => {
+                      setPreferredType(undefined);
+                      setPreferredPreset(undefined);
+                    }}
                     className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
                     style={
-                      !preferredType
+                      !preferredType && !preferredPreset
                         ? {
                             backgroundColor: "var(--accent-fab-bg)",
                             color: "var(--accent-fab-icon)",
@@ -820,24 +876,32 @@ export function ScannerModal({
                   >
                     Auto
                   </button>
-                  {DOC_TYPE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.type}
-                      type="button"
-                      onClick={() => setPreferredType(opt.type)}
-                      className="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition"
-                      style={
-                        preferredType === opt.type
-                          ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
-                          : {
-                              backgroundColor: "var(--bg-card)",
-                              color: "var(--text-primary)",
-                            }
-                      }
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                  {DOC_TYPE_OPTIONS.map((opt) => {
+                    const isSelected =
+                      preferredType === opt.type &&
+                      (opt.preset ? preferredPreset === opt.preset : !preferredPreset);
+                    return (
+                      <button
+                        key={`${opt.type}-${opt.preset || opt.label}`}
+                        type="button"
+                        onClick={() => {
+                          setPreferredType(opt.type);
+                          setPreferredPreset(opt.preset);
+                        }}
+                        className="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition"
+                        style={
+                          isSelected
+                            ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                            : {
+                                backgroundColor: "var(--bg-card)",
+                                color: "var(--text-primary)",
+                              }
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -999,6 +1063,95 @@ export function ScannerModal({
                     {scanError}
                   </div>
                 )}
+
+                {/* Detected Document Type Banner + Collapsible Switcher */}
+                <div
+                  className="rounded-2xl p-3.5"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="w-[3px] h-8 rounded-full shrink-0"
+                        style={{ backgroundColor: "#10B981" }}
+                      />
+                      <div className="min-w-0">
+                        <div
+                          className="text-[10px] font-extrabold uppercase tracking-wider"
+                          style={{ color: "#10B981" }}
+                        >
+                          Detected Document
+                        </div>
+                        <div className="text-sm font-extrabold truncate mt-0.5">
+                          {draft.type === "other" &&
+                          draft.category === "vehicle" &&
+                          (draft.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(draft.title))
+                            ? "PUC Certificate"
+                            : DOC_TYPE_OPTIONS.find(
+                                (o) => o.type === draft.type && !o.preset
+                              )?.label || draft.title}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setTypeSwitcherOpen((v) => !v)}
+                      className="tap-press px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0"
+                      style={{
+                        backgroundColor: "var(--bg-sheet)",
+                        border: "1px solid var(--border-subtle)",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      {typeSwitcherOpen ? "Change ▴" : "Change ▾"}
+                    </button>
+                  </div>
+
+                  {typeSwitcherOpen && (
+                    <div
+                      className="grid grid-cols-3 gap-1.5 mt-3 pt-3"
+                      style={{ borderTop: "1px solid var(--border-subtle)" }}
+                    >
+                      {DOC_TYPE_OPTIONS.map((opt) => {
+                        const isPucDraft =
+                          draft.type === "other" &&
+                          draft.category === "vehicle" &&
+                          (draft.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(draft.title));
+                        const isCurrent = opt.preset === "puc"
+                          ? isPucDraft
+                          : draft.type === opt.type && !isPucDraft;
+                        return (
+                          <button
+                            key={`${opt.type}-${opt.preset || opt.label}`}
+                            type="button"
+                            onClick={() => applyDocumentTypeSwitch(opt.type, opt.preset)}
+                            className="tap-press px-2 py-2 rounded-[10px] text-[11px] font-bold truncate text-center transition"
+                            style={
+                              isCurrent
+                                ? {
+                                    backgroundColor: "#326AFD",
+                                    color: "#FFFFFF",
+                                    border: "1px solid #326AFD",
+                                  }
+                                : {
+                                    backgroundColor: "var(--bg-sheet)",
+                                    color: "var(--text-primary)",
+                                    border: "1px solid var(--border-subtle)",
+                                  }
+                            }
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
                 {/* Profile Assign */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
