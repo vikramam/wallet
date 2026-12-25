@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { VaultOverview } from "@/components/VaultOverview";
 import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import {
@@ -119,6 +120,7 @@ export function VaultApp() {
   const [activeTab, setActiveTab] = useState<
     "home" | "vault" | "profile" | "settings"
   >("home");
+  const [homeSubView, setHomeSubView] = useState<"overview" | "wallet">("overview");
   const [activeCategory, setActiveCategory] = useState<HomeCategoryId>("all");
   const [isDropped, setIsDropped] = useState(false);
   const [revealIds, setRevealIds] = useState(false);
@@ -951,8 +953,50 @@ export function VaultApp() {
           )}
         </div>
 
-        {/* Minimal Tabs Category Strip (pinned at bottom of sticky header) */}
+        {/* Overview | Wallet Segmented Switch on Home */}
         {activeTab === "home" && (
+          <div
+            className="grid grid-cols-2 gap-1 p-1 rounded-2xl mb-2.5"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setHomeSubView("overview")}
+              className="tap-press py-1.5 rounded-xl text-xs font-bold transition"
+              style={
+                homeSubView === "overview"
+                  ? {
+                      backgroundColor: "var(--text-primary)",
+                      color: "var(--bg-canvas)",
+                    }
+                  : { color: "var(--text-secondary)" }
+              }
+            >
+              Overview
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeSubView("wallet")}
+              className="tap-press py-1.5 rounded-xl text-xs font-bold transition"
+              style={
+                homeSubView === "wallet"
+                  ? {
+                      backgroundColor: "var(--text-primary)",
+                      color: "var(--bg-canvas)",
+                    }
+                  : { color: "var(--text-secondary)" }
+              }
+            >
+              Wallet ({documents.length})
+            </button>
+          </div>
+        )}
+
+        {/* Minimal Tabs Category Strip (pinned at bottom of sticky header) */}
+        {activeTab === "home" && homeSubView === "wallet" && (
           <nav
             aria-label="Document categories"
             className="flex items-center gap-5 overflow-x-auto no-scrollbar pb-2"
@@ -993,7 +1037,7 @@ export function VaultApp() {
         )}
 
         {/* Option B Member Chips + Inline Search Pill (Design 3) */}
-        {activeTab === "home" && (
+        {activeTab === "home" && homeSubView === "wallet" && (
           <div className="pt-2.5 pb-1">
             {homeSearchOpen ? (
               <div
@@ -1173,8 +1217,21 @@ export function VaultApp() {
             </div>
           )}
 
-          {/* Centerpiece: 3D Spatial Card Stack / Dropped List OR Empty Onboarding */}
-          {homeDocs.length > 0 ? (
+          {/* Centerpiece: Overview OR 3D Spatial Card Stack */}
+          {homeSubView === "overview" ? (
+            <VaultOverview
+              documents={documents}
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              onSelectProfile={(id) => setActiveProfileId(id)}
+              onSelectDoc={(doc) => setSelectedDoc(doc)}
+              onOpenVehicleWallet={() => {
+                setActiveCategory("vehicle");
+                setHomeSubView("wallet");
+              }}
+              onOpenSettings={() => setActiveTab("settings")}
+            />
+          ) : homeDocs.length > 0 ? (
             <section ref={deckSectionRef}>
               <SpatialCardStack
                 documents={homeDocs}
