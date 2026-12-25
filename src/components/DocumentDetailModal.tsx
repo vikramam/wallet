@@ -23,6 +23,7 @@ import { compressImageForVault } from "@/lib/image-preprocess";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
 import {
   findLinkedInsuranceForRc,
+  findLinkedPucForRc,
   findLinkedRcForInsurance,
 } from "@/lib/vault-db";
 
@@ -91,6 +92,8 @@ export function DocumentDetailModal({
   const [showLinkPicker, setShowLinkPicker] = useState(false);
   const linkedInsurance =
     doc.type === "rc" ? findLinkedInsuranceForRc(doc, allDocuments) : null;
+  const linkedPuc =
+    doc.type === "rc" ? findLinkedPucForRc(doc, allDocuments) : null;
   const linkedRc =
     doc.type === "insurance" ? findLinkedRcForInsurance(doc, allDocuments) : null;
 
@@ -823,6 +826,7 @@ export function DocumentDetailModal({
                       cvvRevealed={cvvRevealed}
                       onToggleCvv={() => setCvvRevealed((v) => !v)}
                       linkedInsurance={linkedInsurance}
+                      linkedPuc={linkedPuc}
                     />
                   </div>
                 </div>

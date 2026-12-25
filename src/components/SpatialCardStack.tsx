@@ -5,7 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import type { FamilyProfile, VaultDocument } from "@/types/vault";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
-import { findLinkedInsuranceForRc } from "@/lib/vault-db";
+import { findLinkedInsuranceForRc, findLinkedPucForRc } from "@/lib/vault-db";
 
 interface SpatialCardStackProps {
   documents: VaultDocument[];
@@ -338,6 +338,11 @@ export function SpatialCardStack({
               linkedInsurance={
                 doc.type === "rc"
                   ? findLinkedInsuranceForRc(doc, allDocuments || documents)
+                  : null
+              }
+              linkedPuc={
+                doc.type === "rc"
+                  ? findLinkedPucForRc(doc, allDocuments || documents)
                   : null
               }
             />

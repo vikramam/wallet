@@ -639,3 +639,36 @@ export function findLinkedRcForInsurance(
   if (!insNorm) return null;
   return rcs.find((rc) => normalizeVehicleReg(rc.primaryNumber) === insNorm) || null;
 }
+
+/** Find the best matching PUC Certificate for a Vehicle RC (explicit link first, then normalized reg no). */
+export function findLinkedPucForRc(
+  rcDoc: VaultDocument,
+  allDocs: VaultDocument[]
+): VaultDocument | null {
+  if (rcDoc.type !== "rc") return null;
+  const rcNorm = normalizeVehicleReg(rcDoc.primaryNumber);
+  const pucs = allDocs.filter(
+    (d) =>
+      d.category === "vehicle" &&
+      (d.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(d.title))
+  );
+  if (pucs.length === 0) return null;
+
+  const explicit = pucs.filter(
+    (p) => p.linkedDocId === rcDoc.id || rcDoc.linkedDocId === p.id
+  );
+  const candidates =
+    explicit.length > 0
+      ? explicit
+      : rcNorm
+        ? pucs.filter((p) => normalizeVehicleReg(getDocVehicleNumber(p)) === rcNorm)
+        : [];
+
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((a, b) => {
+    const expA = parseExpiryDate(a.expiryDate)?.getTime() ?? 0;
+    const expB = parseExpiryDate(b.expiryDate)?.getTime() ?? 0;
+    if (expA !== expB) return expB - expA;
+    return b.updatedAt - a.updatedAt;
+  })[0];
+}
