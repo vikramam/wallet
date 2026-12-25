@@ -1284,7 +1284,12 @@ export function classifyAndExtractDocument(
 
   // 7c. ABHA ID (Ayushman Bharat Health Account)
   const abhaMatch = fullText.match(/\b(\d{2})[-\s]?(\d{4})[-\s]?(\d{4})[-\s]?(\d{4})\b/);
-  if (/ABHA|AYUSHMAN\s*BHARAT|HEALTH\s*ACCOUNT|NATIONAL\s*HEALTH\s*AUTHORITY/.test(upper)) {
+  if (
+    !isMotorIns &&
+    !isHealthTpa &&
+    !looksLikeFinancialOrBill &&
+    /\bABHA\b|AYUSHMAN\s*BHARAT|HEALTH\s*ACCOUNT|NATIONAL\s*HEALTH\s*AUTHORITY/.test(upper)
+  ) {
     const abhaNo = abhaMatch
       ? `${abhaMatch[1]}-${abhaMatch[2]}-${abhaMatch[3]}-${abhaMatch[4]}`
       : "";
@@ -1478,7 +1483,9 @@ export function classifyAndExtractDocument(
     // Coverage Type: Comprehensive / Third Party / Standalone OD
     let coverageType = "Comprehensive";
     if (
-      /\b(THIRD\s*PARTY\s*ONLY|LIABILITY\s*ONLY|ACT\s*ONLY|TP\s*ONLY)\b/i.test(fullText) &&
+      /\b(THIRD\s*PARTY\s*(?:ONLY|PLAN)|LIABILITY\s*ONLY(?:\s*POLICY)?|ACT\s*ONLY|TP\s*ONLY)\b/i.test(
+        fullText
+      ) &&
       !/\b(COMPREHENSIVE|PACKAGE\s*POLICY|OWN\s*DAMAGE\s*PREMIUM|BUMPER\s*TO\s*BUMPER|ZERO\s*DEP)\b/i.test(
         fullText
       )
@@ -1542,6 +1549,13 @@ export function classifyAndExtractDocument(
       spOd.sort((a, b) => a.ts - b.ts);
       endDate = spOd[spOd.length - 1].formatted;
     }
+    if (!endDate) {
+      const spPolicyExp = extractSpatialBoxDates(/POLICY\s*EXPIRES?/i);
+      if (spPolicyExp.length > 0) {
+        spPolicyExp.sort((a, b) => a.ts - b.ts);
+        endDate = spPolicyExp[spPolicyExp.length - 1].formatted;
+      }
+    }
     const spTp = extractSpatialBoxDates(/THIRD\s*PARTY\s*EXPIRES?/i);
     if (spTp.length > 0) {
       spTp.sort((a, b) => a.ts - b.ts);
@@ -1595,10 +1609,13 @@ export function classifyAndExtractDocument(
             lines[i]
           )
         ) {
-          const safeNext1 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 1] || "") ? "" : lines[i + 1] || "";
-          const safeNext2 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 2] || "") ? "" : lines[i + 2] || "";
-          const win = [lines[i], safeNext1, safeNext2].join(" ");
-          const found = extractDatesFromText(win);
+          const lineDates = extractDatesFromText(lines[i]);
+          let found = lineDates;
+          if (found.length < 2) {
+            const safeNext1 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 1] || "") ? "" : lines[i + 1] || "";
+            const safeNext2 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 2] || "") ? "" : lines[i + 2] || "";
+            found = extractDatesFromText([lines[i], safeNext1, safeNext2].join(" "));
+          }
           if (found.length >= 2) {
             found.sort((a, b) => a.ts - b.ts);
             startDate = startDate || found[0].formatted;
@@ -1616,7 +1633,7 @@ export function classifyAndExtractDocument(
     if (!endDate) {
       const explicitFrom = pickBestLineAfterKeyword(lines, /(?:START\s*DATE|FROM\s*DATE|EFFECTIVE\s*FROM)/i);
       const explicitTo = pickBestLineAfterKeyword(lines, /(?:END\s*DATE|EXPIR(?:Y|ES)|VALID\s*(?:UPTO|TILL)|TO\s*DATE)/i);
-      startDate = extractDatesFromText(explicitFrom)[0]?.formatted || "";
+      startDate = startDate || extractDatesFromText(explicitFrom)[0]?.formatted || "";
       endDate = extractDatesFromText(explicitTo)[0]?.formatted || "";
     }
     if (!endDate) {
@@ -1648,10 +1665,12 @@ export function classifyAndExtractDocument(
       lines,
       /^(?:INSURED'?S?\s*NAME|NAME\s*OF\s*(?:THE\s*)?INSURED|PROPOSER\s*NAME|(?:BIKE|CAR|VEHICLE)\s*OWNER|NAME)\b/i
     )
+      .replace(/\(GSTIN.*$/i, "")
       .replace(/\b(?:ISSUING\s*OFFICE|ADDRESS|MOBILE|EMAIL|PHONE|BIKE\s*OWNER\s*DETAILS|POLICY\s*DETAILS)\b.*$/i, "")
       .trim();
     const isNoiseHolder =
       !rawHolderCandidate ||
+      !/[A-Za-z]{2,}/.test(rawHolderCandidate) ||
       /^(?:INSURED\s*VALUE|DETAILS|NA|N\/A|NONE|OWNER)$/i.test(rawHolderCandidate);
     const holderName =
       (!isNoiseHolder ? rawHolderCandidate : "") ||
