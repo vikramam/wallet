@@ -170,7 +170,7 @@ export function SettingsView({
   function applyDisplayScale(pct: number) {
     setDisplayScale(pct);
     localStorage.setItem("docvault-scale", String(pct));
-    document.documentElement.style.fontSize = `${(16 * pct) / 100}px`;
+    document.documentElement.style.fontSize = pct === 100 ? "" : `${pct}%`;
     onNotify(`Display size set to ${pct}%`);
   }
 

@@ -36,7 +36,7 @@ export const viewport: Viewport = {
   ],
 };
 
-const themeInitScript = `(function(){try{var t=localStorage.getItem('docvault-theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}var c=t==='dark'?'#0B0D12':'#F8F9FB';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;document.documentElement.style.backgroundColor=c;var sc=Number(localStorage.getItem('docvault-scale'));if(sc>=80&&sc<=130){document.documentElement.style.fontSize=(16*sc/100)+'px';}var metas=document.querySelectorAll('meta[name="theme-color"]');metas.forEach(function(m,i){if(i===0){m.setAttribute('content',c);m.removeAttribute('media');}else{m.remove();}});}catch(e){}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem('docvault-theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}var c=t==='dark'?'#0B0D12':'#F8F9FB';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;document.documentElement.style.backgroundColor=c;var sc=Number(localStorage.getItem('docvault-scale'));if(sc>=80&&sc<=130&&sc!==100){document.documentElement.style.fontSize=sc+'%';}var metas=document.querySelectorAll('meta[name="theme-color"]');metas.forEach(function(m,i){if(i===0){m.setAttribute('content',c);m.removeAttribute('media');}else{m.remove();}});}catch(e){}})();`;
 
 export default function RootLayout({
   children,
