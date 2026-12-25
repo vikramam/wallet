@@ -353,7 +353,7 @@ export function ProfileView({
 
   return (
     <>
-      <main className="flex-1 flex flex-col px-5 pt-4 pb-28 space-y-4">
+      <main className="flex-1 flex flex-col px-5 pt-3.5 pb-28 space-y-4">
         {/* Centered Gradient Avatar Ring + Edit Name + Compact 1-Row Security/Backup Pills */}
         <section className="pt-1 pb-1 flex flex-col items-center text-center space-y-2.5">
           <div className="relative">
@@ -433,24 +433,14 @@ export function ProfileView({
         </section>
 
         {/* Family Circle Vertical List */}
-        <section
-          className="rounded-[24px] overflow-hidden"
-          style={{
-            backgroundColor: "var(--bg-sheet)",
-            border: "1px solid var(--border-subtle)",
-            boxShadow: "0 10px 28px rgba(15, 23, 42, 0.06)",
-          }}
-        >
-          <div
-            className="px-4 py-3 flex items-center justify-between"
-            style={{ borderBottom: "1px solid var(--border-subtle)" }}
-          >
-            <span
-              className="text-xs font-bold uppercase tracking-wider"
+        <section className="space-y-1.5">
+          <div className="px-1 flex items-center justify-between">
+            <h2
+              className="text-[11px] font-bold uppercase tracking-wider"
               style={{ color: "var(--text-secondary)" }}
             >
               Family Circle
-            </span>
+            </h2>
             <button
               type="button"
               onClick={() => setSheet("add")}
@@ -460,84 +450,93 @@ export function ProfileView({
             </button>
           </div>
 
-          {sortProfilesSelfFirst(profiles, primaryOwner?.id).map((p, idx, sortedProfiles) => {
-            const color = p.color || PROFILE_COLORS[idx % PROFILE_COLORS.length];
-            const count = documents.filter((d) => d.profileId === p.id).length;
-            const isLast = idx === sortedProfiles.length - 1;
-            const canDelete = sortedProfiles.length > 1 && p.id !== primaryOwner?.id;
+          <div
+            className="rounded-[22px] overflow-hidden"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              border: "1px solid var(--border-subtle)",
+              boxShadow: "0 12px 26px -8px rgba(20, 18, 16, 0.12)",
+            }}
+          >
+            {sortProfilesSelfFirst(profiles, primaryOwner?.id).map((p, idx, sortedProfiles) => {
+              const color = p.color || PROFILE_COLORS[idx % PROFILE_COLORS.length];
+              const count = documents.filter((d) => d.profileId === p.id).length;
+              const isLast = idx === sortedProfiles.length - 1;
+              const canDelete = sortedProfiles.length > 1 && p.id !== primaryOwner?.id;
 
-            return (
-              <div
-                key={p.id}
-                className="px-4 py-3 flex items-center justify-between gap-2"
-                style={
-                  !isLast
-                    ? { borderBottom: "1px solid var(--border-subtle)" }
-                    : undefined
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => onViewProfileInVault(p.id)}
-                  className="flex items-center gap-3 text-left flex-1 min-w-0"
+              return (
+                <div
+                  key={p.id}
+                  className="px-4 py-3 flex items-center justify-between gap-2"
+                  style={
+                    !isLast
+                      ? { borderBottom: "1px solid var(--border-subtle)" }
+                      : undefined
+                  }
                 >
-                  <span
-                    className="w-9 h-9 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: color }}
-                  >
-                    {getInitials(p.name)}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate">{p.name}</div>
-                    <div
-                      className="text-xs truncate"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {p.relation}
-                      {p.note ? ` • ${p.note}` : ""}
-                    </div>
-                  </div>
-                </button>
-                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => onViewProfileInVault(p.id)}
-                    className="text-xs font-semibold"
-                    style={{ color: "var(--text-secondary)" }}
+                    className="flex items-center gap-2.5 text-left flex-1 min-w-0"
                   >
-                    {count} ID{count === 1 ? "" : "s"} ›
+                    <span
+                      className="w-8 h-8 rounded-xl text-white text-xs font-bold flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: color }}
+                    >
+                      {getInitials(p.name)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{p.name}</div>
+                      <div
+                        className="text-[11px] truncate"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {p.relation}
+                        {p.note ? ` • ${p.note}` : ""}
+                      </div>
+                    </div>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditMemberSheet(p, idx)}
-                    aria-label={`Edit ${p.name}`}
-                    title={`Edit ${p.name}`}
-                    className="tap-press p-1.5 rounded-full opacity-75 hover:opacity-100"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  {canDelete && (
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        setDeletingMember(p);
-                        setSheet("delete-member");
-                      }}
-                      aria-label={`Remove ${p.name}`}
-                      className="text-[#EF4444] p-1 opacity-75 hover:opacity-100"
+                      onClick={() => onViewProfileInVault(p.id)}
+                      className="text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      {count} ID{count === 1 ? "" : "s"} ›
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => openEditMemberSheet(p, idx)}
+                      aria-label={`Edit ${p.name}`}
+                      title={`Edit ${p.name}`}
+                      className="tap-press p-1.5 rounded-full opacity-75 hover:opacity-100"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeletingMember(p);
+                          setSheet("delete-member");
+                        }}
+                        aria-label={`Remove ${p.name}`}
+                        className="text-[#EF4444] p-1 opacity-75 hover:opacity-100"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </section>
 
         {/* Encrypted Family Transfer + Instructions */}
-        <section className="space-y-2">
+        <section className="space-y-1.5">
           <div className="px-1 flex items-center justify-between">
             <span
               className="text-[11px] font-bold uppercase tracking-wider"
@@ -559,9 +558,9 @@ export function ProfileView({
             <div
               className="rounded-[22px] p-4 space-y-2.5"
               style={{
-                backgroundColor: "var(--bg-sheet)",
+                backgroundColor: "var(--bg-card)",
                 border: "1px solid var(--border-subtle)",
-                boxShadow: "0 10px 28px rgba(15, 23, 42, 0.06)",
+                boxShadow: "0 12px 26px -8px rgba(20, 18, 16, 0.12)",
               }}
             >
               <div className="text-xs font-bold">
@@ -621,21 +620,21 @@ export function ProfileView({
           )}
 
           <div
-            className="rounded-[24px] overflow-hidden"
+            className="rounded-[22px] overflow-hidden"
             style={{
-              backgroundColor: "var(--bg-sheet)",
+              backgroundColor: "var(--bg-card)",
               border: "1px solid var(--border-subtle)",
-              boxShadow: "0 10px 28px rgba(15, 23, 42, 0.06)",
+              boxShadow: "0 12px 26px -8px rgba(20, 18, 16, 0.12)",
             }}
           >
             <button
               type="button"
               onClick={openExportSheet}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-left transition hover:opacity-90"
+              className="w-full px-4 py-3 flex items-center justify-between text-left transition hover:opacity-90"
               style={{ borderBottom: "1px solid var(--border-subtle)" }}
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-[#326AFD] text-white flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-blue-500/15 text-[#326AFD] flex items-center justify-center shrink-0">
                   <Send className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
@@ -659,10 +658,10 @@ export function ProfileView({
             <button
               type="button"
               onClick={() => setSheet("import")}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-left transition hover:opacity-90"
+              className="w-full px-4 py-3 flex items-center justify-between text-left transition hover:opacity-90"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-[#059669] text-white flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-[#059669] flex items-center justify-center shrink-0">
                   <Download className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">

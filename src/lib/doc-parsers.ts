@@ -950,24 +950,38 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 6. Credit / Debit Card check (never hijack Aadhaar / VID unless explicit card keywords or preferredType === "card")
+  // 6. Credit / Debit Card check (never hijack Aadhaar / PUC / Vehicle / Govt IDs unless preferredType === "card")
   const hasAadhaarSignals =
     /\b(AADHAAR|UIDAI|UNIQUE\s*IDENTIFICATION|MERA\s*AADHAAR)\b/.test(upper) ||
     /\bVID\s*[:\-]?\s*\d{4}/.test(upper);
+  const hasNonCardDocSignals =
+    /\b(POLLUTION|PUCC|EMISSION|PARIVAHAN|VAHAN|DRIVING\s*LICEN[CS]E|PASSPORT|ELECTION|INCOME\s*TAX|INSURANCE|POLICY)\b/.test(
+      upper
+    );
   const cardDigits = findCardNumber(lines);
   const expiryMatch = fullText.match(/(?<!\d[/-])\b(0[1-9]|1[0-2])\s?[/-]\s?(\d{2}(?!\d)|\d{4})\b/);
   const hasCardKeywords = /\b(VISA|MASTERCARD|RUPAY|AMEX|CREDIT|DEBIT|VALID\s*THRU|EXPIRES|PLATINUM|REGALIA|MILLENNIA|CORAL)\b/.test(
     upper
   );
+  const hasKnownCardBin = Boolean(
+    cardDigits && detectCardNetwork(cardDigits) !== "Card"
+  );
+  const hasCardBank = Boolean(detectBankName(upper));
+  const strongCardEvidence =
+    (hasCardKeywords && (Boolean(cardDigits) || Boolean(expiryMatch))) ||
+    (Boolean(cardDigits) &&
+      luhnValidate(cardDigits) &&
+      hasKnownCardBin &&
+      (Boolean(expiryMatch) || hasCardBank));
 
   if (
     preferredType === "card" ||
     (!isMotorIns &&
       !isHealthTpa &&
+      !hasNonCardDocSignals &&
       preferredType !== "aadhaar" &&
       !(hasAadhaarSignals && !hasCardKeywords) &&
-      ((cardDigits && (luhnValidate(cardDigits) || hasCardKeywords)) ||
-        (expiryMatch && hasCardKeywords)))
+      strongCardEvidence)
   ) {
     const digits = cardDigits;
     const luhnOk = digits ? luhnValidate(digits) : false;

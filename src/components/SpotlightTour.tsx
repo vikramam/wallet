@@ -19,16 +19,16 @@ const TOUR_STEPS: TourStep[] = [
     desc: "Scan Aadhaar, PAN, Passport, Voter ID, DL, RC, Insurance PDFs, PUC, Cards, or Bank Details — read locally on-device. Insurance & PUC auto-link to your RC.",
   },
   {
-    target: "home-switcher",
+    target: "capsule",
     placement: "bottom",
-    title: "Overview & Digital Wallet",
-    desc: "Track expiring docs and vehicle readiness at a glance in Overview, or switch to Wallet to fan out, unmask, and lock your card stack.",
+    title: "Vault Briefing, Expand & Lock",
+    desc: "Tap the Shield icon (green, amber, or red by status) anytime to open your Vault Briefing, fan out cards, unmask numbers, or lock your wallet.",
   },
   {
     target: "vault",
     placement: "top",
-    title: "Search, Linked Vehicles & Quick Copy",
-    desc: "Search any ID, filter by family member, browse Smart Pockets, inspect linked Insurance & PUC on your RC, and copy numbers in 1 tap.",
+    title: "Search, Bundled Vehicles & Quick Copy",
+    desc: "Search any ID, filter by family member, browse Smart Pockets, expand an RC to view linked Insurance & PUC, and copy numbers in 1 tap.",
   },
   {
     target: "profile",
