@@ -90,12 +90,28 @@ export function DocumentDetailModal({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletingDoc, setDeletingDoc] = useState(false);
   const [showLinkPicker, setShowLinkPicker] = useState(false);
+  const [pendingLinkReplace, setPendingLinkReplace] = useState<{
+    candidate: VaultDocument;
+    existingPartner: VaultDocument;
+  } | null>(null);
+  const isPuc =
+    doc.type === "other" &&
+    doc.category === "vehicle" &&
+    (doc.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(doc.title));
   const linkedInsurance =
     doc.type === "rc" ? findLinkedInsuranceForRc(doc, allDocuments) : null;
   const linkedPuc =
     doc.type === "rc" ? findLinkedPucForRc(doc, allDocuments) : null;
   const linkedRc =
-    doc.type === "insurance" ? findLinkedRcForInsurance(doc, allDocuments) : null;
+    doc.type === "insurance"
+      ? findLinkedRcForInsurance(doc, allDocuments)
+      : isPuc
+      ? allDocuments.find(
+          (d) =>
+            d.type === "rc" &&
+            (doc.linkedDocId === d.id || d.linkedDocId === doc.id)
+        ) || null
+      : null;
 
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
@@ -831,8 +847,8 @@ export function DocumentDetailModal({
                   </div>
                 </div>
 
-                {/* Linked Vehicle RC <-> Insurance Card + Manual Link Picker */}
-                {(doc.type === "rc" || doc.type === "insurance") && (() => {
+                {/* Linked Vehicle RC <-> Insurance / PUC Card + Manual Link Picker */}
+                {(doc.type === "rc" || doc.type === "insurance" || isPuc) && (() => {
                   const partner = doc.type === "rc" ? linkedInsurance : linkedRc;
                   const targetType = doc.type === "rc" ? "insurance" : "rc";
                   const candidates = allDocuments.filter((d) => d.type === targetType);
@@ -842,6 +858,27 @@ export function DocumentDetailModal({
                     doc.type === "rc"
                       ? "No Insurance linked to this RC"
                       : "No Vehicle RC linked yet";
+
+                  const applyManualLink = async (
+                    cand: VaultDocument,
+                    replaceOldDoc?: VaultDocument
+                  ) => {
+                    await onUpdateDoc({
+                      ...doc,
+                      linkedDocId: cand.id,
+                      updatedAt: Date.now(),
+                    });
+                    if (replaceOldDoc) {
+                      await onDelete(replaceOldDoc.id);
+                    }
+                    setPendingLinkReplace(null);
+                    setShowLinkPicker(false);
+                    onNotify(
+                      replaceOldDoc
+                        ? `Linked to ${cand.title} & replaced old ${isPuc ? "PUC" : "Insurance"}`
+                        : `Linked to ${cand.title}`
+                    );
+                  };
 
                   return (
                     <div className="space-y-2">
@@ -930,13 +967,29 @@ export function DocumentDetailModal({
                                   key={cand.id}
                                   type="button"
                                   onClick={async () => {
-                                    await onUpdateDoc({
-                                      ...doc,
-                                      linkedDocId: cand.id,
-                                      updatedAt: Date.now(),
-                                    });
-                                    setShowLinkPicker(false);
-                                    onNotify(`Linked to ${cand.title}`);
+                                    let existingPartner: VaultDocument | null = null;
+                                    if (doc.type === "insurance") {
+                                      existingPartner = findLinkedInsuranceForRc(
+                                        cand,
+                                        allDocuments
+                                      );
+                                    } else if (isPuc) {
+                                      existingPartner = findLinkedPucForRc(
+                                        cand,
+                                        allDocuments
+                                      );
+                                    } else if (doc.type === "rc") {
+                                      existingPartner = linkedInsurance;
+                                    }
+
+                                    if (existingPartner && existingPartner.id !== doc.id) {
+                                      setPendingLinkReplace({
+                                        candidate: cand,
+                                        existingPartner,
+                                      });
+                                      return;
+                                    }
+                                    await applyManualLink(cand);
                                   }}
                                   className="px-3 py-2 rounded-xl flex items-center justify-between text-xs font-semibold text-left"
                                   style={
@@ -959,6 +1012,72 @@ export function DocumentDetailModal({
                                 </button>
                               );
                             })}
+                          </div>
+                        </div>
+                      )}
+                      {pendingLinkReplace && (
+                        <div
+                          className="rounded-2xl p-3.5 space-y-2.5"
+                          style={{
+                            backgroundColor: "rgba(245, 158, 11, 0.10)",
+                            border: "1px solid rgba(245, 158, 11, 0.35)",
+                          }}
+                        >
+                          <div className="text-xs font-bold text-amber-400">
+                            Existing {isPuc ? "PUC" : "Insurance"} Already Linked
+                          </div>
+                          <p
+                            className="text-xs leading-relaxed"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                              {pendingLinkReplace.candidate.title}
+                            </span>{" "}
+                            already has{" "}
+                            <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                              {pendingLinkReplace.existingPartner.title}
+                            </span>{" "}
+                            (
+                            {pendingLinkReplace.existingPartner.expiryDate ||
+                              pendingLinkReplace.existingPartner.primaryNumber ||
+                              "Saved"}
+                            ). Replace the old one with this document?
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void applyManualLink(
+                                  pendingLinkReplace.candidate,
+                                  pendingLinkReplace.existingPartner
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold"
+                            >
+                              Replace Old &amp; Link
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void applyManualLink(pendingLinkReplace.candidate)
+                              }
+                              className="px-3 py-1.5 rounded-full text-[11px] font-semibold"
+                              style={{
+                                backgroundColor: "var(--bg-card)",
+                                color: "var(--text-primary)",
+                                border: "1px solid var(--border-subtle)",
+                              }}
+                            >
+                              Keep Both
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingLinkReplace(null)}
+                              className="px-3 py-1.5 rounded-full text-[11px] font-semibold"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              Cancel
+                            </button>
                           </div>
                         </div>
                       )}
