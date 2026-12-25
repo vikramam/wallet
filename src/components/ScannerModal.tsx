@@ -229,6 +229,7 @@ export function ScannerModal({
 
     let scanTargetBlob = blob;
     let pdfTextLines: string[] | null = null;
+    let pdfResPages: Awaited<ReturnType<typeof extractPdfForScan>>["pages"] | undefined;
 
     setScanning(true);
     try {
@@ -238,6 +239,7 @@ export function ScannerModal({
         scanTargetBlob = pdfRes.previewBlob;
         if (pdfRes.isDigitalText) {
           pdfTextLines = pdfRes.lines;
+          pdfResPages = pdfRes.pages;
         }
       } else if (side === "front") {
         setPendingPdfBlob(null);
@@ -263,7 +265,12 @@ export function ScannerModal({
       if (pdfTextLines) {
         setLastExtractedLines(pdfTextLines);
         setScanStatus("Extracting policy fields from PDF...");
-        parsed = classifyAndExtractDocument(pdfTextLines, null, preferredType);
+        parsed = classifyAndExtractDocument(
+          pdfTextLines,
+          null,
+          preferredType,
+          pdfResPages
+        );
         parsed = { ...parsed, ocrSource: "pdf" };
       } else {
         setScanStatus("Running local QR & PP-OCR...");

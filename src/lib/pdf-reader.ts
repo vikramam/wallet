@@ -1,7 +1,24 @@
 "use client";
 
+export interface PdfTextItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+}
+
+export interface PdfPageSpatial {
+  pageNumber: number;
+  width: number;
+  height: number;
+  items: PdfTextItem[];
+  lines: string[];
+}
+
 export interface PdfExtractionResult {
   lines: string[];
+  pages: PdfPageSpatial[];
   previewBlob: Blob;
   isDigitalText: boolean;
 }
@@ -37,29 +54,77 @@ export async function extractPdfForScan(
   }
 
   const lines: string[] = [];
+  const pages: PdfPageSpatial[] = [];
   const maxPages = Math.min(pdf.numPages, 9);
 
   for (let p = 1; p <= maxPages; p++) {
     const page = await pdf.getPage(p);
+    const vp1 = page.getViewport({ scale: 1 });
     const content = await page.getTextContent();
-    const rowBuckets = new Map<number, Array<{ x: number; text: string }>>();
+    const rowBuckets = new Map<number, PdfTextItem[]>();
+    const pageItems: PdfTextItem[] = [];
 
     for (const item of content.items) {
       if (!("str" in item) || !item.str.trim()) continue;
       const transform = item.transform as number[];
       const x = transform?.[4] ?? 0;
-      const y = Math.round((transform?.[5] ?? 0) / 4) * 4;
-      const bucket = rowBuckets.get(y) || [];
-      bucket.push({ x, text: item.str });
-      rowBuckets.set(y, bucket);
+      const y = transform?.[5] ?? 0;
+      const w = typeof item.width === "number" ? item.width : 0;
+      const h = typeof item.height === "number" ? item.height : 10;
+      const rec: PdfTextItem = { x, y, w, h, text: item.str };
+      pageItems.push(rec);
+
+      const yBucket = Math.round(y / 4) * 4;
+      const bucket = rowBuckets.get(yBucket) || [];
+      bucket.push(rec);
+      rowBuckets.set(yBucket, bucket);
     }
 
+    const pageLines: string[] = [];
     const sortedYs = Array.from(rowBuckets.keys()).sort((a, b) => b - a);
+    const colGapThreshold = Math.max(28, vp1.width * 0.05);
     for (const y of sortedYs) {
       const parts = rowBuckets.get(y)!.sort((a, b) => a.x - b.x);
-      const line = parts.map((part) => part.text).join(" ").replace(/\s+/g, " ").trim();
-      if (line) lines.push(line);
+      // Split into separate segments when there is a large horizontal column/cell gap
+      const segments: PdfTextItem[][] = [];
+      let curSeg: PdfTextItem[] = [];
+      for (const part of parts) {
+        if (curSeg.length === 0) {
+          curSeg.push(part);
+        } else {
+          const prev = curSeg[curSeg.length - 1];
+          const prevEnd = prev.x + Math.max(0, prev.w);
+          const gap = part.x - prevEnd;
+          if (gap > colGapThreshold) {
+            segments.push(curSeg);
+            curSeg = [part];
+          } else {
+            curSeg.push(part);
+          }
+        }
+      }
+      if (curSeg.length > 0) segments.push(curSeg);
+
+      for (const seg of segments) {
+        const segText = seg
+          .map((part) => part.text)
+          .join(" ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (segText) {
+          pageLines.push(segText);
+          lines.push(segText);
+        }
+      }
     }
+
+    pages.push({
+      pageNumber: p,
+      width: vp1.width,
+      height: vp1.height,
+      items: pageItems,
+      lines: pageLines,
+    });
   }
 
   onProgress?.("Rendering page 1 preview...");
@@ -92,6 +157,7 @@ export async function extractPdfForScan(
 
   return {
     lines,
+    pages,
     previewBlob,
     isDigitalText: lines.length >= 4,
   };
