@@ -25,6 +25,7 @@ import {
   findLinkedInsuranceForRc,
   findLinkedPucForRc,
   findLinkedRcForInsurance,
+  findLinkedRcForPuc,
 } from "@/lib/vault-db";
 
 interface DocumentDetailModalProps {
@@ -107,11 +108,7 @@ export function DocumentDetailModal({
     doc.type === "insurance"
       ? findLinkedRcForInsurance(doc, allDocuments)
       : isPuc
-      ? allDocuments.find(
-          (d) =>
-            d.type === "rc" &&
-            (doc.linkedDocId === d.id || d.linkedDocId === doc.id)
-        ) || null
+      ? findLinkedRcForPuc(doc, allDocuments)
       : null;
 
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);

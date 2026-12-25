@@ -49,6 +49,8 @@ import {
   disableBiometricUnlock,
   enableBiometricUnlock,
   exportEncryptedBundle,
+  findLinkedRcForInsurance,
+  findLinkedRcForPuc,
   hasBiometricUnlock,
   initializeVault,
   isVaultInitialized,
@@ -632,6 +634,15 @@ export function VaultApp() {
   const homeDocs = useMemo(() => {
     const q = homeSearchQuery.trim().toLowerCase();
     return documents.filter((d) => {
+      // Hide Insurance & PUC cards from the Home stack when already linked to an RC (unless searching)
+      if (!q) {
+        if (d.type === "insurance" && findLinkedRcForInsurance(d, documents)) {
+          return false;
+        }
+        if (findLinkedRcForPuc(d, documents)) {
+          return false;
+        }
+      }
       if (activeCategory === "all") {
         if (d.type === "card") return false;
       } else {
