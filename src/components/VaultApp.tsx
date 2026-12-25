@@ -634,7 +634,15 @@ export function VaultApp() {
         if (d.type === "card") return false;
       } else {
         const cat = HOME_CATEGORIES.find((c) => c.id === activeCategory);
-        if (cat?.matchTypes && !cat.matchTypes.includes(d.type)) return false;
+        if (cat?.matchTypes) {
+          if (cat.id === "vehicle" && d.category === "vehicle") {
+            // Include vehicle-category docs (e.g. PUC) under Vehicle
+          } else if (cat.id === "identity" && d.category === "vehicle") {
+            return false;
+          } else if (!cat.matchTypes.includes(d.type)) {
+            return false;
+          }
+        }
       }
       if (activeProfileId !== "all" && d.profileId !== activeProfileId) {
         return false;
