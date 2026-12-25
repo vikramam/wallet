@@ -8,7 +8,11 @@ import { getCardStyle, isPucDoc, isVoterIdDoc } from "@/components/SpatialCardAr
 import { detectBankTheme } from "@/lib/bank-themes";
 import { detectInsuranceTheme } from "@/lib/insurance-themes";
 import { formatDocDisplayNumber } from "@/lib/doc-parsers";
-import { sortProfilesSelfFirst } from "@/lib/vault-db";
+import {
+  findLinkedInsuranceForRc,
+  findLinkedPucForRc,
+  sortProfilesSelfFirst,
+} from "@/lib/vault-db";
 
 function getThumbStyle(
   doc: VaultDocument | undefined,
@@ -215,6 +219,37 @@ const CATEGORY_BUCKETS: CategoryBucket[] = [
   },
 ];
 
+function bundleVehicleDocs(
+  docs: VaultDocument[],
+  allDocuments: VaultDocument[]
+): Array<{ doc: VaultDocument; linkedDocs: VaultDocument[] }> {
+  const docIds = new Set(docs.map((d) => d.id));
+  const hiddenIds = new Set<string>();
+  const linkedMap = new Map<string, VaultDocument[]>();
+
+  for (const d of docs) {
+    if (d.type !== "rc") continue;
+    const ins = findLinkedInsuranceForRc(d, allDocuments);
+    const puc = findLinkedPucForRc(d, allDocuments);
+    const linked: VaultDocument[] = [];
+    if (ins && docIds.has(ins.id)) {
+      linked.push(ins);
+      hiddenIds.add(ins.id);
+    }
+    if (puc && docIds.has(puc.id)) {
+      linked.push(puc);
+      hiddenIds.add(puc.id);
+    }
+    if (linked.length > 0) {
+      linkedMap.set(d.id, linked);
+    }
+  }
+
+  return docs
+    .filter((d) => !hiddenIds.has(d.id))
+    .map((doc) => ({ doc, linkedDocs: linkedMap.get(doc.id) || [] }));
+}
+
 function docMatchesBucket(bucket: CategoryBucket, doc: VaultDocument): boolean {
   if (bucket.id === "vehicles" && doc.category === "vehicle") return true;
   if (bucket.id === "identity" && doc.category === "vehicle") return false;
@@ -246,6 +281,13 @@ export function VaultCategoriesView({
     null
   );
   const [copiedDocId, setCopiedDocId] = useState<string | null>(null);
+  const [expandedVehicleIds, setExpandedVehicleIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const toggleVehicleBundle = (rcId: string) => {
+    setExpandedVehicleIds((prev) => ({ ...prev, [rcId]: !prev[rcId] }));
+  };
 
   useEffect(() => {
     if (!onRegisterBackHandler) return;
@@ -347,6 +389,7 @@ export function VaultCategoriesView({
     options?: {
       stagger?: boolean;
       ownerPill?: { name: string; color: string };
+      linkedDocs?: VaultDocument[];
     }
   ) => {
     const rawNum = revealIds
@@ -357,101 +400,185 @@ export function VaultCategoriesView({
     const badge = getStatusBadge(doc);
     const miniCode = getMiniCardCode(doc);
     const isCopied = copiedDocId === doc.id;
+    const linkedDocs = options?.linkedDocs || [];
+    const hasBundle = linkedDocs.length > 0;
+    const isExpanded = Boolean(expandedVehicleIds[doc.id]);
 
     return (
       <div
         key={doc.id}
-        className={`${options?.stagger ? "vault-row-stagger " : ""}px-4 py-3.5 flex items-center justify-between gap-2.5`}
+        className={`${options?.stagger ? "vault-row-stagger " : ""}px-4 py-3.5`}
         style={{
           ...(options?.stagger ? { animationDelay: `${Math.min(idx, 6) * 45}ms` } : {}),
           ...(idx < total - 1 ? { borderBottom: "1px solid var(--border-subtle)" } : {}),
         }}
       >
-        <button
-          type="button"
-          onClick={() => onOpenDoc(doc)}
-          className="tap-press flex items-center gap-3 min-w-0 text-left flex-1"
-        >
-          <div
-            className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
-            style={{
-              background: thumbStyle.bg,
-              color: thumbStyle.color,
-              border: "1px solid var(--border-subtle)",
-            }}
+        <div className="flex items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenDoc(doc)}
+            className="tap-press flex items-center gap-3 min-w-0 text-left flex-1"
           >
-            {doc.type === "aadhaar" && (
-              <div
-                className="absolute top-0 left-0 right-0 h-[2.5px]"
-                style={{
-                  background:
-                    "linear-gradient(90deg, #ff9933 33%, #ffffff 33% 66%, #138808 66%)",
-                }}
-              />
-            )}
-            <span className="text-[8px] font-extrabold tracking-wider uppercase leading-none opacity-95 mt-0.5">
-              {miniCode}
-            </span>
-            <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
-          </div>
-          <div className="min-w-0 flex-1">
             <div
-              className="text-sm font-bold truncate"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {doc.title}
-            </div>
-            <div
-              className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {shownNum}
-            </div>
-          </div>
-        </button>
-
-        <div className="flex flex-col items-end gap-1 shrink-0">
-          {options?.ownerPill ? (
-            <span
-              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
+              className="w-12 h-9 rounded-lg shadow-sm shrink-0 relative overflow-hidden flex flex-col justify-between p-1.5"
               style={{
-                backgroundColor: "var(--bg-thumb)",
-                color: "var(--text-primary)",
+                background: thumbStyle.bg,
+                color: thumbStyle.color,
                 border: "1px solid var(--border-subtle)",
               }}
             >
+              {doc.type === "aadhaar" && (
+                <div
+                  className="absolute top-0 left-0 right-0 h-[2.5px]"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, #ff9933 33%, #ffffff 33% 66%, #138808 66%)",
+                  }}
+                />
+              )}
+              <span className="text-[8px] font-extrabold tracking-wider uppercase leading-none opacity-95 mt-0.5">
+                {miniCode}
+              </span>
+              <div className="w-5 h-[2px] rounded-full bg-current opacity-35" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div
+                className="text-sm font-bold truncate"
+                style={{ color: "var(--text-primary)" }}
+              >
+                {doc.title}
+              </div>
+              <div
+                className="text-[13px] font-mono font-semibold tracking-wide truncate mt-0.5"
+                style={{ color: "var(--text-primary)" }}
+              >
+                {shownNum}
+              </div>
+            </div>
+          </button>
+
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <div className="flex items-center gap-1.5">
+              {hasBundle && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleVehicleBundle(doc.id);
+                  }}
+                  className="tap-press px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+                  style={{
+                    backgroundColor: "var(--bg-thumb)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  {1 + linkedDocs.length} docs {isExpanded ? "▴" : "▾"}
+                </button>
+              )}
+              {options?.ownerPill ? (
+                <span
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1.5"
+                  style={{
+                    backgroundColor: "var(--bg-thumb)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: options.ownerPill.color }}
+                  />
+                  <span className="truncate max-w-[76px]">{options.ownerPill.name}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleCopyDoc(doc)}
+                  className="tap-press px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0"
+                  style={{
+                    backgroundColor: "var(--bg-thumb)",
+                    color: isCopied ? "#059669" : "var(--text-primary)",
+                  }}
+                >
+                  {isCopied ? "Copied" : "Copy"}
+                </button>
+              )}
+            </div>
+            {badge && (
               <span
-                className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: options.ownerPill.color }}
-              />
-              <span className="truncate max-w-[76px]">{options.ownerPill.name}</span>
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleCopyDoc(doc)}
-              className="tap-press px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0"
-              style={{
-                backgroundColor: "var(--bg-thumb)",
-                color: isCopied ? "#059669" : "var(--text-primary)",
-              }}
-            >
-              {isCopied ? "Copied" : "Copy"}
-            </button>
-          )}
-          {badge && (
-            <span
-              className="inline-flex items-center gap-1 text-[10px] font-bold leading-none whitespace-nowrap pr-0.5"
-              style={{ color: badge.color }}
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: badge.color }}
-              />
-              <span>{badge.label}</span>
-            </span>
-          )}
+                className="inline-flex items-center gap-1 text-[10px] font-bold leading-none whitespace-nowrap pr-0.5"
+                style={{ color: badge.color }}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: badge.color }}
+                />
+                <span>{badge.label}</span>
+              </span>
+            )}
+          </div>
         </div>
+
+        {hasBundle && isExpanded && (
+          <div
+            className="mt-2.5 ml-5 pl-3.5 space-y-2"
+            style={{ borderLeft: "2px solid var(--border-subtle)" }}
+          >
+            {linkedDocs.map((subDoc) => {
+              const subBadge = getStatusBadge(subDoc);
+              const isPuc = isPucDoc(subDoc);
+              const tagBg =
+                subBadge?.label === "Expired"
+                  ? "#EF4444"
+                  : isPuc
+                    ? "#0891B2"
+                    : "#059669";
+              const subTitle =
+                subDoc.type === "insurance"
+                  ? subDoc.issuer || subDoc.title
+                  : subDoc.title;
+              return (
+                <button
+                  key={subDoc.id}
+                  type="button"
+                  onClick={() => onOpenDoc(subDoc)}
+                  className="tap-press w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left"
+                  style={{ backgroundColor: "var(--bg-thumb)" }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold text-white shrink-0"
+                      style={{ backgroundColor: tagBg }}
+                    >
+                      {isPuc ? "PUC" : "INS"}
+                    </span>
+                    <span
+                      className="text-xs font-bold truncate"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      {subTitle}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {subBadge && (
+                      <span
+                        className="text-[10.5px] font-bold"
+                        style={{ color: subBadge.color }}
+                      >
+                        {subBadge.label}
+                      </span>
+                    )}
+                    <ChevronRight
+                      className="w-3.5 h-3.5"
+                      style={{ color: "var(--text-secondary)" }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   };
@@ -653,18 +780,21 @@ export function VaultCategoriesView({
 
                   {/* Grouped Rows */}
                   <div>
-                    {items.map((doc, idx) => {
-                      const prof = profileMap.get(doc.profileId);
-                      return renderDocRow(doc, idx, items.length, {
-                        ownerPill:
-                          effectiveProfileId === "all"
-                            ? {
-                                name: prof?.name || doc.holderName,
-                                color: prof?.color || "#6366f1",
-                              }
-                            : undefined,
-                      });
-                    })}
+                    {bundleVehicleDocs(items, documents).map(
+                      ({ doc, linkedDocs }, idx, bundled) => {
+                        const prof = profileMap.get(doc.profileId);
+                        return renderDocRow(doc, idx, bundled.length, {
+                          linkedDocs,
+                          ownerPill:
+                            effectiveProfileId === "all"
+                              ? {
+                                  name: prof?.name || doc.holderName,
+                                  color: prof?.color || "#6366f1",
+                                }
+                              : undefined,
+                        });
+                      }
+                    )}
                   </div>
                 </div>
               ))}
@@ -740,10 +870,15 @@ export function VaultCategoriesView({
               "#DB2777",
               "#334155",
             ];
-            const renderPocketRow = (doc: VaultDocument, idx: number, total: number) =>
-              renderDocRow(doc, idx, total, { stagger: true });
+            const renderPocketRow = (
+              doc: VaultDocument,
+              idx: number,
+              total: number,
+              linkedDocs?: VaultDocument[]
+            ) => renderDocRow(doc, idx, total, { stagger: true, linkedDocs });
 
             if (effectiveProfileId !== "all") {
+              const bundled = bundleVehicleDocs(filteredDocs, documents);
               return (
                 <div
                   className="rounded-[22px] overflow-hidden"
@@ -753,8 +888,8 @@ export function VaultCategoriesView({
                     boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
                   }}
                 >
-                  {filteredDocs.map((doc, idx) =>
-                    renderPocketRow(doc, idx, filteredDocs.length)
+                  {bundled.map(({ doc, linkedDocs }, idx) =>
+                    renderPocketRow(doc, idx, bundled.length, linkedDocs)
                   )}
                 </div>
               );
@@ -828,8 +963,9 @@ export function VaultCategoriesView({
                         boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
                       }}
                     >
-                      {g.docs.map((doc, idx) =>
-                        renderPocketRow(doc, idx, g.docs.length)
+                      {bundleVehicleDocs(g.docs, documents).map(
+                        ({ doc, linkedDocs }, idx, bundled) =>
+                          renderPocketRow(doc, idx, bundled.length, linkedDocs)
                       )}
                     </div>
                   </div>
