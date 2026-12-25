@@ -1318,26 +1318,43 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 7d. PUC Certificate (Pollution Under Control)
+  // 7d. PUC Certificate (Pollution Under Control / PUCC)
   if (
     !isMotorIns &&
     !isHealthTpa &&
-    /\b(POLLUTION|PUC|EMISSION\s*TEST)\b/.test(upper)
+    /\b(POLLUTION(?:\s*UNDER\s*(?:CONTROL|CHECK))?|PUCC?|EMISSION\s*TEST|FORM\s*59A?)\b/.test(upper)
   ) {
-    const regNo = upper.match(/\b[A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4}\b/)?.[0]?.replace(/\s+/g, "") || "";
-    const certNo = pickBestLineAfterKeyword(lines, /CERT(?:IFICATE)?\s*NO|SL\.?\s*NO/i);
-    const dates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
+    const pucVehRx =
+      /\b((?!(?:TO|IN|ON|AT|BY|OF|NO|ID)\b)[A-Z]{2}[\s-]*\d{1,2}[\s-]*(?!(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b)[A-Z]{1,3}[\s-]*\d{4}|\d{2}[\s-]*BH[\s-]*\d{4}[\s-]*[A-Z]{1,2})\b/i;
+    const regLabeled = pickBestLineAfterKeyword(
+      lines,
+      /(?:VEHICLE|REG(?:ISTRATION)?|REGN\.?)\s*(?:NO|NUMBER)\b/i
+    );
+    const rawRegMatch = regLabeled.toUpperCase().match(pucVehRx) || upper.match(pucVehRx);
+    const regNo = rawRegMatch ? formatVehicleReg(rawRegMatch[1]) : "";
+    const certNo = pickBestLineAfterKeyword(lines, /PUCC?\s*NO|CERT(?:IFICATE)?\s*NO|SL\.?\s*NO/i)
+      .replace(/^[:\-\s.]+|[:\-\s.]+$/g, "")
+      .trim();
+    const pucDateRx = /\b\d{2}[-/](?:[A-Za-z]{3}|\d{2})[-/]\d{4}\b/;
+    const validLine = pickBestLineAfterKeyword(
+      lines,
+      /VALID\s*(?:UPTO|UP\s*TO|TILL|DATE)|EXPIR(?:Y|ES)\s*DATE/i
+    );
+    const allDates = fullText.match(new RegExp(pucDateRx.source, "g")) || [];
     const validUpto =
-      pickBestLineAfterKeyword(lines, /VALID\s*UPTO|VALID\s*TILL|EXPIR/i).match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0] ||
-      dates[dates.length - 1] ||
+      validLine.match(pucDateRx)?.[0] ||
+      allDates[allDates.length - 1] ||
       "";
+    const customerName = pickBestLineAfterKeyword(lines, /CUSTOMER\s*NAME|OWNER\s*NAME/i)
+      .replace(/^[:\-\s.]+|[:\-\s.]+$/g, "")
+      .trim();
 
     return {
       type: "other",
       category: "vehicle",
       title: "PUC Certificate",
       issuer: "EMISSION TESTING CENTRE",
-      holderName: regNo || "Vehicle",
+      holderName: customerName || regNo || "Vehicle",
       primaryNumber: certNo || regNo,
       maskedNumber: regNo || certNo || "PUC",
       expiryDate: validUpto || undefined,
