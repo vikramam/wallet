@@ -215,6 +215,7 @@ export function SpatialCardArt({
   cvvRevealed = false,
   onToggleCvv,
   linkedInsurance,
+  linkedPuc,
 }: {
   doc: VaultDocument;
   revealed?: boolean;
@@ -222,6 +223,7 @@ export function SpatialCardArt({
   cvvRevealed?: boolean;
   onToggleCvv?: () => void;
   linkedInsurance?: VaultDocument | null;
+  linkedPuc?: VaultDocument | null;
 }) {
   const isVoter = isVoterIdDoc(doc);
   const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
@@ -668,85 +670,123 @@ export function SpatialCardArt({
         </div>
       )}
 
-      {doc.type === "rc" && (
-        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs font-semibold text-[#A7F3D0]">
-                PARIVAHAN • REGISTRATION
+      {doc.type === "rc" && (() => {
+        const formatCompliance = (
+          linkedDoc: VaultDocument | null | undefined,
+          emptyText: string
+        ) => {
+          if (!linkedDoc) {
+            return {
+              dotColor: "rgba(255,255,255,0.32)",
+              dotGlow: "none",
+              textColor: "rgba(255,255,255,0.58)",
+              label: emptyText,
+            };
+          }
+          const exp = parseExpiryDate(linkedDoc.expiryDate);
+          const daysLeft = exp
+            ? Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+            : null;
+          const expShort = exp
+            ? exp.toLocaleDateString("en-GB", {
+                day: "2-digit",
+                month: "short",
+                year: "2-digit",
+              })
+            : linkedDoc.expiryDate || "Check";
+          const isExp = daysLeft !== null && daysLeft < 0;
+          const isSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
+          const dotColor = isExp ? "#F87171" : isSoon ? "#FBBF24" : "#34D399";
+          const dotGlow = isExp
+            ? "0 0 6px rgba(248,113,113,0.75)"
+            : isSoon
+            ? "0 0 6px rgba(251,191,36,0.75)"
+            : "0 0 6px rgba(52,211,153,0.75)";
+          const textColor = isExp ? "#FCA5A5" : isSoon ? "#FDE68A" : "#ECFDF5";
+          const label =
+            daysLeft === null
+              ? expShort
+              : daysLeft < 0
+              ? `Exp ${expShort}`
+              : `${expShort} · ${daysLeft}d`;
+          return { dotColor, dotGlow, textColor, label };
+        };
+
+        const insKicker = linkedInsurance
+          ? `INSURANCE · ${
+              findFieldVal(linkedInsurance, ["insurer"], /insurer/i) ||
+              linkedInsurance.issuer ||
+              "Active"
+            }`
+          : "INSURANCE";
+        const insStatus = formatCompliance(linkedInsurance, "Not linked");
+        const pucStatus = formatCompliance(linkedPuc, "Not linked");
+
+        return (
+          <div className="relative z-10 flex-1 flex flex-col justify-between pt-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[15px] font-extrabold tracking-tight text-white truncate">
+                {doc.holderName}
               </div>
-              <div className="text-sm font-bold mt-0.5">{doc.holderName}</div>
+              <div className="w-8 h-6 rounded bg-gradient-to-br from-[#FDE68A] to-[#D97706] border border-amber-200/40 shrink-0" />
             </div>
-            <div className="w-8 h-6 rounded bg-gradient-to-br from-[#FDE68A] to-[#D97706] border border-amber-200/40 shrink-0" />
-          </div>
 
-          <div className="flex items-end justify-between gap-2">
-            <div className="inline-flex items-center rounded-lg bg-white text-[#0F1115] overflow-hidden shadow-sm">
-              <span className="px-1.5 py-1 bg-[#1D4ED8] text-white text-xs font-bold">
-                IND
-              </span>
-              <span className="px-2.5 py-1 font-mono text-sm font-bold tracking-wider">
-                {displayNumber}
-              </span>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-[10px] px-2.5 py-1.5 bg-black/15 border border-white/10 min-w-0">
+                <div className="text-[9.5px] font-bold tracking-wide text-[#D1FAE5]/80 truncate">
+                  {insKicker}
+                </div>
+                <div
+                  className="flex items-center gap-1.5 text-[11px] font-bold whitespace-nowrap mt-0.5"
+                  style={{ color: insStatus.textColor }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: insStatus.dotColor,
+                      boxShadow: insStatus.dotGlow,
+                    }}
+                  />
+                  <span className="truncate">{insStatus.label}</span>
+                </div>
+              </div>
+
+              <div className="rounded-[10px] px-2.5 py-1.5 bg-black/15 border border-white/10 min-w-0">
+                <div className="text-[9.5px] font-bold tracking-wide text-[#D1FAE5]/80 truncate">
+                  PUC CERTIFICATE
+                </div>
+                <div
+                  className="flex items-center gap-1.5 text-[11px] font-bold whitespace-nowrap mt-0.5"
+                  style={{ color: pucStatus.textColor }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: pucStatus.dotColor,
+                      boxShadow: pucStatus.dotGlow,
+                    }}
+                  />
+                  <span className="truncate">{pucStatus.label}</span>
+                </div>
+              </div>
             </div>
-            {linkedInsurance ? (
-              (() => {
-                const exp = parseExpiryDate(linkedInsurance.expiryDate);
-                const daysLeft = exp
-                  ? Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-                  : null;
-                const expShort = exp
-                  ? exp.toLocaleDateString("en-GB", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "2-digit",
-                    })
-                  : linkedInsurance.expiryDate || "Check";
-                const insurerLabel =
-                  findFieldVal(linkedInsurance, ["insurer"], /insurer/i) ||
-                  linkedInsurance.issuer ||
-                  "Insured";
-                const isExp = daysLeft !== null && daysLeft < 0;
-                const isSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
-                const pillBg = isExp
-                  ? "rgba(239,68,68,0.32)"
-                  : isSoon
-                  ? "rgba(245,158,11,0.3)"
-                  : "rgba(16,185,129,0.24)";
-                const pillText = isExp
-                  ? "#FCA5A5"
-                  : isSoon
-                  ? "#FDE68A"
-                  : "#A7F3D0";
-                const dayLabel =
-                  daysLeft === null
-                    ? ""
-                    : daysLeft < 0
-                    ? `Exp ${Math.abs(daysLeft)}d ago`
-                    : `${expShort} · ${daysLeft}d`;
 
-                return (
-                  <div className="flex flex-col items-end gap-0.5 min-w-0">
-                    <span className="text-[11px] font-bold text-[#ECFDF5] truncate max-w-[130px]">
-                      {insurerLabel}
-                    </span>
-                    <span
-                      className="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap"
-                      style={{ backgroundColor: pillBg, color: pillText }}
-                    >
-                      {dayLabel || expShort}
-                    </span>
-                  </div>
-                );
-              })()
-            ) : (
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center rounded-lg bg-white text-[#0F1115] overflow-hidden shadow-sm">
+                <span className="px-1.5 py-1 bg-[#1D4ED8] text-white text-xs font-bold">
+                  IND
+                </span>
+                <span className="px-2.5 py-1 font-mono text-sm font-bold tracking-wider">
+                  {displayNumber}
+                </span>
+              </div>
               <span className="text-xs font-semibold text-[#A7F3D0]">
                 {doc.statusLabel}
               </span>
-            )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {doc.type === "dl" && (
         <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
