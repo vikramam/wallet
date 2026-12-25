@@ -672,3 +672,25 @@ export function findLinkedPucForRc(
     return b.updatedAt - a.updatedAt;
   })[0];
 }
+
+/** Find the matching Vehicle RC for a PUC Certificate (explicit link first, then normalized reg no). */
+export function findLinkedRcForPuc(
+  pucDoc: VaultDocument,
+  allDocs: VaultDocument[]
+): VaultDocument | null {
+  const isPuc =
+    pucDoc.category === "vehicle" &&
+    (pucDoc.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(pucDoc.title));
+  if (!isPuc) return null;
+  const rcs = allDocs.filter((d) => d.type === "rc");
+  if (rcs.length === 0) return null;
+
+  const explicit = rcs.find(
+    (rc) => pucDoc.linkedDocId === rc.id || rc.linkedDocId === pucDoc.id
+  );
+  if (explicit) return explicit;
+
+  const pucNorm = normalizeVehicleReg(getDocVehicleNumber(pucDoc));
+  if (!pucNorm) return null;
+  return rcs.find((rc) => normalizeVehicleReg(rc.primaryNumber) === pucNorm) || null;
+}
