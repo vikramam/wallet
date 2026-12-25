@@ -739,9 +739,61 @@ export function SpatialCardArt({
           : "INSURANCE";
         const insStatus = formatCompliance(linkedInsurance, "Not linked");
         const pucStatus = formatCompliance(linkedPuc, "Not linked");
+        const rcHintText = [
+          doc.title,
+          doc.badge,
+          doc.fields.map((f) => `${f.label} ${f.value}`).join(" "),
+          linkedInsurance?.title || "",
+        ]
+          .join(" ")
+          .toUpperCase();
+        const isTwoWheeler =
+          /\b(2WN|2W|TWO[\s-]*WHEELER|MCWG|MCWOG|SCOOTER|MOTORCYCLE|BIKE|TWISTER|ACTIVA|ACCESS|JUPITER|SPLENDOR|PULSAR|APACHE|FZ|BULLET|CLASSIC\s*350|DIO|BURGMAN)\b/.test(
+            rcHintText
+          );
 
         return (
           <div className="relative z-10 flex-1 flex flex-col justify-between pt-1.5">
+            {/* Blended Car or Bike Watermark */}
+            {isTwoWheeler ? (
+              <svg
+                className="absolute -right-3 bottom-4 w-44 h-24 opacity-[0.11] text-[#ECFDF5] pointer-events-none"
+                viewBox="0 0 200 110"
+                fill="none"
+              >
+                <circle cx="48" cy="78" r="21" stroke="currentColor" strokeWidth="8" />
+                <circle cx="152" cy="78" r="21" stroke="currentColor" strokeWidth="8" />
+                <path
+                  d="M48 78l24-30h34l18-16h20M72 48l16 30h34l14-26M116 36l36 42"
+                  stroke="currentColor"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M62 44h32c6 0 10 4 12 9l-14 6H62c-4 0-6-3-6-7s3-8 6-8Z"
+                  fill="currentColor"
+                />
+              </svg>
+            ) : (
+              <svg
+                className="absolute -right-3 bottom-4 w-44 h-24 opacity-[0.11] text-[#ECFDF5] pointer-events-none"
+                viewBox="0 0 200 100"
+                fill="none"
+              >
+                <path
+                  d="M22 64c0-6 3-11 9-14l18-16c6-5 14-8 24-8h46c11 0 20 4 27 11l14 13c11 2 18 7 18 14v8c0 3-2 5-5 5h-11a14 14 0 0 1-28 0H64a14 14 0 0 1-28 0H27c-3 0-5-2-5-5v-8Z"
+                  fill="currentColor"
+                />
+                <circle cx="50" cy="77" r="10" fill="#064E3B" />
+                <circle cx="148" cy="77" r="10" fill="#064E3B" />
+                <path
+                  d="M56 48l14-14h42c7 0 13 3 18 8l6 6H56Z"
+                  fill="#064E3B"
+                  opacity="0.55"
+                />
+              </svg>
+            )}
             <div className="flex items-center justify-between gap-2">
               <div className="text-[15px] font-extrabold tracking-tight text-white truncate">
                 {doc.holderName}
