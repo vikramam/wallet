@@ -1066,17 +1066,17 @@ export function SpatialCardArt({
               />
             </svg>
 
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
               <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-[#CCFBF1]"
+                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-[#CCFBF1]"
                 style={{
                   backgroundColor: "rgba(255,255,255,0.14)",
                   border: "1px solid rgba(255,255,255,0.22)",
                 }}
               >
                 <svg
-                  width="20"
-                  height="20"
+                  width="22"
+                  height="22"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -1100,16 +1100,30 @@ export function SpatialCardArt({
                 </svg>
               </div>
               <div className="min-w-0">
-                <div className="text-[10px] font-bold tracking-wider uppercase text-[#99F6E4] truncate">
-                  {doc.issuer || "EMISSION TESTING CENTRE"}
+                <div
+                  className="text-[10px] font-extrabold tracking-wider uppercase"
+                  style={{ color: daysLeft !== null && daysLeft < 0 ? "#FCA5A5" : "#99F6E4" }}
+                >
+                  {daysLeft !== null && daysLeft < 0 ? "Expired On" : "Valid Upto"}
                 </div>
-                <div className="font-mono text-sm font-extrabold tracking-wider text-white truncate mt-0.5">
-                  {displayNumber}
+                <div
+                  className="flex items-baseline gap-2 flex-wrap text-xl font-extrabold tracking-tight leading-tight mt-0.5"
+                  style={{ color: daysLeft !== null && daysLeft < 0 ? "#FCA5A5" : "#ECFDF5" }}
+                >
+                  <span>{expShort}</span>
+                  {daysLeft !== null && daysLeft >= 0 && (
+                    <span
+                      className="text-xs font-bold px-2 py-0.5 rounded-full bg-black/25"
+                      style={{ color: expColor }}
+                    >
+                      {daysLeft}d left
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-end justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               {regVal ? (
                 <div className="inline-flex items-center rounded-lg bg-white text-[#0F1115] overflow-hidden shadow-sm">
                   <span className="px-1.5 py-1 bg-[#1D4ED8] text-white text-[10px] font-extrabold">
@@ -1124,14 +1138,8 @@ export function SpatialCardArt({
                   {doc.holderName}
                 </span>
               )}
-              <div className="text-right shrink-0">
-                <div className="text-[9px] font-bold uppercase tracking-wider text-white/70">
-                  {daysLeft !== null && daysLeft < 0 ? "Expired" : "Valid Until"}
-                </div>
-                <div className="text-[11.5px] font-extrabold" style={{ color: expColor }}>
-                  {expShort}
-                  {daysLeft !== null && daysLeft >= 0 ? ` (${daysLeft}d)` : ""}
-                </div>
+              <div className="font-mono text-[11px] font-bold text-[#CCFBF1] truncate text-right">
+                {displayNumber ? `PUCC · ${displayNumber}` : "Emission Test"}
               </div>
             </div>
           </div>
