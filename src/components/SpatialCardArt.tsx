@@ -119,10 +119,21 @@ export function isVoterIdDoc(
   return doc.type === "other" && /^[A-Z]{3}\d{7}$/i.test(cleanNum);
 }
 
+export function isPucDoc(
+  doc: Pick<VaultDocument, "type" | "category" | "badge" | "title">
+): boolean {
+  return (
+    doc.type === "other" &&
+    doc.category === "vehicle" &&
+    (doc.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(doc.title))
+  );
+}
+
 export function getCardStyle(
   type: DocType,
   cardNetwork?: string,
-  isVoterId = false
+  isVoterId = false,
+  isPuc = false
 ): {
   bg: string;
   color: string;
@@ -131,6 +142,12 @@ export function getCardStyle(
     return {
       bg: "linear-gradient(135deg, #F0FDFA 0%, #CCFBF1 52%, #99F6E4 100%)",
       color: "#0F172A",
+    };
+  }
+  if (isPuc) {
+    return {
+      bg: "linear-gradient(135deg, #0F3D3E 0%, #115E59 52%, #0D9488 100%)",
+      color: "#FFFFFF",
     };
   }
   switch (type) {
@@ -226,8 +243,9 @@ export function SpatialCardArt({
   linkedPuc?: VaultDocument | null;
 }) {
   const isVoter = isVoterIdDoc(doc);
+  const isPuc = isPucDoc(doc);
   const cardNetwork = doc.type === "card" ? resolveCardNetwork(doc) : "card";
-  const { bg, color } = getCardStyle(doc.type, cardNetwork, isVoter);
+  const { bg, color } = getCardStyle(doc.type, cardNetwork, isVoter, isPuc);
   const rawDisplayNumber = revealed
     ? doc.primaryNumber || doc.maskedNumber
     : doc.maskedNumber || doc.primaryNumber;
@@ -999,7 +1017,128 @@ export function SpatialCardArt({
         </div>
       )}
 
-      {!isVoter && doc.type === "other" && (
+      {isPuc && (() => {
+        const regVal = findFieldVal(doc, ["reg_no"], /reg/i) || "";
+        const exp = parseExpiryDate(doc.expiryDate);
+        const daysLeft = exp
+          ? Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+          : null;
+        const expShort = exp
+          ? exp.toLocaleDateString("en-GB", {
+              day: "2-digit",
+              month: "short",
+              year: "2-digit",
+            })
+          : doc.expiryDate || "Check Date";
+        const expColor =
+          daysLeft !== null && daysLeft < 0
+            ? "#FCA5A5"
+            : daysLeft !== null && daysLeft <= 30
+            ? "#FDE68A"
+            : "#6EE7B7";
+
+        return (
+          <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+            {/* Blended CO2 + Leaf Emission Watermark */}
+            <svg
+              className="absolute -right-2 -bottom-2 w-32 h-32 opacity-[0.11] text-[#CCFBF1] pointer-events-none"
+              viewBox="0 0 120 120"
+              fill="none"
+            >
+              <path
+                d="M32 76h56a18 18 0 0 0 2.5-35.8A24 24 0 0 0 44 33a20 20 0 0 0-12 43Z"
+                fill="currentColor"
+              />
+              <text
+                x="60"
+                y="63"
+                textAnchor="middle"
+                fontFamily="system-ui, sans-serif"
+                fontWeight="900"
+                fontSize="22"
+                fill="#0F3D3E"
+              >
+                CO₂
+              </text>
+              <path
+                d="M88 26c6 0 12 4 12 11 0 6-5 11-12 11-4 0-7-2-9-4 3-7 5-13 9-18Z"
+                fill="currentColor"
+              />
+            </svg>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-[#CCFBF1]"
+                style={{
+                  backgroundColor: "rgba(255,255,255,0.14)",
+                  border: "1px solid rgba(255,255,255,0.22)",
+                }}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6.5 18h11a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.4 8.5 4.5 4.5 0 0 0 6.5 18Z" />
+                  <text
+                    x="12"
+                    y="15.2"
+                    textAnchor="middle"
+                    fontFamily="system-ui, sans-serif"
+                    fontWeight="800"
+                    fontSize="5.8"
+                    fill="currentColor"
+                    stroke="none"
+                  >
+                    CO₂
+                  </text>
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold tracking-wider uppercase text-[#99F6E4] truncate">
+                  {doc.issuer || "EMISSION TESTING CENTRE"}
+                </div>
+                <div className="font-mono text-sm font-extrabold tracking-wider text-white truncate mt-0.5">
+                  {displayNumber}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-end justify-between gap-2">
+              {regVal ? (
+                <div className="inline-flex items-center rounded-lg bg-white text-[#0F1115] overflow-hidden shadow-sm">
+                  <span className="px-1.5 py-1 bg-[#1D4ED8] text-white text-[10px] font-extrabold">
+                    IND
+                  </span>
+                  <span className="px-2.5 py-1 font-mono text-xs font-extrabold tracking-wider">
+                    {regVal}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-xs font-semibold text-[#99F6E4] truncate">
+                  {doc.holderName}
+                </span>
+              )}
+              <div className="text-right shrink-0">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-white/70">
+                  {daysLeft !== null && daysLeft < 0 ? "Expired" : "Valid Until"}
+                </div>
+                <div className="text-[11.5px] font-extrabold" style={{ color: expColor }}>
+                  {expShort}
+                  {daysLeft !== null && daysLeft >= 0 ? ` (${daysLeft}d)` : ""}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {!isVoter && !isPuc && doc.type === "other" && (
         <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
           <div className="text-xs opacity-75">{doc.holderName}</div>
           <div className="font-mono text-sm font-bold tracking-wider">
