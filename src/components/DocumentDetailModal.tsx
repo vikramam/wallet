@@ -863,11 +863,19 @@ export function DocumentDetailModal({
                     cand: VaultDocument,
                     replaceOldDoc?: VaultDocument
                   ) => {
-                    await onUpdateDoc({
-                      ...doc,
-                      linkedDocId: cand.id,
-                      updatedAt: Date.now(),
-                    });
+                    if (doc.type === "rc") {
+                      await onUpdateDoc({
+                        ...cand,
+                        linkedDocId: doc.id,
+                        updatedAt: Date.now(),
+                      });
+                    } else {
+                      await onUpdateDoc({
+                        ...doc,
+                        linkedDocId: cand.id,
+                        updatedAt: Date.now(),
+                      });
+                    }
                     if (replaceOldDoc) {
                       await onDelete(replaceOldDoc.id);
                     }
