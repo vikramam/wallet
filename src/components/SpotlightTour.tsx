@@ -15,32 +15,32 @@ const TOUR_STEPS: TourStep[] = [
   {
     target: "fab",
     placement: "top",
-    title: "Tap + to Scan Any ID",
-    desc: "Scan Aadhaar, PAN, Passport, DL, RC, Credit/Debit Cards, or Bank Details — everything is read locally on-device.",
+    title: "Tap + to Scan Any ID or Vehicle Doc",
+    desc: "Scan Aadhaar, PAN, Passport, Voter ID, DL, RC, Insurance PDFs, PUC, Cards, or Bank Details — read locally on-device. Insurance & PUC auto-link to your RC.",
   },
   {
-    target: "capsule",
+    target: "home-switcher",
     placement: "bottom",
-    title: "Expand, Unmask & Lock",
-    desc: "Fan out your card stack, toggle the Eye icon to show or hide card numbers, or lock your wallet anytime.",
+    title: "Overview & Digital Wallet",
+    desc: "Track expiring docs and vehicle readiness at a glance in Overview, or switch to Wallet to fan out, unmask, and lock your card stack.",
   },
   {
     target: "vault",
     placement: "top",
-    title: "Search, Pockets & Quick Copy",
-    desc: "Open Vault to search any ID, filter by family member, browse Smart Pockets, check expiry badges, and copy numbers in 1 tap.",
+    title: "Search, Linked Vehicles & Quick Copy",
+    desc: "Search any ID, filter by family member, browse Smart Pockets, inspect linked Insurance & PUC on your RC, and copy numbers in 1 tap.",
   },
   {
     target: "profile",
     placement: "top",
-    title: "Family Vault & Sharing",
-    desc: "Create separate profiles for family members, quickly transfer IDs between them, or share encrypted .docvault files.",
+    title: "Family Circle & Encrypted Sharing",
+    desc: "Manage profiles for yourself and family members, transfer IDs between them, or share password-protected .docvault files.",
   },
   {
     target: "settings",
     placement: "top",
-    title: "100% Local & Optional Drive",
-    desc: "Your data never leaves your phone unless you enable Google Drive backup or Auto-Sync in Settings.",
+    title: "100% Local, Biometric & Drive Sync",
+    desc: "Everything stays encrypted on your phone with Biometric/PIN lock, Display Size controls, offline backups, and optional Google Drive sync.",
   },
 ];
 

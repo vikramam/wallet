@@ -64,7 +64,6 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 type HomeCategoryId =
-  | "all"
   | "identity"
   | "vehicle"
   | "cards"
@@ -76,7 +75,6 @@ const HOME_CATEGORIES: Array<{
   dot: string;
   matchTypes?: DocType[];
 }> = [
-  { id: "all", label: "All", dot: "#0F1115" },
   {
     id: "identity",
     label: "Identity",
@@ -103,7 +101,7 @@ export function VaultApp() {
     "home" | "vault" | "profile" | "settings"
   >("home");
   const [homeSubView, setHomeSubView] = useState<"overview" | "wallet">("overview");
-  const [activeCategory, setActiveCategory] = useState<HomeCategoryId>("all");
+  const [activeCategory, setActiveCategory] = useState<HomeCategoryId>("identity");
   const [isDropped, setIsDropped] = useState(false);
   const [revealIds, setRevealIds] = useState(false);
 
@@ -548,18 +546,14 @@ export function VaultApp() {
           return false;
         }
       }
-      if (activeCategory === "all") {
-        if (d.type === "card") return false;
-      } else {
-        const cat = HOME_CATEGORIES.find((c) => c.id === activeCategory);
-        if (cat?.matchTypes) {
-          if (cat.id === "vehicle" && d.category === "vehicle") {
-            // Include vehicle-category docs (e.g. PUC) under Vehicle
-          } else if (cat.id === "identity" && d.category === "vehicle") {
-            return false;
-          } else if (!cat.matchTypes.includes(d.type)) {
-            return false;
-          }
+      const cat = HOME_CATEGORIES.find((c) => c.id === activeCategory);
+      if (cat?.matchTypes) {
+        if (cat.id === "vehicle" && d.category === "vehicle") {
+          // Include vehicle-category docs (e.g. PUC) under Vehicle
+        } else if (cat.id === "identity" && d.category === "vehicle") {
+          return false;
+        } else if (!cat.matchTypes.includes(d.type)) {
+          return false;
         }
       }
       if (activeProfileId !== "all" && d.profileId !== activeProfileId) {
@@ -680,7 +674,7 @@ export function VaultApp() {
               <span className="opacity-60">.</span>
             </div>
             {activeTab === "home" ? (
-              <div className="flex items-baseline gap-3.5">
+              <div data-tour="home-switcher" className="flex items-baseline gap-3.5">
                 <button
                   type="button"
                   onClick={() => setHomeSubView("overview")}
@@ -904,8 +898,7 @@ export function VaultApp() {
           >
             {HOME_CATEGORIES.map((cat) => {
               const on = activeCategory === cat.id;
-              const barColor =
-                cat.id === "all" ? "var(--text-primary)" : cat.dot;
+              const barColor = cat.dot;
               return (
                 <button
                   key={cat.id}
@@ -917,7 +910,7 @@ export function VaultApp() {
                     fontWeight: on ? 700 : 500,
                   }}
                 >
-                  {cat.id !== "all" && on && (
+                  {on && (
                     <span
                       className="w-1.5 h-1.5 rounded-full"
                       style={{ backgroundColor: cat.dot }}
@@ -1160,17 +1153,6 @@ export function VaultApp() {
                   }}
                 >
                   + Scan Document
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveCategory("all")}
-                  className="tap-press px-4 py-2 rounded-full text-xs font-semibold"
-                  style={{
-                    backgroundColor: "var(--bg-thumb)",
-                    color: "var(--text-primary)",
-                  }}
-                >
-                  Show All
                 </button>
               </div>
             </section>
