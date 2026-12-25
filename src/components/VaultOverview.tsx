@@ -63,13 +63,17 @@ function getAttentionGroup(doc: VaultDocument): AttentionGroupKey {
 }
 
 function DocItemIcon({ doc }: { doc: VaultDocument }) {
+  const boxStyle = {
+    backgroundColor: "var(--bg-card)",
+    border: "1px solid var(--border-subtle)",
+  };
   if (isPuc(doc)) {
     return (
       <div
-        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-        style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", color: "#2DD4BF" }}
+        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-teal-500"
+        style={boxStyle}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M6.5 18h11a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.4 8.5 4.5 4.5 0 0 0 6.5 18Z" />
         </svg>
       </div>
@@ -78,10 +82,10 @@ function DocItemIcon({ doc }: { doc: VaultDocument }) {
   if (doc.type === "insurance") {
     return (
       <div
-        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-        style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", color: "#60A5FA" }}
+        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-blue-500"
+        style={boxStyle}
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
         </svg>
       </div>
@@ -90,10 +94,10 @@ function DocItemIcon({ doc }: { doc: VaultDocument }) {
   if (doc.type === "dl" || doc.type === "rc") {
     return (
       <div
-        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-        style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", color: "#34D399" }}
+        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-emerald-500"
+        style={boxStyle}
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="5" width="18" height="14" rx="2" />
           <circle cx="9" cy="12" r="2" />
           <path d="M14 10h4M14 14h3" />
@@ -104,10 +108,10 @@ function DocItemIcon({ doc }: { doc: VaultDocument }) {
   if (doc.type === "card" || doc.type === "bank") {
     return (
       <div
-        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-        style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", color: "#A78BFA" }}
+        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-violet-500"
+        style={boxStyle}
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2" y="5" width="20" height="14" rx="2" />
           <line x1="2" y1="10" x2="22" y2="10" />
         </svg>
@@ -116,10 +120,10 @@ function DocItemIcon({ doc }: { doc: VaultDocument }) {
   }
   return (
     <div
-      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-      style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", color: "#818CF8" }}
+      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-indigo-500"
+      style={boxStyle}
     >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="10" />
         <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
       </svg>
@@ -278,19 +282,19 @@ export function VaultOverview({
       {
         key: "vehicle" as const,
         title: "Vehicle",
-        accent: "#34D399",
+        accent: "#059669",
         items: groups.vehicle,
       },
       {
         key: "cards" as const,
         title: "Cards",
-        accent: "#A78BFA",
+        accent: "#7C3AED",
         items: groups.cards,
       },
       {
         key: "identity" as const,
         title: "Identity",
-        accent: "#60A5FA",
+        accent: "#2563EB",
         items: groups.identity,
       },
     ].filter((g) => g.items.length > 0);
@@ -303,7 +307,7 @@ export function VaultOverview({
   const selfDisplayName = selfProfile?.name || "There";
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className="space-y-4 pb-12">
       {/* Self-First Family Filter Pills */}
       {orderedProfiles.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -356,11 +360,11 @@ export function VaultOverview({
 
       {/* Open Metro Hero */}
       <div
-        className="bento-anim-1 flex items-center gap-4 pb-3.5"
+        className="bento-anim-1 flex items-center gap-4 pb-4"
         style={{ borderBottom: "1px solid var(--border-subtle)" }}
       >
-        <div className="relative w-16 h-16 flex items-center justify-center shrink-0">
-          <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+        <div className="relative w-[68px] h-[68px] flex items-center justify-center shrink-0">
+          <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 64 64">
             <circle
               cx="32"
               cy="32"
@@ -368,8 +372,8 @@ export function VaultOverview({
               fill="none"
               stroke={
                 stats.expired.length > 0
-                  ? "rgba(239, 68, 68, 0.28)"
-                  : "rgba(255, 255, 255, 0.12)"
+                  ? "rgba(239, 68, 68, 0.25)"
+                  : "var(--border-subtle)"
               }
               strokeWidth="5"
             />
@@ -386,12 +390,12 @@ export function VaultOverview({
               strokeDashoffset={dashOffset}
             />
           </svg>
-          <span className="absolute text-sm font-extrabold">{stats.activePct}%</span>
+          <span className="absolute text-[15px] font-extrabold">{stats.activePct}%</span>
         </div>
 
         <div className="min-w-0">
           <div
-            className="text-[24px] font-light tracking-[-0.03em] leading-[1.1]"
+            className="text-[26px] font-light tracking-[-0.03em] leading-[1.1]"
             style={{ color: "var(--text-secondary)" }}
           >
             {stats.total === 0 ? (
@@ -406,7 +410,7 @@ export function VaultOverview({
             )}
           </div>
           <div
-            className="text-xs mt-1"
+            className="text-[13px] mt-1"
             style={{ color: "var(--text-secondary)" }}
           >
             Encrypted vault health across family
@@ -416,7 +420,7 @@ export function VaultOverview({
 
       {/* 3-Column Metro Hairline Stats */}
       <div
-        className="bento-anim-2 grid grid-cols-3 pb-3.5"
+        className="bento-anim-2 grid grid-cols-3 pb-4"
         style={{ borderBottom: "1px solid var(--border-subtle)" }}
       >
         <button
@@ -424,25 +428,25 @@ export function VaultOverview({
           onClick={onOpenVehicleWallet}
           className="tap-press text-left pr-2"
         >
-          <div className="text-[21px] font-extrabold tracking-tight leading-none">
+          <div className="text-[24px] font-extrabold tracking-tight leading-none">
             {stats.vehicleTotal > 0
               ? `${stats.vehiclesReady}/${stats.vehicleTotal}`
               : "0"}
           </div>
           <div
-            className="text-[10px] font-bold uppercase tracking-wider mt-1"
+            className="text-[11px] font-bold uppercase tracking-wider mt-1.5"
             style={{ color: "var(--text-secondary)" }}
           >
             Vehicles
           </div>
           <div
-            className="text-[10.5px] font-semibold truncate mt-0.5"
+            className="text-xs font-semibold truncate mt-0.5"
             style={{
               color:
                 stats.vehicleTone === "bad"
-                  ? "#F87171"
+                  ? "#EF4444"
                   : stats.vehicleTone === "warn"
-                  ? "#FBBF24"
+                  ? "#D97706"
                   : "#10B981",
             }}
           >
@@ -457,25 +461,25 @@ export function VaultOverview({
           style={{ borderLeft: "1px solid var(--border-subtle)" }}
         >
           <div
-            className="text-[21px] font-extrabold tracking-tight leading-none"
+            className="text-[24px] font-extrabold tracking-tight leading-none"
             style={{
-              color: stats.expiringSoon.length > 0 ? "#FBBF24" : "#10B981",
+              color: stats.expiringSoon.length > 0 ? "#D97706" : "#10B981",
             }}
           >
             {stats.expiringSoon.length}
           </div>
           <div
-            className="text-[10px] font-bold uppercase tracking-wider mt-1"
+            className="text-[11px] font-bold uppercase tracking-wider mt-1.5"
             style={{ color: "var(--text-secondary)" }}
           >
             Due ≤ 30d
           </div>
           <div
-            className="text-[10.5px] font-semibold truncate mt-0.5"
+            className="text-xs font-semibold truncate mt-0.5"
             style={{
               color:
                 stats.expiringSoon.length > 0
-                  ? "#FDE68A"
+                  ? "#D97706"
                   : "var(--text-secondary)",
             }}
           >
@@ -492,21 +496,21 @@ export function VaultOverview({
           style={{ borderLeft: "1px solid var(--border-subtle)" }}
         >
           <div
-            className="text-[21px] font-extrabold tracking-tight leading-none"
+            className="text-[24px] font-extrabold tracking-tight leading-none"
             style={{
-              color: stats.expired.length > 0 ? "#F87171" : "#10B981",
+              color: stats.expired.length > 0 ? "#EF4444" : "#10B981",
             }}
           >
             {stats.expired.length}
           </div>
           <div
-            className="text-[10px] font-bold uppercase tracking-wider mt-1"
+            className="text-[11px] font-bold uppercase tracking-wider mt-1.5"
             style={{ color: "var(--text-secondary)" }}
           >
             Expired
           </div>
           <div
-            className="text-[10.5px] font-semibold truncate mt-0.5"
+            className="text-xs font-semibold truncate mt-0.5"
             style={{ color: "var(--text-secondary)" }}
           >
             {stats.expired.length > 0 ? "Tap below" : "None"}
@@ -517,7 +521,7 @@ export function VaultOverview({
       {/* Conversational Metro Greeting */}
       <div className="bento-anim-3 flex items-baseline justify-between gap-2">
         <div
-          className="text-[18px] font-light tracking-[-0.02em] leading-snug"
+          className="text-[20px] font-light tracking-[-0.02em] leading-snug"
           style={{ color: "var(--text-secondary)" }}
         >
           <strong style={{ color: "var(--text-primary)", fontWeight: 800 }}>
@@ -529,7 +533,7 @@ export function VaultOverview({
           <button
             type="button"
             onClick={() => setOnlyExpiringFilter(false)}
-            className="text-[11px] font-bold text-blue-500 shrink-0"
+            className="text-xs font-bold text-blue-500 shrink-0"
           >
             Show all
           </button>
@@ -539,7 +543,7 @@ export function VaultOverview({
       {/* Open-Canvas Categorized Metro Alert Feed */}
       {groupedAttention.length === 0 ? (
         <div
-          className="bento-anim-4 pl-3 py-1 text-xs font-semibold"
+          className="bento-anim-4 pl-3 py-1 text-sm font-semibold"
           style={{
             borderLeft: "2.5px solid #10B981",
             color: "#10B981",
@@ -554,13 +558,13 @@ export function VaultOverview({
           {groupedAttention.map((group) => (
             <div key={group.key} className="space-y-2.5">
               <div
-                className="text-[10.5px] font-extrabold uppercase tracking-[0.11em]"
+                className="text-xs font-extrabold uppercase tracking-[0.1em]"
                 style={{ color: group.accent }}
               >
                 {group.title} • {group.items.length}
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {group.items.map((item, idx) => {
                   const ownerPrefix = item.isSelfOwner
                     ? "Your"
@@ -579,11 +583,11 @@ export function VaultOverview({
                         animationDelay: `${0.18 + idx * 0.06}s, 0s`,
                       }}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         <DocItemIcon doc={item.doc} />
                         <div className="min-w-0">
                           <div
-                            className="text-[13px] leading-snug truncate"
+                            className="text-[14.5px] leading-snug truncate"
                             style={{ color: "var(--text-secondary)" }}
                           >
                             {ownerPrefix}{" "}
@@ -596,9 +600,9 @@ export function VaultOverview({
                             {item.isExpired ? "" : "is expiring"}
                           </div>
                           <div
-                            className="text-[11px] font-bold mt-0.5"
+                            className="text-xs font-bold mt-0.5"
                             style={{
-                              color: item.isExpired ? "#FCA5A5" : "#FDE68A",
+                              color: item.isExpired ? "#EF4444" : "#D97706",
                             }}
                           >
                             {item.isExpired
@@ -612,7 +616,7 @@ export function VaultOverview({
                         </div>
                       </div>
                       <span
-                        className="text-base font-semibold shrink-0"
+                        className="text-lg font-semibold shrink-0"
                         style={{ color: "var(--text-secondary)" }}
                       >
                         ›
