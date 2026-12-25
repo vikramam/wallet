@@ -90,6 +90,7 @@ export function DocumentDetailModal({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletingDoc, setDeletingDoc] = useState(false);
   const [showLinkPicker, setShowLinkPicker] = useState(false);
+  const [showPucLinkPicker, setShowPucLinkPicker] = useState(false);
   const [pendingLinkReplace, setPendingLinkReplace] = useState<{
     candidate: VaultDocument;
     existingPartner: VaultDocument;
@@ -881,6 +882,7 @@ export function DocumentDetailModal({
                     }
                     setPendingLinkReplace(null);
                     setShowLinkPicker(false);
+                    setShowPucLinkPicker(false);
                     onNotify(
                       replaceOldDoc
                         ? `Linked to ${cand.title} & replaced old ${isPuc ? "PUC" : "Insurance"}`
@@ -910,21 +912,39 @@ export function DocumentDetailModal({
                           onClick={() => partner && onSelectDoc?.(partner)}
                           className="min-w-0 text-left flex-1 disabled:cursor-default"
                         >
-                          <div
-                            className="text-[11px] font-bold"
-                            style={{
-                              color: partner ? "#10B981" : "var(--text-secondary)",
-                            }}
-                          >
-                            {partner ? partnerLabel : emptyLabel}
-                          </div>
-                          <div className="text-xs font-semibold truncate mt-0.5">
-                            {partner
-                              ? `${partner.title} • ${partner.expiryDate || partner.primaryNumber}`
-                              : candidates.length > 0
-                              ? `Tap Link to connect an existing ${targetType === "rc" ? "RC" : "policy"}`
-                              : `Add a ${targetType === "rc" ? "Vehicle RC" : "Motor Insurance"} to link`}
-                          </div>
+                          {doc.type === "rc" && partner ? (
+                            <>
+                              <div
+                                className="text-[11px] font-bold truncate"
+                                style={{ color: "#10B981" }}
+                              >
+                                {partner.fields.find((f) => f.key === "insurer")?.value ||
+                                  partner.issuer ||
+                                  "Linked Insurance"}
+                              </div>
+                              <div className="text-xs font-semibold truncate mt-0.5">
+                                Valid till: {partner.expiryDate || "Check"}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div
+                                className="text-[11px] font-bold"
+                                style={{
+                                  color: partner ? "#10B981" : "var(--text-secondary)",
+                                }}
+                              >
+                                {partner ? partnerLabel : emptyLabel}
+                              </div>
+                              <div className="text-xs font-semibold truncate mt-0.5">
+                                {partner
+                                  ? `${partner.title} • ${partner.expiryDate || partner.primaryNumber}`
+                                  : candidates.length > 0
+                                  ? `Tap Link to connect an existing ${targetType === "rc" ? "RC" : "policy"}`
+                                  : `Add a ${targetType === "rc" ? "Vehicle RC" : "Motor Insurance"} to link`}
+                              </div>
+                            </>
+                          )}
                         </button>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {partner && onSelectDoc && (
@@ -1023,6 +1043,136 @@ export function DocumentDetailModal({
                           </div>
                         </div>
                       )}
+                      {doc.type === "rc" && (() => {
+                        const pucCandidates = allDocuments.filter(
+                          (d) =>
+                            d.type === "other" &&
+                            d.category === "vehicle" &&
+                            (d.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(d.title))
+                        );
+                        return (
+                          <>
+                            <div
+                              className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"
+                              style={
+                                linkedPuc
+                                  ? {
+                                      backgroundColor: "rgba(16, 185, 129, 0.10)",
+                                      border: "1px solid rgba(16, 185, 129, 0.30)",
+                                    }
+                                  : {
+                                      backgroundColor: "var(--bg-card)",
+                                      border: "1px dashed var(--border-subtle)",
+                                    }
+                              }
+                            >
+                              <button
+                                type="button"
+                                disabled={!linkedPuc || !onSelectDoc}
+                                onClick={() => linkedPuc && onSelectDoc?.(linkedPuc)}
+                                className="min-w-0 text-left flex-1 disabled:cursor-default"
+                              >
+                                <div
+                                  className="text-[11px] font-bold"
+                                  style={{
+                                    color: linkedPuc ? "#10B981" : "var(--text-secondary)",
+                                  }}
+                                >
+                                  {linkedPuc ? "Linked PUC" : "No PUC linked to this RC"}
+                                </div>
+                                <div className="text-xs font-semibold truncate mt-0.5">
+                                  {linkedPuc
+                                    ? `Valid upto: ${linkedPuc.expiryDate || "Check"}`
+                                    : pucCandidates.length > 0
+                                    ? "Tap Link PUC to connect an existing PUC"
+                                    : "Add a PUC Certificate to link"}
+                                </div>
+                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {linkedPuc && onSelectDoc && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectDoc(linkedPuc)}
+                                    className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold"
+                                  >
+                                    Open →
+                                  </button>
+                                )}
+                                {pucCandidates.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowPucLinkPicker((s) => !s)}
+                                    className="px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                                    style={{
+                                      backgroundColor: "var(--bg-thumb)",
+                                      color: "var(--text-primary)",
+                                      border: "1px solid var(--border-subtle)",
+                                    }}
+                                  >
+                                    {linkedPuc ? "Change" : "Link PUC"}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {showPucLinkPicker && pucCandidates.length > 0 && (
+                              <div
+                                className="rounded-2xl p-3 space-y-2"
+                                style={{
+                                  backgroundColor: "var(--bg-card)",
+                                  border: "1px solid var(--border-subtle)",
+                                }}
+                              >
+                                <div
+                                  className="text-[11px] font-bold uppercase tracking-wider"
+                                  style={{ color: "var(--text-secondary)" }}
+                                >
+                                  Select PUC Certificate
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                  {pucCandidates.map((cand) => {
+                                    const isLinked = linkedPuc?.id === cand.id;
+                                    return (
+                                      <button
+                                        key={cand.id}
+                                        type="button"
+                                        onClick={async () => {
+                                          if (linkedPuc && linkedPuc.id !== cand.id) {
+                                            setPendingLinkReplace({
+                                              candidate: cand,
+                                              existingPartner: linkedPuc,
+                                            });
+                                            return;
+                                          }
+                                          await applyManualLink(cand);
+                                        }}
+                                        className="px-3 py-2 rounded-xl flex items-center justify-between text-xs font-semibold text-left"
+                                        style={
+                                          isLinked
+                                            ? {
+                                                backgroundColor: "rgba(16,185,129,0.16)",
+                                                border: "1px solid rgba(16,185,129,0.4)",
+                                                color: "#10B981",
+                                              }
+                                            : {
+                                                backgroundColor: "var(--bg-sheet)",
+                                                border: "1px solid var(--border-subtle)",
+                                              }
+                                        }
+                                      >
+                                        <span className="truncate">{cand.title}</span>
+                                        <span className="font-mono text-[11px] opacity-80 shrink-0 ml-2">
+                                          {cand.expiryDate || cand.primaryNumber || ""}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                       {pendingLinkReplace && (
                         <div
                           className="rounded-2xl p-3.5 space-y-2.5"
