@@ -1508,6 +1508,10 @@ export function VaultApp() {
           vaultKey={vaultKey}
           loadImage={loadDocumentImage}
           onSelectDoc={(nextDoc) => setSelectedDoc(nextDoc)}
+          onOpenScanner={() => {
+            setSelectedDoc(null);
+            setScannerOpen(true);
+          }}
           onAddBackScan={async (doc, backBlob) => {
             const updated: VaultDocument = {
               ...doc,

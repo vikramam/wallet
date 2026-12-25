@@ -43,6 +43,7 @@ interface DocumentDetailModalProps {
   onAddBackScan: (doc: VaultDocument, backBlob: Blob) => Promise<void>;
   onUpdateDoc: (updated: VaultDocument) => Promise<void>;
   onSelectDoc?: (doc: VaultDocument) => void;
+  onOpenScanner?: () => void;
   onDelete: (docId: string) => Promise<void>;
   onClose: () => void;
   onNotify: (msg: string) => void;
@@ -83,6 +84,7 @@ export function DocumentDetailModal({
   onAddBackScan,
   onUpdateDoc,
   onSelectDoc,
+  onOpenScanner,
   onDelete,
   onClose,
   onNotify,
@@ -92,9 +94,11 @@ export function DocumentDetailModal({
   const [deletingDoc, setDeletingDoc] = useState(false);
   const [showLinkPicker, setShowLinkPicker] = useState(false);
   const [showPucLinkPicker, setShowPucLinkPicker] = useState(false);
-  const [pendingLinkReplace, setPendingLinkReplace] = useState<{
+  const [pendingLinkConfirm, setPendingLinkConfirm] = useState<{
     candidate: VaultDocument;
-    existingPartner: VaultDocument;
+    existingPartner?: VaultDocument | null;
+    switchedFromRc?: VaultDocument | null;
+    kind: "insurance" | "puc" | "rc";
   } | null>(null);
   const isPuc =
     doc.type === "other" &&
@@ -877,7 +881,7 @@ export function DocumentDetailModal({
                     if (replaceOldDoc) {
                       await onDelete(replaceOldDoc.id);
                     }
-                    setPendingLinkReplace(null);
+                    setPendingLinkConfirm(null);
                     setShowLinkPicker(false);
                     setShowPucLinkPicker(false);
                     onNotify(
@@ -938,7 +942,7 @@ export function DocumentDetailModal({
                                   ? `${partner.title} • ${partner.expiryDate || partner.primaryNumber}`
                                   : candidates.length > 0
                                   ? `Tap Link to connect an existing ${targetType === "rc" ? "RC" : "policy"}`
-                                  : `Add a ${targetType === "rc" ? "Vehicle RC" : "Motor Insurance"} to link`}
+                                  : `No ${targetType === "rc" ? "Vehicle RC" : "Insurance"} in Vault — scan to link`}
                               </div>
                             </>
                           )}
@@ -953,7 +957,7 @@ export function DocumentDetailModal({
                               Open →
                             </button>
                           )}
-                          {candidates.length > 0 && (
+                          {candidates.length > 0 ? (
                             <button
                               type="button"
                               onClick={() => setShowLinkPicker((s) => !s)}
@@ -966,6 +970,20 @@ export function DocumentDetailModal({
                             >
                               {partner ? "Change" : targetType === "rc" ? "Link RC" : "Link Policy"}
                             </button>
+                          ) : (
+                            onOpenScanner && (
+                              <button
+                                type="button"
+                                onClick={onOpenScanner}
+                                className="px-2.5 py-1 rounded-full text-[11px] font-bold"
+                                style={{
+                                  backgroundColor: "var(--accent-fab-bg)",
+                                  color: "var(--accent-fab-icon)",
+                                }}
+                              >
+                                {targetType === "rc" ? "Scan RC" : "Scan Insurance"}
+                              </button>
+                            )
                           )}
                         </div>
                       </div>
@@ -987,12 +1005,17 @@ export function DocumentDetailModal({
                           <div className="flex flex-col gap-1.5">
                             {candidates.map((cand) => {
                               const isLinked = partner?.id === cand.id;
+                              const insProvider =
+                                cand.fields.find((f) => f.key === "insurer")?.value ||
+                                cand.issuer ||
+                                cand.title;
                               return (
                                 <button
                                   key={cand.id}
                                   type="button"
-                                  onClick={async () => {
+                                  onClick={() => {
                                     let existingPartner: VaultDocument | null = null;
+                                    let switchedFromRc: VaultDocument | null = null;
                                     if (doc.type === "insurance") {
                                       existingPartner = findLinkedInsuranceForRc(
                                         cand,
@@ -1005,16 +1028,24 @@ export function DocumentDetailModal({
                                       );
                                     } else if (doc.type === "rc") {
                                       existingPartner = linkedInsurance;
+                                      const prevRc = findLinkedRcForInsurance(
+                                        cand,
+                                        allDocuments
+                                      );
+                                      if (prevRc && prevRc.id !== doc.id) {
+                                        switchedFromRc = prevRc;
+                                      }
                                     }
 
-                                    if (existingPartner && existingPartner.id !== doc.id) {
-                                      setPendingLinkReplace({
-                                        candidate: cand,
-                                        existingPartner,
-                                      });
-                                      return;
-                                    }
-                                    await applyManualLink(cand);
+                                    setPendingLinkConfirm({
+                                      candidate: cand,
+                                      existingPartner:
+                                        existingPartner && existingPartner.id !== doc.id
+                                          ? existingPartner
+                                          : null,
+                                      switchedFromRc,
+                                      kind: targetType === "rc" ? "rc" : "insurance",
+                                    });
                                   }}
                                   className="px-3 py-2 rounded-xl flex items-center justify-between text-xs font-semibold text-left"
                                   style={
@@ -1030,9 +1061,15 @@ export function DocumentDetailModal({
                                         }
                                   }
                                 >
-                                  <span className="truncate">{cand.title}</span>
+                                  <span className="truncate">
+                                    {targetType === "insurance" ? insProvider : cand.title}
+                                  </span>
                                   <span className="font-mono text-[11px] opacity-80 shrink-0 ml-2">
-                                    {cand.primaryNumber || cand.expiryDate || ""}
+                                    {targetType === "insurance"
+                                      ? cand.expiryDate
+                                        ? `Exp: ${cand.expiryDate}`
+                                        : "No expiry"
+                                      : cand.primaryNumber || cand.expiryDate || ""}
                                   </span>
                                 </button>
                               );
@@ -1082,7 +1119,7 @@ export function DocumentDetailModal({
                                     ? `Valid upto: ${linkedPuc.expiryDate || "Check"}`
                                     : pucCandidates.length > 0
                                     ? "Tap Link PUC to connect an existing PUC"
-                                    : "Add a PUC Certificate to link"}
+                                    : "No PUC found in Vault — scan to link"}
                                 </div>
                               </button>
                               <div className="flex items-center gap-1.5 shrink-0">
@@ -1095,7 +1132,7 @@ export function DocumentDetailModal({
                                     Open →
                                   </button>
                                 )}
-                                {pucCandidates.length > 0 && (
+                                {pucCandidates.length > 0 ? (
                                   <button
                                     type="button"
                                     onClick={() => setShowPucLinkPicker((s) => !s)}
@@ -1108,6 +1145,20 @@ export function DocumentDetailModal({
                                   >
                                     {linkedPuc ? "Change" : "Link PUC"}
                                   </button>
+                                ) : (
+                                  onOpenScanner && (
+                                    <button
+                                      type="button"
+                                      onClick={onOpenScanner}
+                                      className="px-2.5 py-1 rounded-full text-[11px] font-bold"
+                                      style={{
+                                        backgroundColor: "var(--accent-fab-bg)",
+                                        color: "var(--accent-fab-icon)",
+                                      }}
+                                    >
+                                      Scan PUC
+                                    </button>
+                                  )
                                 )}
                               </div>
                             </div>
@@ -1129,19 +1180,30 @@ export function DocumentDetailModal({
                                 <div className="flex flex-col gap-1.5">
                                   {pucCandidates.map((cand) => {
                                     const isLinked = linkedPuc?.id === cand.id;
+                                    const pucVeh =
+                                      cand.fields.find((f) => f.key === "reg_no")?.value ||
+                                      cand.maskedNumber ||
+                                      cand.title;
                                     return (
                                       <button
                                         key={cand.id}
                                         type="button"
-                                        onClick={async () => {
-                                          if (linkedPuc && linkedPuc.id !== cand.id) {
-                                            setPendingLinkReplace({
-                                              candidate: cand,
-                                              existingPartner: linkedPuc,
-                                            });
-                                            return;
-                                          }
-                                          await applyManualLink(cand);
+                                        onClick={() => {
+                                          const prevRc = findLinkedRcForPuc(
+                                            cand,
+                                            allDocuments
+                                          );
+                                          const switchedFromRc =
+                                            prevRc && prevRc.id !== doc.id ? prevRc : null;
+                                          setPendingLinkConfirm({
+                                            candidate: cand,
+                                            existingPartner:
+                                              linkedPuc && linkedPuc.id !== cand.id
+                                                ? linkedPuc
+                                                : null,
+                                            switchedFromRc,
+                                            kind: "puc",
+                                          });
                                         }}
                                         className="px-3 py-2 rounded-xl flex items-center justify-between text-xs font-semibold text-left"
                                         style={
@@ -1157,9 +1219,11 @@ export function DocumentDetailModal({
                                               }
                                         }
                                       >
-                                        <span className="truncate">{cand.title}</span>
+                                        <span className="truncate">{pucVeh}</span>
                                         <span className="font-mono text-[11px] opacity-80 shrink-0 ml-2">
-                                          {cand.expiryDate || cand.primaryNumber || ""}
+                                          {cand.expiryDate
+                                            ? `Exp: ${cand.expiryDate}`
+                                            : cand.primaryNumber || ""}
                                         </span>
                                       </button>
                                     );
@@ -1170,69 +1234,175 @@ export function DocumentDetailModal({
                           </>
                         );
                       })()}
-                      {pendingLinkReplace && (
+                      {pendingLinkConfirm && (
                         <div
-                          className="rounded-2xl p-3.5 space-y-2.5"
-                          style={{
-                            backgroundColor: "rgba(245, 158, 11, 0.10)",
-                            border: "1px solid rgba(245, 158, 11, 0.35)",
+                          onClick={(e) => {
+                            if (e.target === e.currentTarget) setPendingLinkConfirm(null);
                           }}
+                          className="fixed inset-0 z-[75] bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 modal-backdrop-in"
                         >
-                          <div className="text-xs font-bold text-amber-400">
-                            Existing {isPuc ? "PUC" : "Insurance"} Already Linked
-                          </div>
-                          <p
-                            className="text-xs leading-relaxed"
-                            style={{ color: "var(--text-secondary)" }}
+                          <div
+                            className="w-full max-w-sm rounded-[26px] p-5 space-y-4 shadow-2xl modal-sheet-in"
+                            style={{
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
                           >
-                            <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                              {pendingLinkReplace.candidate.title}
-                            </span>{" "}
-                            already has{" "}
-                            <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                              {pendingLinkReplace.existingPartner.title}
-                            </span>{" "}
-                            (
-                            {pendingLinkReplace.existingPartner.expiryDate ||
-                              pendingLinkReplace.existingPartner.primaryNumber ||
-                              "Saved"}
-                            ). Replace the old one with this document?
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void applyManualLink(
-                                  pendingLinkReplace.candidate,
-                                  pendingLinkReplace.existingPartner
-                                )
-                              }
-                              className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold"
-                            >
-                              Replace Old &amp; Link
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void applyManualLink(pendingLinkReplace.candidate)
-                              }
-                              className="px-3 py-1.5 rounded-full text-[11px] font-semibold"
-                              style={{
-                                backgroundColor: "var(--bg-card)",
-                                color: "var(--text-primary)",
-                                border: "1px solid var(--border-subtle)",
-                              }}
-                            >
-                              Keep Both
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPendingLinkReplace(null)}
-                              className="px-3 py-1.5 rounded-full text-[11px] font-semibold"
-                              style={{ color: "var(--text-secondary)" }}
-                            >
-                              Cancel
-                            </button>
+                            <div className="space-y-1.5">
+                              <h3 className="text-base font-bold">
+                                {pendingLinkConfirm.switchedFromRc
+                                  ? `Switch ${
+                                      pendingLinkConfirm.kind === "puc" ? "PUC" : "Insurance"
+                                    } to This RC?`
+                                  : pendingLinkConfirm.existingPartner
+                                  ? `Replace Existing ${
+                                      pendingLinkConfirm.kind === "puc" ? "PUC" : "Insurance"
+                                    }?`
+                                  : `Confirm Link`}
+                              </h3>
+                              <p
+                                className="text-xs leading-relaxed"
+                                style={{ color: "var(--text-secondary)" }}
+                              >
+                                {pendingLinkConfirm.switchedFromRc ? (
+                                  <>
+                                    This{" "}
+                                    {pendingLinkConfirm.kind === "puc" ? "PUC" : "Insurance"}{" "}
+                                    is already linked to{" "}
+                                    <span
+                                      className="font-bold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {pendingLinkConfirm.switchedFromRc.title}
+                                      {pendingLinkConfirm.switchedFromRc.primaryNumber
+                                        ? ` (${pendingLinkConfirm.switchedFromRc.primaryNumber})`
+                                        : ""}
+                                    </span>
+                                    . Are you sure you want to switch it to{" "}
+                                    <span
+                                      className="font-bold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {doc.title}
+                                    </span>
+                                    ?
+                                  </>
+                                ) : pendingLinkConfirm.existingPartner ? (
+                                  <>
+                                    <span
+                                      className="font-bold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {doc.title}
+                                    </span>{" "}
+                                    already has{" "}
+                                    <span
+                                      className="font-bold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {pendingLinkConfirm.existingPartner.title}
+                                    </span>{" "}
+                                    (
+                                    {pendingLinkConfirm.existingPartner.expiryDate ||
+                                      pendingLinkConfirm.existingPartner.primaryNumber ||
+                                      "Saved"}
+                                    ). Replace the old one with this document?
+                                  </>
+                                ) : (
+                                  <>
+                                    Link{" "}
+                                    <span
+                                      className="font-bold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {pendingLinkConfirm.candidate.title}
+                                    </span>{" "}
+                                    to{" "}
+                                    <span
+                                      className="font-bold"
+                                      style={{ color: "var(--text-primary)" }}
+                                    >
+                                      {doc.title}
+                                    </span>
+                                    ?
+                                  </>
+                                )}
+                              </p>
+                            </div>
+
+                            <div className="space-y-2">
+                              {pendingLinkConfirm.existingPartner ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void applyManualLink(
+                                        pendingLinkConfirm.candidate,
+                                        pendingLinkConfirm.existingPartner!
+                                      )
+                                    }
+                                    className="tap-press w-full py-2.5 rounded-full bg-emerald-600 text-white text-xs font-bold"
+                                  >
+                                    Replace Old &amp; Save
+                                  </button>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void applyManualLink(pendingLinkConfirm.candidate)
+                                      }
+                                      className="tap-press py-2.5 rounded-full text-xs font-semibold"
+                                      style={{
+                                        backgroundColor: "var(--bg-card)",
+                                        color: "var(--text-primary)",
+                                        border: "1px solid var(--border-subtle)",
+                                      }}
+                                    >
+                                      Keep Both
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPendingLinkConfirm(null)}
+                                      className="tap-press py-2.5 rounded-full text-xs font-semibold"
+                                      style={{
+                                        backgroundColor: "var(--bg-card)",
+                                        color: "var(--text-secondary)",
+                                        border: "1px solid var(--border-subtle)",
+                                      }}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="grid grid-cols-2 gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingLinkConfirm(null)}
+                                    className="tap-press py-2.5 rounded-full text-xs font-semibold"
+                                    style={{
+                                      backgroundColor: "var(--bg-card)",
+                                      color: "var(--text-primary)",
+                                      border: "1px solid var(--border-subtle)",
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void applyManualLink(pendingLinkConfirm.candidate)
+                                    }
+                                    className="tap-press py-2.5 rounded-full bg-emerald-600 text-white text-xs font-bold"
+                                  >
+                                    {pendingLinkConfirm.switchedFromRc
+                                      ? "Switch & Save"
+                                      : "Confirm & Save"}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                       )}
