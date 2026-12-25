@@ -1,4 +1,5 @@
 import type { DocCategory, DocType, ExtractedField } from "@/types/vault";
+import type { PdfPageSpatial } from "@/lib/pdf-reader";
 import { parseAadhaarQr } from "@/lib/aadhaar-qr";
 import { luhnValidate, parsePassportMrz, verhoeffValidate } from "@/lib/checksums";
 import {
@@ -114,8 +115,9 @@ export function deriveMaskedNumber(type: DocType, primary: string): string {
 function findIfscCode(upperText: string): string {
   const direct = upperText.match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/)?.[0];
   if (direct) return direct;
-  // Common OCR typo where 5th char '0' is read as 'O'
-  const near = upperText.match(/\b([A-Z]{4})O([A-Z0-9]{6})\b/);
+  // Common OCR typo where 5th char '0' is read as 'O' — require at least one digit in the 6-char branch code
+  // so ordinary English words like "HYDROSTATIC" or "APPROPRIATE" never match as IFSC.
+  const near = upperText.match(/\b([A-Z]{4})O(?=[A-Z0-9]*\d)([A-Z0-9]{6})\b/);
   if (near) return `${near[1]}0${near[2]}`;
   return "";
 }
@@ -268,7 +270,8 @@ function pickBestLineAfterKeyword(lines: string[], regex: RegExp): string {
 export function classifyAndExtractDocument(
   ocrLines: string[],
   qrText?: string | null,
-  preferredType?: DocType
+  preferredType?: DocType,
+  pdfPages?: PdfPageSpatial[]
 ): ParsedDocumentDraft {
   // 1. Aadhaar Secure QR or XML QR (100% deterministic)
   if (qrText) {
@@ -320,7 +323,7 @@ export function classifyAndExtractDocument(
   const isMotorIns =
     preferredType === "insurance" ||
     (!isHealthTpa &&
-      /\b(MOTOR\s*INSURANCE|VEHICLE\s*INSURANCE|PRIVATE\s*CAR|TWO\s*WHEELER|PACKAGE\s*POLICY|COMPREHENSIVE|THIRD[\s-]*PARTY\s*COVER|OWN\s*DAMAGE\s*COVER|PERIOD\s*OF\s*INSURANCE|CERTIFICATE\s*OF\s*INSURANCE\s*CUM\s*POLICY|ICICI\s*LOMBARD|HDFC\s*ERGO|BAJAJ\s*ALLIANZ|TATA\s*AIG|ACKO|GO\s*DIGIT|DIGIT\s*INSURANCE|NEW\s*INDIA|ORIENTAL\s*INSURANCE|UNITED\s*INDIA|SBI\s*GENERAL|IFFCO\s*TOKIO|CHOLAMANDALAM|ROYAL\s*SUNDARAM)\b/.test(
+      /\b(MOTOR\s*INSURANCE|VEHICLE\s*INSURANCE|PRIVATE\s*CAR|TWO\s*WHEELER|PACKAGE\s*POLICY|COMPREHENSIVE\s*PLAN|COMPREHENSIVE|THIRD[\s-]*PARTY\s*(?:COVER|EXPIRES?|VALIDITY)|OWN\s*DAMAGE\s*(?:COVER|EXPIRES?|VALIDITY)|PERIOD\s*OF\s*INSURANCE|CERTIFICATE\s*OF\s*INSURANCE|ENDORSEMENT\s*SCHEDULE|INSURED'?S?\s*DECLARED\s*VALUE|FORM\s*51\s*OF\s*CENTRAL\s*MOTOR|UIN\s*:\s*IRDAN?\w+|ICICI\s*LOMBARD|HDFC\s*ERGO|BAJAJ\s*ALLIANZ|TATA\s*AIG|ACKO|GO\s*DIGIT|DIGIT\s*INSURANCE|NEW\s*INDIA\s*ASSURANCE|ORIENTAL\s*INSURANCE|UNITED\s*INDIA\s*INSURANCE|SBI\s*GENERAL|IFFCO[\s-]*TOKIO|CHOLAMANDALAM|ROYAL\s*SUNDARAM)\b/.test(
         upper
       ));
 
@@ -830,7 +833,13 @@ export function classifyAndExtractDocument(
       upper
     );
 
-  if (preferredType === "bank" || (hasBankAccountClues && preferredType !== "card")) {
+  if (
+    preferredType === "bank" ||
+    (!isMotorIns &&
+      !isHealthTpa &&
+      hasBankAccountClues &&
+      preferredType !== "card")
+  ) {
     const accNo = findBankAccountNumber(lines, fullText);
     const holder =
       pickBestLineAfterKeyword(
@@ -1139,10 +1148,12 @@ export function classifyAndExtractDocument(
     (isLikelyEpicPrefix ? fuzzyEpicCandidate : "");
 
   if (
-    epicNo ||
-    /ELECTION COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|EPIC\s*NO|VOTER\s*ID|\bEPIC\b/.test(
-      upper
-    )
+    !isMotorIns &&
+    !isHealthTpa &&
+    (epicNo ||
+      /ELECTION COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|EPIC\s*NO|VOTER\s*ID|\bEPIC\b/.test(
+        upper
+      ))
   ) {
     const cleanVoterVal = (s: string) =>
       s
@@ -1237,7 +1248,11 @@ export function classifyAndExtractDocument(
   }
 
   // 7d. PUC Certificate (Pollution Under Control)
-  if (/\b(POLLUTION|PUC|EMISSION\s*TEST)\b/.test(upper)) {
+  if (
+    !isMotorIns &&
+    !isHealthTpa &&
+    /\b(POLLUTION|PUC|EMISSION\s*TEST)\b/.test(upper)
+  ) {
     const regNo = upper.match(/\b[A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4}\b/)?.[0]?.replace(/\s+/g, "") || "";
     const certNo = pickBestLineAfterKeyword(lines, /CERT(?:IFICATE)?\s*NO|SL\.?\s*NO/i);
     const dates = fullText.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g) || [];
@@ -1407,28 +1422,97 @@ export function classifyAndExtractDocument(
       coverageType = "Standalone OD";
     }
 
-    // Start & End Date: check Policy Starts / Own Damage Expires (ACKO) or Period of Insurance windows
+    // Spatial 2D box date lookup for visual policy cards (e.g. ACKO Policy Starts / OD Expires / TP Expires)
+    const extractSpatialBoxDates = (labelRx: RegExp): Array<{ formatted: string; ts: number }> => {
+      if (!pdfPages || pdfPages.length === 0) return [];
+      for (const pg of pdfPages) {
+        // Find items or same-row phrases matching the label
+        const rowMap = new Map<number, typeof pg.items>();
+        for (const it of pg.items) {
+          const yb = Math.round(it.y / 4) * 4;
+          const arr = rowMap.get(yb) || [];
+          arr.push(it);
+          rowMap.set(yb, arr);
+        }
+        for (const [yb, rowItems] of rowMap.entries()) {
+          const sortedRow = [...rowItems].sort((a, b) => a.x - b.x);
+          const rowText = sortedRow.map((i) => i.text).join(" ");
+          if (!labelRx.test(rowText)) continue;
+          // Narrow down to the matching word/cluster in that row
+          const anchor =
+            sortedRow.find((it) => labelRx.test(it.text)) ||
+            sortedRow.find((it) => {
+              const firstWord = labelRx.source.split("\\s")[0].replace(/[^A-Z]/gi, "");
+              return firstWord && new RegExp(firstWord, "i").test(it.text);
+            }) ||
+            sortedRow[0];
+          const anchorCenter = anchor.x + Math.max(anchor.w, 40) / 2;
+          const minX = anchorCenter - 55;
+          const maxX = anchorCenter + 55;
+          const boxItems = pg.items.filter((it) => {
+            const itCenter = it.x + Math.max(it.w, 10) / 2;
+            return itCenter >= minX && itCenter <= maxX && it.y <= yb + 8 && it.y >= yb - 110;
+          });
+          boxItems.sort((a, b) => (Math.abs(b.y - a.y) > 4 ? b.y - a.y : a.x - b.x));
+          const boxText = boxItems.map((i) => i.text).join(" ");
+          const found = extractDatesFromText(boxText);
+          if (found.length > 0) return found;
+        }
+      }
+      return [];
+    };
+
+    // Start & End Date: check spatial boxes first, then Policy Starts / Own Damage / Period of Insurance windows
     let startDate = "";
     let endDate = "";
     let tpEndDate = "";
+
+    const spStart = extractSpatialBoxDates(/POLICY\s*STARTS?/i);
+    if (spStart.length > 0) {
+      startDate = spStart[0].formatted;
+    }
+    const spOd = extractSpatialBoxDates(/OWN\s*DAMAGE\s*EXPIRES?/i);
+    if (spOd.length > 0) {
+      spOd.sort((a, b) => a.ts - b.ts);
+      endDate = spOd[spOd.length - 1].formatted;
+    }
+    const spTp = extractSpatialBoxDates(/THIRD\s*PARTY\s*EXPIRES?/i);
+    if (spTp.length > 0) {
+      spTp.sort((a, b) => a.ts - b.ts);
+      tpEndDate = spTp[spTp.length - 1].formatted;
+    }
+
     for (let i = 0; i < lines.length; i++) {
-      if (/^(?:POLICY\s*STARTS?|START\s*DATE)\b/i.test(lines[i])) {
+      if (!startDate && /^(?:POLICY\s*STARTS?|START\s*DATE)\b/i.test(lines[i])) {
         const win = [lines[i], lines[i + 1] || "", lines[i + 2] || "", lines[i + 3] || ""].join(" ");
         const d = extractDatesFromText(win)[0];
         if (d) startDate = d.formatted;
       }
-      if (/^(?:OWN\s*DAMAGE\s*EXPIRES?|OWN\s*DAMAGE\s*VALIDITY)\b/i.test(lines[i])) {
-        const win = [lines[i], lines[i + 1] || "", lines[i + 2] || "", lines[i + 3] || ""].join(" ");
+      if (
+        (!startDate || !endDate) &&
+        /^(?:OWN\s*DAMAGE(?:\s*(?:EXPIRES?|VALIDITY|COVER|PERIOD))?|PERIOD\s*OF\s*INSURANCE\s*\(?\s*OWN(?:\s*DAMAGE)?|OWN\s*DAMAGE\s+FROM\b)/i.test(
+          lines[i]
+        ) &&
+        !/(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i])
+      ) {
+        const s1 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 1] || "") ? "" : lines[i + 1] || "";
+        const s2 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 2] || "") ? "" : lines[i + 2] || "";
+        const win = [lines[i], s1, s2, lines[i + 3] || ""].join(" ");
         const found = extractDatesFromText(win);
         if (found.length >= 2) {
           found.sort((a, b) => a.ts - b.ts);
           startDate = startDate || found[0].formatted;
-          endDate = found[found.length - 1].formatted;
+          endDate = endDate || found[found.length - 1].formatted;
         } else if (found[0]) {
-          endDate = found[0].formatted;
+          endDate = endDate || found[0].formatted;
         }
       }
-      if (/(?:THIRD\s*PARTY\s*EXPIRES?|THIRD\s*PARTY\s*VALIDITY|PERIOD\s*OF\s*INSURANCE\s*\(?\s*LIABILITY|TP\s*COVER\s*PERIOD|LIABILITY\b.*?\bTO\b)/i.test(lines[i])) {
+      if (
+        !tpEndDate &&
+        /(?:THIRD[\s-]*PARTY\s*(?:EXPIRES?|VALIDITY|COVER)|PERIOD\s*OF\s*INSURANCE\s*\(?\s*LIABILITY|TP\s*COVER\s*PERIOD|LIABILITY\s+FROM\b|LIABILITY\b.*?\bTO\b)/i.test(
+          lines[i]
+        )
+      ) {
         const win = [lines[i], lines[i + 1] || "", lines[i + 2] || "", lines[i + 3] || ""].join(" ");
         const found = extractDatesFromText(win);
         if (found.length > 0) {
@@ -1439,12 +1523,15 @@ export function classifyAndExtractDocument(
     }
     if (!startDate || !endDate) {
       for (let i = 0; i < lines.length; i++) {
+        if (/(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i])) continue;
         if (
           /(?:PERIOD\s*OF\s*INSURANCE|POLICY\s*PERIOD|COVERAGE\s*PERIOD|RISK\s*START|VALID\s*FROM|FROM\s*\d|MIDNIGHT\s*OF)/i.test(
             lines[i]
           )
         ) {
-          const win = [lines[i], lines[i + 1] || "", lines[i + 2] || ""].join(" ");
+          const safeNext1 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 1] || "") ? "" : lines[i + 1] || "";
+          const safeNext2 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 2] || "") ? "" : lines[i + 2] || "";
+          const win = [lines[i], safeNext1, safeNext2].join(" ");
           const found = extractDatesFromText(win);
           if (found.length >= 2) {
             found.sort((a, b) => a.ts - b.ts);
@@ -1478,24 +1565,32 @@ export function classifyAndExtractDocument(
       }
     }
 
-    // Vehicle registration number (supports "KA - 26 - EM - 3399", rejects date phrases like "TO 09 MAR 2025")
+    // Vehicle registration number (supports "KA - 26 - EM - 3399", handles explicit "NA"/"NEW" on unregistered vehicles)
     const vehRegRx =
       /\b((?!(?:TO|IN|ON|AT|BY|OF|NO|ID)\b)[A-Z]{2}[\s-]*\d{1,2}[\s-]*(?!(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b)[A-Z]{1,3}[\s-]*\d{4}|\d{2}[\s-]*BH[\s-]*\d{4}[\s-]*[A-Z]{1,2})\b/i;
     const regLine = pickBestLineAfterKeyword(
       lines,
-      /(?:REGISTRATION|REGN?\.?|VEHICLE)\s*(?:NO|NUMBER)/i
+      /(?:REGISTRATION|REGN?\.?|VEHICLE|BIKE|CAR)\s*(?:NO|NUMBER)\b/i
     );
+    const regExplicitlyUnassigned = /^(?:NA|N\/A|NEW|APPLIED\s*FOR|TEMP)$/i.test(regLine.trim());
     const regMatch =
-      regLine.toUpperCase().match(vehRegRx) || upper.match(vehRegRx);
+      regLine.toUpperCase().match(vehRegRx) ||
+      (!regExplicitlyUnassigned ? upper.match(vehRegRx) : null);
     const vehicleNumber = regMatch ? formatVehicleReg(regMatch[1]) : "";
-    const rawHolder =
-      pickBestLineAfterKeyword(
-        lines,
-        /^(?:INSURED'?S?\s*NAME|NAME\s*OF\s*(?:THE\s*)?INSURED|PROPOSER\s*NAME|(?:BIKE|CAR|VEHICLE)\s*OWNER|NAME)\b/i
-      )
-        .replace(/\b(?:ISSUING\s*OFFICE|ADDRESS|MOBILE|EMAIL|PHONE)\b.*$/i, "")
-        .trim() || "Policy Holder";
-    const holderName = rawHolder;
+    const dearMatch = fullText.match(/\bDear\s+([A-Z][A-Za-z.\s]{3,45}),/);
+    const rawHolderCandidate = pickBestLineAfterKeyword(
+      lines,
+      /^(?:INSURED'?S?\s*NAME|NAME\s*OF\s*(?:THE\s*)?INSURED|PROPOSER\s*NAME|(?:BIKE|CAR|VEHICLE)\s*OWNER|NAME)\b/i
+    )
+      .replace(/\b(?:ISSUING\s*OFFICE|ADDRESS|MOBILE|EMAIL|PHONE|BIKE\s*OWNER\s*DETAILS|POLICY\s*DETAILS)\b.*$/i, "")
+      .trim();
+    const isNoiseHolder =
+      !rawHolderCandidate ||
+      /^(?:INSURED\s*VALUE|DETAILS|NA|N\/A|NONE|OWNER)$/i.test(rawHolderCandidate);
+    const holderName =
+      (!isNoiseHolder ? rawHolderCandidate : "") ||
+      dearMatch?.[1]?.trim() ||
+      "Policy Holder";
     const defaultInsTitle = /INSURANCE$/i.test(insurer)
       ? insurer
       : `${insurer} Insurance`;
