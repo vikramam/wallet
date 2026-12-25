@@ -327,8 +327,21 @@ export function classifyAndExtractDocument(
         upper
       ));
 
+  const looksLikeFinancialOrBill =
+    /\b(INVOICE|TAX\s*INVOICE|GSTIN|CGST|SGST|IGST|TOTAL\s*AMOUNT|TAXABLE\s*VALUE|ASSESSMENT\s*YEAR|ITR-?V|STATEMENT\s*OF\s*ACCOUNT|SALARY\s*SLIP|PAYSLIP)\b/.test(
+      upper
+    );
+
   // 2. Passport MRZ & Visual Inspection Zone check (Standard & e-Passport)
-  const hasPassportSignals = /PASSPORT|REPUBLIC OF INDIA|MINISTRY OF EXTERNAL AFFAIRS/.test(upper);
+  const cleanForPassport = upper.replace(/\bPASSPORT\s*(?:SIZE|PHOTO|PHOTOGRAPH)\b/g, "");
+  const hasPassportHeader = /REPUBLIC OF INDIA|MINISTRY OF EXTERNAL AFFAIRS|\bPASSPORT\b/.test(
+    cleanForPassport
+  );
+  const hasPassportFieldCue =
+    /\b(PASSPORT\s*NO|TYPE\s*\/\s*TYPE|GIVEN\s*NAME|SURNAME|DATE\s*OF\s*EXPIRY|PLACE\s*OF\s*BIRTH|PLACE\s*OF\s*ISSUE|NATIONALITY)\b/.test(
+      cleanForPassport
+    ) || /\bIND\b/.test(cleanForPassport);
+  const hasPassportSignals = hasPassportHeader && hasPassportFieldCue && !looksLikeFinancialOrBill;
   const hasMrzChevrons = lines.some((l) => /P<|<<[A-Z<]{2,}/.test(l.toUpperCase()));
   const rawMrz = !isMotorIns ? parsePassportMrz(lines) : null;
   const mrz = rawMrz && (hasMrzChevrons || hasPassportSignals) ? rawMrz : null;
@@ -400,13 +413,18 @@ export function classifyAndExtractDocument(
     !/INCOME\s*TAX|PERMANENT ACCOUNT/.test(upper);
   const panFound = findPanNumber(upper);
   const hasStrictPanShape = /\b[A-Z]{3}[ABCFGHLJPTF][A-Z]\d{4}[A-Z]\b/.test(upper);
-  const hasPanContext = /INCOME\s*TAX|PERMANENT ACCOUNT|TAX DEPARTMENT|PAN\s*2\.0|E-PAN/.test(upper);
+  const hasPanCardHeader =
+    /INCOME\s*TAX\s*DEPARTMENT|PERMANENT\s*ACCOUNT\s*NUMBER|PAN\s*2\.0|E-PAN/.test(upper) ||
+    (/GOVT\.?\s*OF\s*INDIA/.test(upper) && /FATHER|BIRTH|\bDOB\b/.test(upper));
   if (
     preferredType === "pan" ||
     (!isMotorIns &&
       !isHealthTpa &&
       !looksLikeVoterId &&
-      (hasPanContext || (panFound && hasStrictPanShape && /GOVT|INDIA|FATHER|BIRTH|\bDOB\b/.test(upper))))
+      !looksLikeFinancialOrBill &&
+      Boolean(panFound) &&
+      hasStrictPanShape &&
+      hasPanCardHeader)
   ) {
     const pan = panFound;
 
@@ -999,14 +1017,22 @@ export function classifyAndExtractDocument(
   const aadhaarMatch = fullText.match(/\b\d{4}\s?\d{4}\s?\d{4}(?!\s?\d{4}\b)\b/);
   const maskedAadhaarMatch = upper.match(/\b[X*]{4}\s?[X*]{4}\s?(\d{4})\b/);
   const vidMatch = upper.match(/\bVID\s*[:\-]?\s*(\d{4}\s?\d{4}\s?\d{4}\s?\d{4})\b/);
+  const rawAadhaarCandidate = aadhaarMatch?.[0]?.replace(/\s+/g, "") || "";
+  const aadhaarChecksumValid = rawAadhaarCandidate ? verhoeffValidate(rawAadhaarCandidate) : false;
+  const hasExplicitAadhaarContext =
+    /AADHAAR|UNIQUE\s*IDENTIFICATION|UIDAI|MERA\s*AADHAAR|ENROLMENT/.test(upper) ||
+    Boolean(vidMatch);
+  const hasAadhaarSupportingCue = /\b(GOVERNMENT\s*OF\s*INDIA|DOB|YOB|YEAR\s*OF\s*BIRTH|MALE|FEMALE|TRANSGENDER|ADDRESS|S\/O|D\/O|W\/O)\b/.test(
+    upper
+  );
   if (
     preferredType === "aadhaar" ||
     (!isMotorIns &&
       !isHealthTpa &&
-      (aadhaarMatch ||
-        maskedAadhaarMatch ||
-        vidMatch ||
-        /AADHAAR|UNIQUE IDENTIFICATION|UIDAI|MERA AADHAAR/.test(upper)))
+      !looksLikeFinancialOrBill &&
+      (hasExplicitAadhaarContext ||
+        (aadhaarChecksumValid && hasAadhaarSupportingCue) ||
+        (Boolean(maskedAadhaarMatch) && hasAadhaarSupportingCue)))
   ) {
     const rawNum = aadhaarMatch?.[0]?.replace(/\s+/g, "") || "";
     const valid = rawNum ? verhoeffValidate(rawNum) : false;
@@ -1142,18 +1168,27 @@ export function classifyAndExtractDocument(
     fuzzyEpicCandidate &&
     !/^(?:THE|AND|FOR|NOT|IND|GOV|PIC)\d{7}$/.test(fuzzyEpicCandidate);
 
+  const hasVoterExplicitContext =
+    /ELECTION\s*COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|EPIC\s*NO|VOTER\s*ID|ELECTORAL\s*ROLL|ASSEMBLY\s*CONSTITUENCY/.test(
+      upper
+    );
+  const hasVoterSupportingCue =
+    /\b(ELECTION|ELECTOR|FATHER'?S?\s*NAME|HUSBAND'?S?\s*NAME|CONSTITUENCY|PART\s*NO|AGE|GENDER|SEX|DOB)\b/.test(
+      upper
+    );
+
   const epicNo =
     qrEpicMatch ||
     (strictEpicMatch ? `${strictEpicMatch[1]}${strictEpicMatch[2]}` : "") ||
-    (isLikelyEpicPrefix ? fuzzyEpicCandidate : "");
+    (hasVoterExplicitContext && isLikelyEpicPrefix ? fuzzyEpicCandidate : "");
 
   if (
     !isMotorIns &&
     !isHealthTpa &&
-    (epicNo ||
-      /ELECTION COMMISSION|ELECTOR'?S?\s*PHOTO|ELECTOR'?S?\s*NAME|EPIC\s*NO|VOTER\s*ID|\bEPIC\b/.test(
-        upper
-      ))
+    !looksLikeFinancialOrBill &&
+    (Boolean(qrEpicMatch) ||
+      hasVoterExplicitContext ||
+      (Boolean(strictEpicMatch) && hasVoterSupportingCue))
   ) {
     const cleanVoterVal = (s: string) =>
       s
