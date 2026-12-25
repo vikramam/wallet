@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, LayoutGrid, List, Search } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
-import { getCardStyle, isVoterIdDoc } from "@/components/SpatialCardArt";
+import { getCardStyle, isPucDoc, isVoterIdDoc } from "@/components/SpatialCardArt";
 import { detectBankTheme } from "@/lib/bank-themes";
 import { detectInsuranceTheme } from "@/lib/insurance-themes";
 import { formatDocDisplayNumber } from "@/lib/doc-parsers";
@@ -39,6 +39,9 @@ function getThumbStyle(
   if (doc && isVoterIdDoc(doc)) {
     return getCardStyle(doc.type, undefined, true);
   }
+  if (doc && isPucDoc(doc)) {
+    return getCardStyle(doc.type, undefined, false, true);
+  }
   return getCardStyle(doc?.type || fallbackType);
 }
 
@@ -64,7 +67,7 @@ function getDocTypeRank(doc: VaultDocument): number {
     case "passport":
       return 3;
     case "other":
-      return isVoterIdDoc(doc) ? 4 : 5;
+      return isPucDoc(doc) ? 4 : isVoterIdDoc(doc) ? 4 : 5;
     case "dl":
       return 1;
     case "rc":
@@ -81,6 +84,7 @@ function getDocTypeRank(doc: VaultDocument): number {
 }
 
 function getMiniCardCode(doc: VaultDocument): string {
+  if (isPucDoc(doc)) return "PUC";
   if (isVoterIdDoc(doc)) return "EPIC";
   switch (doc.type) {
     case "aadhaar":
@@ -211,6 +215,12 @@ const CATEGORY_BUCKETS: CategoryBucket[] = [
   },
 ];
 
+function docMatchesBucket(bucket: CategoryBucket, doc: VaultDocument): boolean {
+  if (bucket.id === "vehicles" && doc.category === "vehicle") return true;
+  if (bucket.id === "identity" && doc.category === "vehicle") return false;
+  return bucket.matchTypes.includes(doc.type);
+}
+
 export function VaultCategoriesView({
   documents,
   profiles,
@@ -286,7 +296,7 @@ export function VaultCategoriesView({
           const bucket = CATEGORY_BUCKETS.find(
             (b) => b.id === selectedCategoryId
           );
-          if (bucket && !bucket.matchTypes.includes(doc.type)) return false;
+          if (bucket && !docMatchesBucket(bucket, doc)) return false;
         }
         if (!q) return true;
         const pName = profileMap.get(doc.profileId)?.name || "";
@@ -321,7 +331,7 @@ export function VaultCategoriesView({
   const groupedSections = useMemo(() => {
     return CATEGORY_BUCKETS.map((bucket) => ({
       bucket,
-      items: filteredDocs.filter((d) => bucket.matchTypes.includes(d.type)),
+      items: filteredDocs.filter((d) => docMatchesBucket(bucket, d)),
     })).filter((g) => g.items.length > 0);
   }, [filteredDocs]);
 
@@ -836,7 +846,7 @@ export function VaultCategoriesView({
         >
           {CATEGORY_BUCKETS.map((bucket, idx) => {
             const bucketDocs = profileFilteredDocs.filter((d) =>
-              bucket.matchTypes.includes(d.type)
+              docMatchesBucket(bucket, d)
             );
             const isLast = idx === CATEGORY_BUCKETS.length - 1;
             const visibleDocs = bucketDocs.slice(0, 3);
