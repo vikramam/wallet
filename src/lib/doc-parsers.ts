@@ -568,25 +568,34 @@ export function classifyAndExtractDocument(
     };
   }
 
-  // 4. Driving Licence check (guard against Vehicle RC keywords!)
+  // 4. Driving Licence check (guard against Vehicle RC, invoices, and generic mentions)
+  const INDIAN_RTO_STATES =
+    /^(?:AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP|MZ|NL|OD|OR|PB|PY|RJ|SK|TN|TR|TS|UK|UP|WB|BH)$/;
   const hasStrongRcSignals =
     /\b(REGISTRATION\s*CERT|CERTIFICATE OF REGISTRATION|REGN\.?\s*NO|CHASSIS|ENGINE\s*NO|UNLADEN|CUBIC\s*CAP|FUEL|MAKER|MODEL|FORM\s*23A?)\b/.test(
       upper
     );
-  const hasStrongDlSignals =
-    /\b(DRIVING\s*LICEN|INDIAN\s*UNION\s*DRIVING|DL\s*NO|FORM\s*7|SARATHI|VALIDITY\s*\(?NT)\b/.test(
+  const hasDlHeader =
+    /\b(INDIAN\s*UNION\s*DRIVING|UNION\s*OF\s*INDIA\s*DRIVING|DRIVING\s*LICEN[CS]E|DL\s*NO|FORM\s*7|SARATHI)\b/.test(
+      upper
+    );
+  const hasDlFieldCue =
+    /\b(MCWG|LMV|TRANS|VALIDITY\s*\(?NT|AUTHORIZATION\s*TO\s*DRIVE|BLOOD\s*GROUP|DATE\s*OF\s*EXPIRY|VALID\s*(?:TILL|UPTO)|RTO|SARATHI|\bDOB\b)\b/.test(
       upper
     );
   const dlMatch = upper.match(
     /\b([A-Z]{2})[-\s/]?(\d{2})[-\s/]?([A-Z]?)[-\s/]?((?:19|20)\d{2})[-\s/]?(\d{5,7})\b/
   );
+  const dlHasValidState = Boolean(dlMatch && INDIAN_RTO_STATES.test(dlMatch[1]));
   if (
     preferredType === "dl" ||
     (!isMotorIns &&
       !isHealthTpa &&
+      !looksLikeFinancialOrBill &&
       !hasStrongRcSignals &&
       preferredType !== "rc" &&
-      (Boolean(dlMatch) || hasStrongDlSignals))
+      ((dlHasValidState && (hasDlHeader || hasDlFieldCue)) ||
+        (hasDlHeader && hasDlFieldCue)))
   ) {
     const dlNo = dlMatch
       ? `${dlMatch[1]}${dlMatch[2]}${dlMatch[3]}${dlMatch[4]}${dlMatch[5]}`
@@ -657,14 +666,36 @@ export function classifyAndExtractDocument(
   }
 
   // 5. Vehicle RC check (DigiLocker A4, New Indian Union Chip RC, & Classic FORM-23A Smart Card)
-  const regMatch = upper.match(/\b[A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4}\b/);
+  const regMatch = upper.match(
+    /\b((?!(?:TO|IN|ON|AT|BY|OF|NO|ID)\b)[A-Z]{2})\s?(\d{1,2})\s?(?!(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b)([A-Z]{1,3})\s?(\d{4})\b/
+  );
+  const regHasValidState = Boolean(regMatch && INDIAN_RTO_STATES.test(regMatch[1]));
+  const looksLikeTollOrChallan = /\b(FASTAG|TOLL\s*PLAZA|TOLL\s*RECEIPT|CHALLAN|PARKING\s*RECEIPT|FUEL\s*BILL)\b/.test(
+    upper
+  );
+  const hasRcHeader =
+    /\b(REGISTRATION\s*CERT|CERTIFICATE\s*OF\s*REGISTRATION|FORM-?23A?|PARIVAHAN|VIRTUAL\s*RC|REGISTERING\s*AUTHORITY)\b/.test(
+      upper
+    );
+  const rcTechCueCount = [
+    /\bCHAS+IS\b/,
+    /\bENGINE\.?\s*NO\b/,
+    /\bFUEL\s*TYPE\b/,
+    /\bMAKER'?S?\s*NAME\b/,
+    /\bMODEL\s*NAME\b/,
+    /\bVEHICLE\s*CLASS\b/,
+    /\bUNLADEN\b/,
+    /\bCUBIC\s*CAP/,
+    /\bREGN\.?\s*(?:NO|NUMBER|DATE)\b/,
+  ].filter((rx) => rx.test(upper)).length;
   if (
     preferredType === "rc" ||
     (!isMotorIns &&
-      (/REGISTRATION\s*CERT|REGN\.?\s*NUMBER|REG\s*NO|FORM-?23A?|CHAS+IS|ENGINE\.?\s*NO|PARIVAHAN|FUEL\s*TYPE/.test(
-        upper
-      ) ||
-        (regMatch && !/DRIVING/.test(upper))))
+      !isHealthTpa &&
+      !looksLikeFinancialOrBill &&
+      !looksLikeTollOrChallan &&
+      !/DRIVING/.test(upper) &&
+      (hasRcHeader || rcTechCueCount >= 2 || (regHasValidState && rcTechCueCount >= 1)))
   ) {
     const anyDateRe = /\b\d{2}[-/](?:[A-Za-z]{3}|\d{2})[-/]\d{4}\b/;
     const findDateAfter = (kw: RegExp): string => {
