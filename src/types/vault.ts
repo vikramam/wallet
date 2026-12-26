@@ -9,7 +9,37 @@ export type DocType =
   | "bank"
   | "other";
 
-export type DocCategory = "identity" | "vehicle" | "finance" | "bank" | "other";
+export type DocCategory =
+  | "identity"
+  | "vehicle"
+  | "finance"
+  | "bank"
+  | "certificate"
+  | "education"
+  | "other";
+
+export type CertSubCategory =
+  | "personal"
+  | "education"
+  | "employment"
+  | "property"
+  | "medical"
+  | "other";
+
+export type EducationLevel = "10th" | "12th" | "diploma" | "degree" | "masters";
+
+export interface EducationCourse {
+  id: string;
+  profileId: string;
+  level: EducationLevel;
+  name: string;
+  semesterCount: number;
+  includeCombined: boolean;
+  includeIndividualSems: boolean;
+  includeProvisional: boolean;
+  includeDegree: boolean;
+  createdAt: number;
+}
 
 export type ProfileRelation =
   | "Self"
@@ -55,6 +85,10 @@ export interface VaultDocument {
   hasBackImage: boolean;
   hasPdfAttachment?: boolean;
   linkedDocId?: string;
+  certCategory?: CertSubCategory;
+  courseId?: string;
+  courseName?: string;
+  slotKey?: string;
   ocrSource: "qr" | "ocr" | "pdf" | "manual";
   createdAt: number;
   updatedAt: number;

@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CertificateUploadModal,
+  type CertificateUploadPrefill,
+} from "@/components/CertificateUploadModal";
 import { OverviewBriefingOverlay } from "@/components/OverviewBriefingOverlay";
 import { signIn } from "next-auth/react";
 import {
@@ -116,6 +120,9 @@ export function VaultApp() {
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [swUpdateReady, setSwUpdateReady] = useState(false);
+  const [certModalOpen, setCertModalOpen] = useState(false);
+  const [certPrefill, setCertPrefill] =
+    useState<CertificateUploadPrefill | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
 
@@ -527,6 +534,7 @@ export function VaultApp() {
     const soon30Ms = now + 30 * 24 * 60 * 60 * 1000;
     let hasExpiring = false;
     for (const d of documents) {
+      if (d.category === "certificate" || d.category === "education") continue;
       if (!d.expiryDate) continue;
       const exp = parseExpiryDate(d.expiryDate);
       if (!exp) continue;
@@ -542,14 +550,17 @@ export function VaultApp() {
     const now = Date.now();
     const soon30Ms = now + 30 * 24 * 60 * 60 * 1000;
     const soon60Ms = now + 60 * 24 * 60 * 60 * 1000;
-    const within30 = documents.find((d) => {
+    const eligible = documents.filter(
+      (d) => d.category !== "certificate" && d.category !== "education"
+    );
+    const within30 = eligible.find((d) => {
       const exp = parseExpiryDate(d.expiryDate);
       return exp !== null && exp.getTime() >= now && exp.getTime() <= soon30Ms;
     });
     if (within30) return within30;
     return (
-      documents.find((d) => /due|exp/i.test(d.statusLabel)) ||
-      documents.find((d) => {
+      eligible.find((d) => /due|exp/i.test(d.statusLabel)) ||
+      eligible.find((d) => {
         if (!d.expiryDate) return false;
         const exp = parseExpiryDate(d.expiryDate);
         return exp !== null && exp.getTime() <= soon60Ms;
@@ -561,6 +572,9 @@ export function VaultApp() {
   const homeDocs = useMemo(() => {
     const q = homeSearchQuery.trim().toLowerCase();
     return documents.filter((d) => {
+      if (d.category === "certificate" || d.category === "education") {
+        return false;
+      }
       // Hide Insurance & PUC cards from the Home stack when already linked to an RC (unless searching)
       if (!q) {
         if (d.type === "insurance" && findLinkedRcForInsurance(d, documents)) {
@@ -1310,6 +1324,7 @@ export function VaultApp() {
       ) : activeTab === "vault" ? (
         /* SCREEN 2: VAULT (Categories Collection Carousel) */
         <VaultCategoriesView
+          vaultKey={vaultKey}
           documents={documents}
           profiles={profiles}
           activeProfileId={activeProfileId}
@@ -1318,6 +1333,11 @@ export function VaultApp() {
           onOpenDoc={(doc) => setSelectedDoc(doc)}
           onOpenFamilyManager={() => setActiveTab("profile")}
           onOpenScanner={() => setScannerOpen(true)}
+          onOpenCertUpload={(prefill) => {
+            setCertPrefill(prefill || null);
+            setCertModalOpen(true);
+          }}
+          onNotify={notify}
           onRegisterBackHandler={registerVaultBackHandler}
         />
       ) : activeTab === "profile" ? (
@@ -1506,6 +1526,10 @@ export function VaultApp() {
           nextOrderIndex={documents.length}
           existingDocuments={documents}
           onClose={() => setScannerOpen(false)}
+          onOpenCertificateModal={() => {
+            setCertPrefill(null);
+            setCertModalOpen(true);
+          }}
           onSave={async (doc, frontBlob, backBlob, isUpdate, pdfBlob) => {
             await saveDocument(vaultKey, doc, frontBlob, backBlob, pdfBlob);
             await refreshVault(vaultKey);
@@ -1514,6 +1538,28 @@ export function VaultApp() {
                 ? `Updated existing ${doc.title} locally`
                 : `Saved ${doc.title} locally`
             );
+          }}
+        />
+      )}
+
+      {certModalOpen && (
+        <CertificateUploadModal
+          profiles={profiles}
+          defaultProfileId={
+            activeProfileId !== "all"
+              ? activeProfileId
+              : profiles[0]?.id || "profile-self"
+          }
+          nextOrderIndex={documents.length}
+          prefill={certPrefill}
+          onClose={() => {
+            setCertModalOpen(false);
+            setCertPrefill(null);
+          }}
+          onSave={async (doc, frontBlob, backBlob, pdfBlob) => {
+            await saveDocument(vaultKey, doc, frontBlob, backBlob, pdfBlob);
+            await refreshVault(vaultKey);
+            notify(`Saved ${doc.title} locally`);
           }}
         />
       )}

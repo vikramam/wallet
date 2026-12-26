@@ -165,8 +165,11 @@ export function VaultOverview({
   }, [profiles]);
 
   const filteredDocs = useMemo(() => {
-    if (activeProfileId === "all") return documents;
-    return documents.filter((d) => d.profileId === activeProfileId);
+    const overviewEligible = documents.filter(
+      (d) => d.category !== "certificate" && d.category !== "education"
+    );
+    if (activeProfileId === "all") return overviewEligible;
+    return overviewEligible.filter((d) => d.profileId === activeProfileId);
   }, [documents, activeProfileId]);
 
   const stats = useMemo(() => {

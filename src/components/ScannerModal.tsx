@@ -39,6 +39,7 @@ interface ScannerModalProps {
   existingDocuments?: VaultDocument[];
   initialFile?: File | Blob | null;
   onClose: () => void;
+  onOpenCertificateModal?: () => void;
   onSave: (
     doc: VaultDocument,
     frontBlob: Blob | null,
@@ -107,6 +108,7 @@ export function ScannerModal({
   existingDocuments = [],
   initialFile = null,
   onClose,
+  onOpenCertificateModal,
   onSave,
 }: ScannerModalProps) {
   const [step, setStep] = useState<"quick" | "capture" | "manual-pick" | "review">("quick");
@@ -792,6 +794,37 @@ export function ScannerModal({
                   </button>
                 ))}
               </div>
+
+              {/* Certificate / Education Quick Entry */}
+              {onOpenCertificateModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenCertificateModal();
+                  }}
+                  className="tap-press w-full rounded-[20px] px-4 py-3 text-left flex items-center justify-between gap-3"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid rgba(16, 185, 129, 0.35)",
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-[#10B981]">
+                      Certificate or Paper Document
+                    </div>
+                    <div
+                      className="text-[11px] truncate mt-0.5"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Birth, Marriage, Markscards, Degree, Property, Medical
+                    </div>
+                  </div>
+                  <span className="text-xs font-bold text-[#10B981] shrink-0">
+                    Upload ›
+                  </span>
+                </button>
+              )}
 
               {/* 100% On-Device Privacy Trust Bar */}
               <div

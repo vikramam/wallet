@@ -5,6 +5,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  FileText,
   Maximize2,
   Pencil,
   Plus,
@@ -16,6 +17,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { ExtractedField, FamilyProfile, VaultDocument } from "@/types/vault";
+import { PdfViewerModal } from "@/components/PdfViewerModal";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
 import { deriveMaskedNumber, formatDocDisplayNumber } from "@/lib/doc-parsers";
 import { detectDateFieldMode, SmartDateInput } from "@/components/SmartDateInput";
@@ -117,6 +119,7 @@ export function DocumentDetailModal({
 
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
+  const [viewingPdfBlob, setViewingPdfBlob] = useState<Blob | null>(null);
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
   const [backUrl, setBackUrl] = useState<string | null>(null);
 
@@ -1420,8 +1423,7 @@ export function DocumentDetailModal({
                           onNotify("Original PDF not found on this device.");
                           return;
                         }
-                        const safeName = `${doc.title.replace(/[^a-z0-9]+/gi, "_")}.pdf`;
-                        await shareOrDownloadFile(pdfBlob, safeName, doc.title);
+                        setViewingPdfBlob(pdfBlob);
                       } catch {
                         onNotify("Could not open PDF attachment.");
                       }
@@ -1433,8 +1435,8 @@ export function DocumentDetailModal({
                       border: "1px solid var(--border-subtle)",
                     }}
                   >
-                    <Share2 className="w-3.5 h-3.5 text-[#326AFD]" />
-                    <span>View / Share Original Policy PDF</span>
+                    <FileText className="w-3.5 h-3.5 text-[#326AFD]" />
+                    <span>Open Original PDF</span>
                   </button>
                 )}
 
@@ -1986,6 +1988,17 @@ export function DocumentDetailModal({
             </div>
           </div>
         </div>
+      )}
+      {viewingPdfBlob && (
+        <PdfViewerModal
+          blob={viewingPdfBlob}
+          title={doc.title}
+          onClose={() => setViewingPdfBlob(null)}
+          onShare={async () => {
+            const safeName = `${doc.title.replace(/[^a-z0-9]+/gi, "_")}.pdf`;
+            await shareOrDownloadFile(viewingPdfBlob, safeName, doc.title);
+          }}
+        />
       )}
     </>
   );

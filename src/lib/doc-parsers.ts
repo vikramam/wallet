@@ -1603,12 +1603,25 @@ export function classifyAndExtractDocument(
         (!startDate || !endDate) &&
         /^(?:OWN\s*DAMAGE(?:\s*(?:EXPIRES?|VALIDITY|COVER|PERIOD))?|PERIOD\s*OF\s*INSURANCE\s*\(?\s*OWN(?:\s*DAMAGE)?|OWN\s*DAMAGE\s+FROM\b)/i.test(
           lines[i]
-        ) &&
-        !/(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i])
+        )
       ) {
-        const s1 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 1] || "") ? "" : lines[i + 1] || "";
-        const s2 = /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 2] || "") ? "" : lines[i + 2] || "";
-        const win = [lines[i], s1, s2, lines[i + 3] || ""].join(" ");
+        const odLine = lines[i].split(
+          /(?:PERIOD\s*OF\s*INSURANCE\s*\(?\s*LIABILITY|THIRD[\s-]*PARTY)/i
+        )[0];
+        const hasInlineTp = odLine.length < lines[i].length;
+        const s1 =
+          hasInlineTp || /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 1] || "")
+            ? ""
+            : lines[i + 1] || "";
+        const s2 =
+          hasInlineTp || /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 2] || "")
+            ? ""
+            : lines[i + 2] || "";
+        const s3 =
+          hasInlineTp || /(?:LIABILITY|THIRD[\s-]*PARTY)/i.test(lines[i + 3] || "")
+            ? ""
+            : lines[i + 3] || "";
+        const win = [odLine, s1, s2, s3].join(" ");
         const found = extractDatesFromText(win);
         if (found.length >= 2) {
           found.sort((a, b) => a.ts - b.ts);
