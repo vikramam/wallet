@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, LayoutGrid, List, Search } from "lucide-react";
+import { EducationPocketView } from "@/components/EducationPocketView";
+import type { CertificateUploadPrefill } from "@/components/CertificateUploadModal";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
 import { getCardStyle, isPucDoc, isVoterIdDoc } from "@/components/SpatialCardArt";
@@ -57,6 +59,10 @@ function getPassBg(bucketId: string): string {
       return "linear-gradient(145deg, #12382b 0%, #0b1f18 100%)";
     case "finance":
       return "linear-gradient(145deg, #2c1e4a 0%, #161026 100%)";
+    case "education":
+      return "linear-gradient(145deg, #13392e 0%, #0a1f19 100%)";
+    case "certificates":
+      return "linear-gradient(145deg, #2b2344 0%, #161226 100%)";
     default:
       return "linear-gradient(145deg, #103242 0%, #0a1b24 100%)";
   }
@@ -169,6 +175,7 @@ function getStatusBadge(doc: VaultDocument): {
 }
 
 interface VaultCategoriesViewProps {
+  vaultKey?: CryptoKey | null;
   documents: VaultDocument[];
   profiles: FamilyProfile[];
   activeProfileId: string;
@@ -177,6 +184,8 @@ interface VaultCategoriesViewProps {
   onOpenDoc: (doc: VaultDocument) => void;
   onOpenFamilyManager: () => void;
   onOpenScanner: () => void;
+  onOpenCertUpload?: (prefill?: CertificateUploadPrefill) => void;
+  onNotify?: (msg: string) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
@@ -217,6 +226,20 @@ const CATEGORY_BUCKETS: CategoryBucket[] = [
     dot: "#FDBA74",
     leatherBg: "linear-gradient(155deg, #734429 0%, #522E1A 100%)",
   },
+  {
+    id: "education",
+    title: "Education",
+    matchTypes: [],
+    dot: "#34D399",
+    leatherBg: "linear-gradient(155deg, #163C30 0%, #0D261E 100%)",
+  },
+  {
+    id: "certificates",
+    title: "Certificates & Docs",
+    matchTypes: [],
+    dot: "#C4B5FD",
+    leatherBg: "linear-gradient(155deg, #32284D 0%, #1E1830 100%)",
+  },
 ];
 
 function bundleVehicleDocs(
@@ -251,18 +274,30 @@ function bundleVehicleDocs(
 }
 
 function docMatchesBucket(bucket: CategoryBucket, doc: VaultDocument): boolean {
+  if (bucket.id === "education") return doc.category === "education";
+  if (bucket.id === "certificates") return doc.category === "certificate";
   if (bucket.id === "vehicles" && doc.category === "vehicle") return true;
-  if (bucket.id === "identity" && doc.category === "vehicle") return false;
+  if (
+    bucket.id === "identity" &&
+    (doc.category === "vehicle" ||
+      doc.category === "education" ||
+      doc.category === "certificate")
+  ) {
+    return false;
+  }
   return bucket.matchTypes.includes(doc.type);
 }
 
 export function VaultCategoriesView({
+  vaultKey = null,
   documents,
   profiles,
   revealIds,
   onSelectProfile,
   onOpenDoc,
   onOpenScanner,
+  onOpenCertUpload,
+  onNotify,
   onRegisterBackHandler,
 }: VaultCategoriesViewProps) {
   const defaultMineId = useMemo(
@@ -842,7 +877,16 @@ export function VaultCategoriesView({
             </button>
           </div>
 
-          {filteredDocs.length === 0 ? (
+          {selectedBucket.id === "education" ? (
+            <EducationPocketView
+              vaultKey={vaultKey}
+              profileId={effectiveProfileId}
+              documents={profileFilteredDocs}
+              onOpenDoc={onOpenDoc}
+              onOpenCertUpload={(prefill) => onOpenCertUpload?.(prefill)}
+              onNotify={(msg) => onNotify?.(msg)}
+            />
+          ) : filteredDocs.length === 0 ? (
             <div
               className="rounded-[22px] overflow-hidden p-6 text-center space-y-3"
               style={{
