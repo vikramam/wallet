@@ -1,9 +1,7 @@
 "use client";
 
-import { Capacitor } from "@capacitor/core";
-import { Directory, Filesystem } from "@capacitor/filesystem";
-import { Share } from "@capacitor/share";
 import { PDFDocument } from "pdf-lib";
+import { shareOrDownloadFile } from "@/lib/pdf-share";
 import { loadDocumentImage } from "@/lib/vault-db";
 import type { VaultDocument } from "@/types/vault";
 
@@ -105,56 +103,10 @@ export async function mergeDocumentsToPdf(
   };
 }
 
-function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
 export async function shareMergedPdf(
   blob: Blob,
   filename: string
 ): Promise<"shared" | "downloaded"> {
   const safeName = filename.endsWith(".pdf") ? filename : `${filename}.pdf`;
-
-  if (Capacitor.isNativePlatform()) {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const base64 = uint8ToBase64(bytes);
-    const written = await Filesystem.writeFile({
-      path: safeName,
-      data: base64,
-      directory: Directory.Cache,
-    });
-    await Share.share({
-      title: safeName,
-      files: [written.uri],
-    });
-    return "shared";
-  }
-
-  const file = new File([blob], safeName, { type: "application/pdf" });
-  if (
-    typeof navigator !== "undefined" &&
-    navigator.share &&
-    navigator.canShare?.({ files: [file] })
-  ) {
-    await navigator.share({
-      title: safeName,
-      files: [file],
-    });
-    return "shared";
-  }
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = safeName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return "downloaded";
+  return shareOrDownloadFile(blob, safeName, safeName);
 }
