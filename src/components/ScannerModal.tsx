@@ -2373,16 +2373,15 @@ export function ScannerModal({
                                   ? " *"
                                   : ""}
                               </label>
-                              {(isCardField && field.key === "cvv") ||
+                              {draft.ocrSource === "manual" ||
+                              (isCardField && field.key === "cvv") ||
                               (isAadhaarField && field.key === "address") ||
                               (isPassportField && field.key === "issue_date") ||
                               (isDlField && field.key === "blood_group") ||
                               (isRcField &&
                                 (field.key === "reg_date" ||
                                   field.key === "chassis" ||
-                                  field.key === "engine")) ||
-                              ((isInsuranceField || isPucField) &&
-                                draft.ocrSource === "manual") ? null : field.confidence ? (
+                                  field.key === "engine")) ? null : field.confidence ? (
                                 <span
                                   className={`text-xs font-medium ${
                                     field.confidence === "review"
