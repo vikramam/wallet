@@ -1616,7 +1616,11 @@ export function VaultApp() {
           defaultProfileId={
             activeProfileId !== "all"
               ? activeProfileId
-              : profiles[0]?.id || "profile-self"
+              : profiles.find(
+                  (p) => p.relation === "Self" || p.id === "profile-self"
+                )?.id ||
+                profiles[0]?.id ||
+                "profile-self"
           }
           nextOrderIndex={documents.length}
           existingDocuments={documents}
@@ -1648,7 +1652,11 @@ export function VaultApp() {
           defaultProfileId={
             activeProfileId !== "all"
               ? activeProfileId
-              : profiles[0]?.id || "profile-self"
+              : profiles.find(
+                  (p) => p.relation === "Self" || p.id === "profile-self"
+                )?.id ||
+                profiles[0]?.id ||
+                "profile-self"
           }
           nextOrderIndex={documents.length}
           prefill={certPrefill}

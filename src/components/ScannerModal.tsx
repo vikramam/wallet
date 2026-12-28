@@ -116,6 +116,16 @@ export function ScannerModal({
   const [step, setStep] = useState<"quick" | "capture" | "manual-pick" | "review">("quick");
   const [preferredType, setPreferredType] = useState<DocType | undefined>(undefined);
   const [preferredPreset, setPreferredPreset] = useState<"puc" | undefined>(undefined);
+  const orderedProfiles = useMemo(() => {
+    const isSelf = (p: FamilyProfile) =>
+      p.relation === "Self" || p.id === "profile-self";
+    return [...profiles].sort((a, b) => {
+      const aSelf = isSelf(a) ? 0 : 1;
+      const bSelf = isSelf(b) ? 0 : 1;
+      return aSelf - bSelf;
+    });
+  }, [profiles]);
+
   const [typeSwitcherOpen, setTypeSwitcherOpen] = useState(false);
   const [profileId, setProfileId] = useState<string>(defaultProfileId);
 
@@ -1518,32 +1528,55 @@ export function ScannerModal({
                 </div>
 
                 {/* Profile Assign */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                    Assign to Family Member / Asset
+                <div className="space-y-2">
+                  <label
+                    className="text-[11px] font-bold uppercase tracking-wider block"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Belongs to
                   </label>
-                  <div className="flex flex-wrap items-center gap-1.5 pb-1">
-                    {profiles.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setProfileId(p.id)}
-                        className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
-                        style={
-                          profileId === p.id
-                            ? {
-                                backgroundColor: "var(--accent-fab-bg)",
-                                color: "var(--accent-fab-icon)",
-                              }
-                            : {
-                                backgroundColor: "var(--bg-card)",
-                                color: "var(--text-primary)",
-                              }
-                        }
-                      >
-                        {p.name}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2 pb-1">
+                    {orderedProfiles.map((p, idx) => {
+                      const active = profileId === p.id;
+                      const fallbackColors = [
+                        "#10B981",
+                        "#EC4899",
+                        "#3B82F6",
+                        "#F59E0B",
+                        "#8B5CF6",
+                      ];
+                      const avatarBg =
+                        p.color || fallbackColors[idx % fallbackColors.length];
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setProfileId(p.id)}
+                          className="tap-press inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--accent-fab-bg)",
+                                  color: "var(--accent-fab-icon)",
+                                  border: "1px solid transparent",
+                                }
+                              : {
+                                  backgroundColor: "var(--bg-card)",
+                                  color: "var(--text-primary)",
+                                  border: "1px solid var(--border-subtle)",
+                                }
+                          }
+                        >
+                          <span
+                            className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                            style={{ backgroundColor: avatarBg }}
+                          >
+                            {p.name.trim().charAt(0).toUpperCase() || "?"}
+                          </span>
+                          <span>{p.name}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
