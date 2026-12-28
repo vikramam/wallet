@@ -1017,7 +1017,7 @@ export function ScannerModal({
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4">
+        <div className="p-5 overflow-y-auto overflow-x-hidden space-y-4">
           {step === "quick" ? (
             <>
               {/* Asymmetric Bento Grid (Option A) */}

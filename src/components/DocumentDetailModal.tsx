@@ -488,7 +488,7 @@ export function DocumentDetailModal({
           {editing ? (
             /* INLINE EDIT MODE */
             <form onSubmit={handleSaveEdit} className="flex-1 flex flex-col overflow-hidden">
-              <div className="p-5 overflow-y-auto space-y-3.5">
+              <div className="p-5 overflow-y-auto overflow-x-hidden space-y-3.5">
                 {profiles.length > 1 && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold block" style={{ color: "var(--text-secondary)" }}>
@@ -962,7 +962,7 @@ export function DocumentDetailModal({
           ) : (
             /* VIEW MODE */
             <>
-              <div className="p-5 overflow-y-auto space-y-4">
+              <div className="p-5 overflow-y-auto overflow-x-hidden space-y-4">
                 {/* Card Hero */}
                 <div className="flex justify-center">
                   <div
