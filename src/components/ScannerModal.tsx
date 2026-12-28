@@ -15,10 +15,18 @@ import {
 } from "lucide-react";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import {
+  AADHAAR_GENDER_OPTIONS,
   classifyAndExtractDocument,
   deriveMaskedNumber,
   detectCardNetwork,
+  DL_BLOOD_GROUP_OPTIONS,
+  DL_COV_OPTIONS,
   formatDocDisplayNumber,
+  INSURANCE_COVERAGE_OPTIONS,
+  normalizeBloodGroup,
+  normalizeCoverageType,
+  normalizeGender,
+  parseDlCovTokens,
   type ParsedDocumentDraft,
 } from "@/lib/doc-parsers";
 import {
@@ -2388,11 +2396,8 @@ export function ScannerModal({
                             </div>
                             {isDlField && field.key === "cov" ? (
                               <div className="flex flex-wrap gap-1.5">
-                                {["MCWG", "MCWOG", "LMV", "TRANS", "3W-NT"].map((covOpt) => {
-                                  const selectedList = field.value
-                                    .split(/[/,]/)
-                                    .map((s) => s.trim().toUpperCase())
-                                    .filter(Boolean);
+                                {DL_COV_OPTIONS.map((covOpt) => {
+                                  const selectedList = parseDlCovTokens(field.value);
                                   const active = selectedList.includes(covOpt);
                                   return (
                                     <button
@@ -2433,10 +2438,10 @@ export function ScannerModal({
                               </div>
                             ) : isDlField && field.key === "blood_group" ? (
                               <div className="flex flex-wrap gap-1.5">
-                                {["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"].map(
+                                {DL_BLOOD_GROUP_OPTIONS.map(
                                   (bgOpt) => {
                                     const active =
-                                      field.value.trim().toUpperCase() === bgOpt;
+                                      normalizeBloodGroup(field.value) === bgOpt;
                                     return (
                                       <button
                                         key={bgOpt}
@@ -2469,9 +2474,9 @@ export function ScannerModal({
                               </div>
                             ) : isAadhaarField && field.key === "gender" ? (
                               <div className="grid grid-cols-3 gap-2">
-                                {["Male", "Female", "Other"].map((gOpt) => {
+                                {AADHAAR_GENDER_OPTIONS.map((gOpt) => {
                                   const active =
-                                    field.value.toLowerCase() === gOpt.toLowerCase();
+                                    normalizeGender(field.value).toLowerCase() === gOpt.toLowerCase();
                                   return (
                                     <button
                                       key={gOpt}
@@ -2520,10 +2525,10 @@ export function ScannerModal({
                               />
                             ) : isInsuranceField && field.key === "coverage_type" ? (
                               <div className="flex flex-wrap gap-1.5">
-                                {["Comprehensive", "Third Party", "Own Damage"].map(
+                                {INSURANCE_COVERAGE_OPTIONS.map(
                                   (covOpt) => {
                                     const active =
-                                      field.value.toLowerCase() === covOpt.toLowerCase();
+                                      normalizeCoverageType(field.value).toLowerCase() === covOpt.toLowerCase();
                                     return (
                                       <button
                                         key={covOpt}

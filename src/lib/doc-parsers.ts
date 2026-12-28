@@ -1866,3 +1866,62 @@ export function classifyAndExtractDocument(
     ],
   };
 }
+
+export const DL_COV_OPTIONS = ["MCWG", "MCWOG", "LMV", "TRANS", "3W-NT"] as const;
+export const DL_BLOOD_GROUP_OPTIONS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"] as const;
+export const AADHAAR_GENDER_OPTIONS = ["Male", "Female", "Other"] as const;
+export const INSURANCE_COVERAGE_OPTIONS = ["Comprehensive", "Third Party", "Own Damage"] as const;
+
+/** Parse DL Vehicle Class strings (including OCR variants like "LMV-NT", "M/CYCL.WG", "MCWG LMV") into chip options. */
+export function parseDlCovTokens(raw: string): string[] {
+  const upper = raw.toUpperCase().replace(/\./g, "");
+  if (!upper.trim()) return [];
+  const tokens = upper.split(/[\s/,;&+]+/).filter(Boolean);
+  const matched: string[] = [];
+  const add = (opt: string) => {
+    if (!matched.includes(opt)) matched.push(opt);
+  };
+  for (const tok of tokens) {
+    if (tok === "MCWG" || tok === "MCYCLWG" || tok === "MCWGV") add("MCWG");
+    else if (tok === "MCWOG" || tok === "MCYCLWOG") add("MCWOG");
+    else if (tok === "LMV" || tok.startsWith("LMV-")) add("LMV");
+    else if (tok === "TRANS" || tok === "TRANSPORT" || tok === "HTV" || tok === "HGV" || tok === "HMV") add("TRANS");
+    else if (tok === "3W-NT" || tok === "3WNT" || tok === "3W") add("3W-NT");
+  }
+  return matched;
+}
+
+/** Normalize blood group variants like "O +ve" or "O Positive" to standard chip values ("O+"). */
+export function normalizeBloodGroup(raw: string): string {
+  const s = raw
+    .toUpperCase()
+    .replace(/\bPOSITIVE\b|\+?VE\b/g, "+")
+    .replace(/\bNEGATIVE\b|-?VE\b/g, "-")
+    .replace(/\s+/g, "");
+  return (DL_BLOOD_GROUP_OPTIONS as readonly string[]).includes(s) ? s : raw.trim().toUpperCase();
+}
+
+/** Normalize gender variants like "M" / "F" / "Transgender" to chip values. */
+export function normalizeGender(raw: string): string {
+  const s = raw.trim().toUpperCase();
+  if (s === "M" || s === "MALE") return "Male";
+  if (s === "F" || s === "FEMALE") return "Female";
+  if (s === "T" || s === "OTHER" || s === "TRANSGENDER") return "Other";
+  return raw.trim();
+}
+
+/** Normalize motor insurance coverage strings (e.g. "Comprehensive + TP", "TP Only") to chip values. */
+export function normalizeCoverageType(raw: string): string {
+  const u = raw.trim().toUpperCase();
+  if (!u) return "";
+  if (/OWN\s*DAMAGE|\bOD\s*ONLY\b/.test(u) && !/TP|THIRD|COMPREHENSIVE|BUNDLED/.test(u)) {
+    return "Own Damage";
+  }
+  if (/THIRD\s*PARTY|\bTP\b/.test(u) && !/COMPREHENSIVE|PACKAGE|BUNDLED|\bOD\b|1\s*\+\s*5/.test(u)) {
+    return "Third Party";
+  }
+  if (/COMPREHENSIVE|PACKAGE|BUNDLED|OD\s*\+\s*TP|1\s*\+\s*5/.test(u)) {
+    return "Comprehensive";
+  }
+  return raw.trim();
+}

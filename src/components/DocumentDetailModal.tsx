@@ -19,7 +19,18 @@ import {
 import type { ExtractedField, FamilyProfile, VaultDocument } from "@/types/vault";
 import { PdfViewerModal } from "@/components/PdfViewerModal";
 import { SpatialCardArt } from "@/components/SpatialCardArt";
-import { deriveMaskedNumber, formatDocDisplayNumber } from "@/lib/doc-parsers";
+import {
+  AADHAAR_GENDER_OPTIONS,
+  deriveMaskedNumber,
+  DL_BLOOD_GROUP_OPTIONS,
+  DL_COV_OPTIONS,
+  formatDocDisplayNumber,
+  INSURANCE_COVERAGE_OPTIONS,
+  normalizeBloodGroup,
+  normalizeCoverageType,
+  normalizeGender,
+  parseDlCovTokens,
+} from "@/lib/doc-parsers";
 import { detectDateFieldMode, SmartDateInput } from "@/components/SmartDateInput";
 import { compressImageForVault } from "@/lib/image-preprocess";
 import { buildSafeSharePdf, shareOrDownloadFile } from "@/lib/pdf-share";
@@ -770,7 +781,126 @@ export function DocumentDetailModal({
                             setEditExpiry(val);
                           }
                         };
-                        return dateMode ? (
+                        return doc.type === "dl" && field.key === "cov" ? (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {DL_COV_OPTIONS.map((covOpt) => {
+                              const selectedList = parseDlCovTokens(field.value);
+                              const active = selectedList.includes(covOpt);
+                              return (
+                                <button
+                                  key={covOpt}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextList = active
+                                      ? selectedList.filter((s) => s !== covOpt)
+                                      : [...selectedList, covOpt];
+                                    const joined = nextList.join(" / ");
+                                    handleFieldChange(joined);
+                                    setEditBadge(joined || "DL");
+                                  }}
+                                  className="tap-press px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                  style={
+                                    active
+                                      ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                                      : {
+                                          backgroundColor: "var(--bg-sheet)",
+                                          color: "var(--text-primary)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }
+                                  }
+                                >
+                                  {covOpt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : doc.type === "dl" && field.key === "blood_group" ? (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {DL_BLOOD_GROUP_OPTIONS.map((bgOpt) => {
+                              const active =
+                                normalizeBloodGroup(field.value) === bgOpt;
+                              return (
+                                <button
+                                  key={bgOpt}
+                                  type="button"
+                                  onClick={() =>
+                                    handleFieldChange(active ? "" : bgOpt)
+                                  }
+                                  className="tap-press px-2.5 py-1.5 rounded-xl text-xs font-bold transition"
+                                  style={
+                                    active
+                                      ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                                      : {
+                                          backgroundColor: "var(--bg-sheet)",
+                                          color: "var(--text-primary)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }
+                                  }
+                                >
+                                  {bgOpt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : doc.type === "aadhaar" && field.key === "gender" ? (
+                          <div className="grid grid-cols-3 gap-2 pt-0.5">
+                            {AADHAAR_GENDER_OPTIONS.map((gOpt) => {
+                              const active =
+                                normalizeGender(field.value).toLowerCase() ===
+                                gOpt.toLowerCase();
+                              return (
+                                <button
+                                  key={gOpt}
+                                  type="button"
+                                  onClick={() => handleFieldChange(gOpt)}
+                                  className="tap-press py-2 rounded-xl text-xs font-bold transition"
+                                  style={
+                                    active
+                                      ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                                      : {
+                                          backgroundColor: "var(--bg-sheet)",
+                                          color: "var(--text-primary)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }
+                                  }
+                                >
+                                  {gOpt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : doc.type === "insurance" &&
+                          field.key === "coverage_type" ? (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {INSURANCE_COVERAGE_OPTIONS.map((covOpt) => {
+                              const active =
+                                normalizeCoverageType(field.value).toLowerCase() ===
+                                covOpt.toLowerCase();
+                              return (
+                                <button
+                                  key={covOpt}
+                                  type="button"
+                                  onClick={() => {
+                                    handleFieldChange(covOpt);
+                                    setEditBadge(covOpt);
+                                  }}
+                                  className="tap-press px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                  style={
+                                    active
+                                      ? { backgroundColor: "#059669", color: "#FFFFFF" }
+                                      : {
+                                          backgroundColor: "var(--bg-sheet)",
+                                          color: "var(--text-primary)",
+                                          border: "1px solid var(--border-subtle)",
+                                        }
+                                  }
+                                >
+                                  {covOpt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : dateMode ? (
                           <SmartDateInput
                             mode={dateMode}
                             value={field.value}
