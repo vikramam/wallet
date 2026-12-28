@@ -17,6 +17,7 @@ import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import {
   classifyAndExtractDocument,
   deriveMaskedNumber,
+  detectCardNetwork,
   formatDocDisplayNumber,
   type ParsedDocumentDraft,
 } from "@/lib/doc-parsers";
@@ -562,14 +563,307 @@ export function ScannerModal({
     e.preventDefault();
     if (!draft) return;
 
-    if (draft.type !== "bank" && !frontBlob && !matchingExistingDoc?.hasFrontImage) {
+    const allowWithoutFrontImage =
+      draft.type === "bank" ||
+      (draft.type === "card" && draft.ocrSource === "manual");
+    if (!allowWithoutFrontImage && !frontBlob && !matchingExistingDoc?.hasFrontImage) {
       setScanError("Please add a Front Image.");
       return;
+    }
+
+    if (draft.type === "card") {
+      const cardDigits = (
+        draft.fields.find((f) => f.key === "card_no")?.value ||
+        draft.primaryNumber ||
+        ""
+      ).replace(/\D/g, "");
+      const expiryVal = (
+        draft.fields.find((f) => f.key === "expiry")?.value ||
+        draft.expiryDate ||
+        ""
+      ).trim();
+      const networkVal = (
+        draft.fields.find((f) => f.key === "network")?.value || ""
+      ).trim();
+
+      if (!draft.title.trim()) {
+        setScanError("Please enter a Title (e.g. Axis Flipkart Credit Card).");
+        return;
+      }
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter the Holder Name as on the card.");
+        return;
+      }
+      if (cardDigits.length < 13 || cardDigits.length > 16) {
+        setScanError("Please enter a valid Card Number (13–16 digits).");
+        return;
+      }
+      if (!expiryVal) {
+        setScanError("Please enter the Card Expiry (MM/YY).");
+        return;
+      }
+      if (!networkVal) {
+        setScanError("Please enter the Card Network (e.g. Visa, RuPay).");
+        return;
+      }
+    }
+
+    if (draft.type === "aadhaar") {
+      const uidDigits = (
+        draft.fields.find((f) => f.key === "aadhaar_no")?.value ||
+        draft.primaryNumber ||
+        ""
+      ).replace(/\D/g, "");
+      const dobVal = (
+        draft.fields.find((f) => f.key === "dob")?.value || ""
+      ).trim();
+      const genderVal = (
+        draft.fields.find((f) => f.key === "gender")?.value || ""
+      ).trim();
+
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter Holder Name as on Aadhaar.");
+        return;
+      }
+      if (uidDigits.length !== 12 && !/XXXX/i.test(draft.primaryNumber)) {
+        setScanError("Please enter a valid 12-digit Aadhaar Number.");
+        return;
+      }
+      if (!dobVal) {
+        setScanError("Please enter Date of Birth (DOB).");
+        return;
+      }
+      if (!genderVal) {
+        setScanError("Please select Gender.");
+        return;
+      }
+    }
+
+    if (draft.type === "pan") {
+      const panVal = (
+        draft.fields.find((f) => f.key === "pan_no")?.value ||
+        draft.primaryNumber ||
+        ""
+      )
+        .trim()
+        .toUpperCase();
+      const fatherVal = (
+        draft.fields.find((f) => f.key === "father_name")?.value || ""
+      ).trim();
+      const dobVal = (
+        draft.fields.find((f) => f.key === "dob")?.value || ""
+      ).trim();
+
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter Holder Name as on PAN.");
+        return;
+      }
+      if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panVal)) {
+        setScanError("Please enter a valid 10-character PAN (e.g. ABCDE1234F).");
+        return;
+      }
+      if (!fatherVal) {
+        setScanError("Please enter Father's Name.");
+        return;
+      }
+      if (!dobVal) {
+        setScanError("Please enter Date of Birth.");
+        return;
+      }
+    }
+
+    if (draft.type === "passport") {
+      const ppVal = (
+        draft.fields.find((f) => f.key === "passport_no")?.value ||
+        draft.primaryNumber ||
+        ""
+      )
+        .trim()
+        .toUpperCase();
+      const dobVal = (
+        draft.fields.find((f) => f.key === "dob")?.value || ""
+      ).trim();
+      const expVal = (
+        draft.fields.find((f) => f.key === "expiry")?.value ||
+        draft.expiryDate ||
+        ""
+      ).trim();
+      const natVal = (
+        draft.fields.find((f) => f.key === "nationality")?.value || ""
+      ).trim();
+
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter Holder Name as on Passport.");
+        return;
+      }
+      if (!/^([A-Z]{2}\d{6}|[A-Z][1-9]\d{6})$/.test(ppVal)) {
+        setScanError("Please enter a valid 8-character Passport Number (e.g. Z1234567).");
+        return;
+      }
+      if (!dobVal) {
+        setScanError("Please enter Date of Birth.");
+        return;
+      }
+      if (!expVal) {
+        setScanError("Please enter Date of Expiry.");
+        return;
+      }
+      if (!natVal) {
+        setScanError("Please enter Nationality.");
+        return;
+      }
+    }
+
+    if (draft.type === "dl") {
+      const dlVal = (
+        draft.fields.find((f) => f.key === "dl_no")?.value ||
+        draft.primaryNumber ||
+        ""
+      ).trim();
+      const validTillVal = (
+        draft.fields.find((f) => f.key === "valid_till")?.value ||
+        draft.expiryDate ||
+        ""
+      ).trim();
+      const covVal = (
+        draft.fields.find((f) => f.key === "cov")?.value || ""
+      ).trim();
+
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter Holder Name as on Driving Licence.");
+        return;
+      }
+      if (!dlVal || dlVal.length < 5) {
+        setScanError("Please enter a valid DL Number.");
+        return;
+      }
+      if (!validTillVal) {
+        setScanError("Please enter Valid Till date.");
+        return;
+      }
+      if (!covVal) {
+        setScanError("Please select at least one Vehicle Class.");
+        return;
+      }
+    }
+
+    if (draft.type === "rc") {
+      const regVal = (
+        draft.fields.find((f) => f.key === "reg_no")?.value ||
+        draft.primaryNumber ||
+        ""
+      ).trim();
+      const validUptoVal = (
+        draft.fields.find((f) => f.key === "valid_upto")?.value ||
+        draft.expiryDate ||
+        ""
+      ).trim();
+
+      if (!draft.title.trim()) {
+        setScanError("Please enter Vehicle / Model Name.");
+        return;
+      }
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter Owner Name as on RC.");
+        return;
+      }
+      if (regVal.replace(/\s+/g, "").length < 6) {
+        setScanError("Please enter a valid Registration Number (e.g. KA 05 MM 4262).");
+        return;
+      }
+      if (!validUptoVal) {
+        setScanError("Please enter Validity date.");
+        return;
+      }
+    }
+
+    if (draft.type === "insurance") {
+      const policyVal = (
+        draft.fields.find((f) => f.key === "policy_no")?.value ||
+        draft.primaryNumber ||
+        ""
+      ).trim();
+      const endDateVal = (
+        draft.fields.find((f) => f.key === "end_date")?.value ||
+        draft.expiryDate ||
+        ""
+      ).trim();
+      const vehVal = (
+        draft.fields.find((f) => f.key === "vehicle_number")?.value || ""
+      ).trim();
+      const insurerVal = (
+        draft.fields.find((f) => f.key === "insurer")?.value || ""
+      ).trim();
+
+      if (!draft.title.trim()) {
+        setScanError("Please enter a Title (e.g. Swift Insurance / Tata AIG).");
+        return;
+      }
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter the Policy Holder Name.");
+        return;
+      }
+      if (policyVal.length < 5) {
+        setScanError("Please enter a valid Policy Number.");
+        return;
+      }
+      if (!endDateVal) {
+        setScanError("Please enter the Policy End Date.");
+        return;
+      }
+      if (vehVal.replace(/\s+/g, "").length < 6) {
+        setScanError("Please enter a valid Vehicle Number (e.g. KA 05 MM 4262).");
+        return;
+      }
+      if (!insurerVal) {
+        setScanError("Please enter the Insurer name.");
+        return;
+      }
+    }
+
+    if (isPucDraft) {
+      const regVal = (
+        draft.fields.find((f) => f.key === "reg_no")?.value || ""
+      ).trim();
+      const validUptoVal = (
+        draft.fields.find((f) => f.key === "valid_upto")?.value ||
+        draft.expiryDate ||
+        ""
+      ).trim();
+
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter Owner Name.");
+        return;
+      }
+      if (regVal.replace(/\s+/g, "").length < 6) {
+        setScanError("Please enter a valid Vehicle Reg No (e.g. KA 05 MM 4262).");
+        return;
+      }
+      if (!validUptoVal) {
+        setScanError("Please enter Valid Upto date.");
+        return;
+      }
     }
 
     if (draft.type === "bank") {
       const cleanAcc = draft.primaryNumber.replace(/\s+/g, "");
       const cleanConfirm = confirmAccountNumber.replace(/\s+/g, "");
+      const bankNameVal = (
+        draft.fields.find((f) => f.key === "bank_name")?.value || ""
+      ).trim();
+      const ifscVal = (
+        draft.fields.find((f) => f.key === "ifsc")?.value || ""
+      )
+        .trim()
+        .toUpperCase();
+      if (!bankNameVal && !ifscVal) {
+        setScanError("Please enter the Bank Name.");
+        return;
+      }
+      if (!draft.holderName.trim()) {
+        setScanError("Please enter the Account Holder Name.");
+        return;
+      }
       if (!cleanAcc) {
         setScanError("Please enter the Account Number.");
         return;
@@ -578,8 +872,8 @@ export function ScannerModal({
         setScanError("Account Number and Confirm Account Number must match.");
         return;
       }
-      if (!draft.holderName.trim()) {
-        setScanError("Please enter the Account Holder Name.");
+      if (ifscVal && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscVal)) {
+        setScanError("Please enter a valid 11-character IFSC Code (e.g. HDFC0001234).");
         return;
       }
     }
@@ -690,7 +984,15 @@ export function ScannerModal({
                   : step === "capture"
                   ? "Scan Document Locally"
                   : draft?.ocrSource === "manual"
-                  ? `Enter ${draft.title}`
+                  ? draft.type === "card"
+                    ? "Enter Debit / Credit Card"
+                    : draft.type === "rc"
+                      ? "Enter Vehicle RC"
+                      : draft.type === "insurance"
+                        ? "Enter Insurance"
+                        : draft.title
+                          ? `Enter ${draft.title}`
+                          : "Enter Document Details"
                   : "Verify Extracted Data"}
               </h2>
               <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
@@ -1429,6 +1731,7 @@ export function ScannerModal({
                     border: "1px solid var(--border-subtle)",
                   }}
                 >
+                  {!(draft.ocrSource === "manual" && !originalFrontBlob) && (
                   <div
                     className="rounded-2xl p-3 space-y-2.5"
                     style={{
@@ -1472,6 +1775,7 @@ export function ScannerModal({
                       )}
                     </div>
                   </div>
+                  )}
 
                   {draft.type === "bank" ? (
                     (() => {
@@ -1524,7 +1828,7 @@ export function ScannerModal({
                           <div className="grid grid-cols-2 gap-2.5">
                             <div>
                               <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
-                                Bank Name
+                                Bank Name *
                               </label>
                               <input
                                 type="text"
@@ -1566,10 +1870,13 @@ export function ScannerModal({
                               type="text"
                               required
                               inputMode="numeric"
+                              maxLength={20}
                               placeholder="Enter account number"
                               value={draft.primaryNumber}
                               onChange={(e) => {
-                                const clean = e.target.value.replace(/[^0-9A-Za-z]/g, "");
+                                const clean = e.target.value
+                                  .replace(/[^0-9A-Za-z]/g, "")
+                                  .slice(0, 20);
                                 const nextFields = draft.fields.map((f) =>
                                   f.key === "account_no"
                                     ? {
@@ -1613,11 +1920,14 @@ export function ScannerModal({
                               type="text"
                               required
                               inputMode="numeric"
+                              maxLength={20}
                               placeholder="Re-enter account number"
                               value={confirmAccountNumber}
                               onChange={(e) =>
                                 setConfirmAccountNumber(
-                                  e.target.value.replace(/[^0-9A-Za-z]/g, "")
+                                  e.target.value
+                                    .replace(/[^0-9A-Za-z]/g, "")
+                                    .slice(0, 20)
                                 )
                               }
                               className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold tracking-wider focus:outline-none"
@@ -1706,7 +2016,7 @@ export function ScannerModal({
                     })()
                   ) : (
                     <>
-                      {draft.type === "insurance" && (() => {
+                      {(draft.type === "insurance" || isPucDraft) && (() => {
                         const rcDocs = existingDocuments.filter((d) => d.type === "rc");
                         if (rcDocs.length === 0) return null;
                         const selectedRc = rcDocs.find((r) => r.id === linkedRcId);
@@ -1725,7 +2035,7 @@ export function ScannerModal({
                             <div className="text-xs font-bold">
                               {selectedRc
                                 ? `Linked to ${selectedRc.title} (${selectedRc.primaryNumber})`
-                                : "Link to Existing Vehicle RC (Optional)"}
+                                : "Link to Existing Vehicle RC"}
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                               {rcDocs.map((rc) => {
@@ -1735,8 +2045,43 @@ export function ScannerModal({
                                     key={rc.id}
                                     type="button"
                                     onClick={() => {
-                                      setLinkedRcId(active ? "" : rc.id);
-                                      if (!active) setProfileId(rc.profileId);
+                                      const nextId = active ? "" : rc.id;
+                                      setLinkedRcId(nextId);
+                                      if (!active) {
+                                        setProfileId(rc.profileId);
+                                        const targetKey = isPucDraft
+                                          ? "reg_no"
+                                          : "vehicle_number";
+                                        const hasVeh = draft.fields.some(
+                                          (f) => f.key === targetKey && f.value.trim()
+                                        );
+                                        if (!hasVeh && rc.primaryNumber) {
+                                          const nextFields = draft.fields.map((f) =>
+                                            f.key === targetKey
+                                              ? {
+                                                  ...f,
+                                                  value: rc.primaryNumber,
+                                                  confidence: "checksum_ok" as const,
+                                                }
+                                              : f
+                                          );
+                                          const certVal =
+                                            nextFields.find((f) => f.key === "cert_no")
+                                              ?.value || "";
+                                          setDraft({
+                                            ...draft,
+                                            ...(isPucDraft
+                                              ? {
+                                                  primaryNumber:
+                                                    certVal || rc.primaryNumber,
+                                                  maskedNumber:
+                                                    rc.primaryNumber || certVal || "PUC",
+                                                }
+                                              : {}),
+                                            fields: nextFields,
+                                          });
+                                        }
+                                      }
                                     }}
                                     className="px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
                                     style={
@@ -1760,15 +2105,35 @@ export function ScannerModal({
                       <div className="space-y-3">
                         <div>
                           <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
-                            {draft.type === "rc" ? "Vehicle / Model Name" : "Title"}
+                            {draft.type === "rc"
+                              ? "Vehicle / Model Name *"
+                              : draft.type === "card" || draft.type === "insurance"
+                                ? "Title *"
+                                : "Title"}
                           </label>
                           <input
                             type="text"
+                            disabled={
+                              draft.type === "aadhaar" ||
+                              draft.type === "pan" ||
+                              draft.type === "passport" ||
+                              draft.type === "dl" ||
+                              isPucDraft
+                            }
+                            placeholder={
+                              draft.type === "card"
+                                ? "Axis Flipkart Credit Card"
+                                : draft.type === "rc"
+                                  ? "e.g. Maruti Swift / Honda Activa"
+                                  : draft.type === "insurance"
+                                    ? "e.g. Swift Insurance / Tata AIG"
+                                    : undefined
+                            }
                             value={draft.title}
                             onChange={(e) =>
                               setDraft({ ...draft, title: e.target.value })
                             }
-                            className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none"
+                            className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                             style={{
                               backgroundColor: "var(--bg-sheet)",
                               color: "var(--text-primary)",
@@ -1778,14 +2143,57 @@ export function ScannerModal({
                         </div>
                         <div>
                           <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
-                            {draft.type === "rc" ? "Owner Name" : "Holder Name"}
+                            {draft.type === "rc" || isPucDraft
+                              ? "Owner Name *"
+                              : draft.type === "card" ||
+                                  draft.type === "aadhaar" ||
+                                  draft.type === "pan" ||
+                                  draft.type === "passport" ||
+                                  draft.type === "dl" ||
+                                  draft.type === "insurance"
+                                ? "Holder Name *"
+                                : "Holder Name"}
                           </label>
                           <input
                             type="text"
-                            value={draft.holderName}
-                            onChange={(e) =>
-                              setDraft({ ...draft, holderName: e.target.value })
+                            placeholder={
+                              draft.type === "card"
+                                ? "Name on the card"
+                                : draft.type === "aadhaar"
+                                  ? "Full name as on Aadhaar"
+                                  : draft.type === "pan"
+                                    ? "Full name as on PAN"
+                                    : draft.type === "passport"
+                                      ? "Full name as on Passport"
+                                      : draft.type === "dl"
+                                        ? "Full name as on Driving Licence"
+                                        : draft.type === "rc"
+                                          ? "Owner name as on RC"
+                                          : isPucDraft
+                                            ? "Vehicle owner name"
+                                            : draft.type === "insurance"
+                                              ? "Policy holder name"
+                                              : undefined
                             }
+                            value={draft.holderName}
+                            onChange={(e) => {
+                              const nextHolder = e.target.value;
+                              const nextFields =
+                                draft.type === "pan" ||
+                                draft.type === "passport" ||
+                                draft.type === "dl"
+                                  ? draft.fields.map((f) =>
+                                      f.key === "name"
+                                        ? { ...f, value: nextHolder }
+                                        : f
+                                    )
+                                  : draft.fields;
+                              setDraft({
+                                ...draft,
+                                holderName: nextHolder,
+                                fields: nextFields,
+                              });
+                            }}
                             className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold focus:outline-none"
                             style={{
                               backgroundColor: "var(--bg-sheet)",
@@ -1796,47 +2204,174 @@ export function ScannerModal({
                         </div>
                       </div>
 
-                      <div>
-                        <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
-                          Primary Document Number
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.primaryNumber}
-                          onChange={(e) => {
-                            const rawVal = e.target.value;
-                            const formatted = formatDocDisplayNumber(draft.type, rawVal);
-                            setDraft({
-                              ...draft,
-                              primaryNumber: formatted,
-                              maskedNumber: deriveMaskedNumber(
-                                draft.type,
-                                formatted
-                              ),
-                            });
-                          }}
-                          className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold focus:outline-none"
-                          style={{
-                            backgroundColor: "var(--bg-sheet)",
-                            color: "var(--text-primary)",
-                            border: "1px solid var(--border-subtle)",
-                          }}
-                        />
-                      </div>
+                      {draft.type !== "card" &&
+                        draft.type !== "aadhaar" &&
+                        draft.type !== "pan" &&
+                        draft.type !== "passport" &&
+                        draft.type !== "dl" &&
+                        draft.type !== "rc" &&
+                        draft.type !== "insurance" &&
+                        !isPucDraft && (
+                        <div>
+                          <label className="text-xs block mb-1" style={{ color: "var(--text-secondary)" }}>
+                            Primary Document Number
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.primaryNumber}
+                            onChange={(e) => {
+                              const rawVal = e.target.value;
+                              const formatted = formatDocDisplayNumber(draft.type, rawVal);
+                              setDraft({
+                                ...draft,
+                                primaryNumber: formatted,
+                                maskedNumber: deriveMaskedNumber(
+                                  draft.type,
+                                  formatted
+                                ),
+                              });
+                            }}
+                            className="w-full px-3 py-2.5 rounded-xl font-mono text-base font-bold focus:outline-none"
+                            style={{
+                              backgroundColor: "var(--bg-sheet)",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
+                          />
+                        </div>
+                      )}
 
                       {draft.fields.map((field, idx) => {
+                        if (
+                          (draft.type === "pan" ||
+                            draft.type === "passport" ||
+                            draft.type === "dl") &&
+                          field.key === "name"
+                        ) {
+                          return null;
+                        }
                         const dateMode = detectDateFieldMode(
                           field.key,
                           field.label,
                           draft.type
                         );
+                        const isCardField = draft.type === "card";
+                        const isAadhaarField = draft.type === "aadhaar";
+                        const isPanField = draft.type === "pan";
+                        const isPassportField = draft.type === "passport";
+                        const isDlField = draft.type === "dl";
+                        const isRcField = draft.type === "rc";
+                        const isInsuranceField = draft.type === "insurance";
+                        const isPucField = isPucDraft;
+                        const isMandatoryCard =
+                          isCardField && field.key !== "cvv";
+                        const isMandatoryAadhaar =
+                          isAadhaarField &&
+                          (field.key === "aadhaar_no" ||
+                            field.key === "dob" ||
+                            field.key === "gender");
+                        const isMandatoryPan =
+                          isPanField &&
+                          (field.key === "pan_no" ||
+                            field.key === "father_name" ||
+                            field.key === "dob");
+                        const isMandatoryPassport =
+                          isPassportField &&
+                          (field.key === "passport_no" ||
+                            field.key === "dob" ||
+                            field.key === "expiry" ||
+                            field.key === "nationality");
+                        const isMandatoryDl =
+                          isDlField &&
+                          (field.key === "dl_no" ||
+                            field.key === "valid_till" ||
+                            field.key === "cov");
+                        const isMandatoryRc =
+                          isRcField &&
+                          (field.key === "reg_no" || field.key === "valid_upto");
+                        const isMandatoryInsurance =
+                          isInsuranceField &&
+                          (field.key === "policy_no" ||
+                            field.key === "coverage_type" ||
+                            field.key === "end_date" ||
+                            field.key === "vehicle_number" ||
+                            field.key === "insurer");
+                        const isMandatoryPuc =
+                          isPucField &&
+                          (field.key === "reg_no" || field.key === "valid_upto");
+                        const cardPlaceholder = isCardField
+                          ? field.key === "card_no"
+                            ? "4111 2222 3333 4444"
+                            : field.key === "cvv"
+                              ? "123"
+                              : field.key === "network"
+                                ? "e.g. Visa / RuPay"
+                                : undefined
+                          : isAadhaarField && field.key === "aadhaar_no"
+                            ? "1234 5678 9012"
+                            : isPanField
+                              ? field.key === "pan_no"
+                                ? "ABCDE1234F"
+                                : field.key === "father_name"
+                                  ? "Father's full name"
+                                  : undefined
+                              : isPassportField
+                                ? field.key === "passport_no"
+                                  ? "Z1234567"
+                                  : field.key === "nationality"
+                                    ? "IND"
+                                    : undefined
+                                : isDlField && field.key === "dl_no"
+                                  ? "KA05 20120004215"
+                                  : isRcField
+                                    ? field.key === "reg_no"
+                                      ? "KA 05 MM 4262"
+                                      : field.key === "chassis"
+                                        ? "MA3FHEB1S00..."
+                                        : field.key === "engine"
+                                          ? "Engine Number"
+                                          : undefined
+                                    : isInsuranceField
+                                      ? field.key === "policy_no"
+                                        ? "e.g. 2311/60543210/00/000"
+                                        : field.key === "vehicle_number"
+                                          ? "KA 05 MM 4262"
+                                          : field.key === "insurer"
+                                            ? "e.g. Tata AIG, HDFC ERGO, ACKO"
+                                            : undefined
+                                      : isPucField
+                                        ? field.key === "reg_no"
+                                          ? "KA 05 MM 4262"
+                                          : field.key === "cert_no"
+                                            ? "PUCC Certificate No."
+                                            : undefined
+                                        : undefined;
                         return (
                           <div key={`${field.key}-${idx}`}>
                             <div className="flex items-center justify-between mb-1">
                               <label className="text-xs" style={{ color: "var(--text-secondary)" }}>
                                 {field.label}
+                                {isMandatoryCard ||
+                                isMandatoryAadhaar ||
+                                isMandatoryPan ||
+                                isMandatoryPassport ||
+                                isMandatoryDl ||
+                                isMandatoryRc ||
+                                isMandatoryInsurance ||
+                                isMandatoryPuc
+                                  ? " *"
+                                  : ""}
                               </label>
-                              {field.confidence && (
+                              {(isCardField && field.key === "cvv") ||
+                              (isAadhaarField && field.key === "address") ||
+                              (isPassportField && field.key === "issue_date") ||
+                              (isDlField && field.key === "blood_group") ||
+                              (isRcField &&
+                                (field.key === "reg_date" ||
+                                  field.key === "chassis" ||
+                                  field.key === "engine")) ||
+                              ((isInsuranceField || isPucField) &&
+                                draft.ocrSource === "manual") ? null : field.confidence ? (
                                 <span
                                   className={`text-xs font-medium ${
                                     field.confidence === "review"
@@ -1846,9 +2381,181 @@ export function ScannerModal({
                                 >
                                   {field.confidence === "review" ? "Check" : "Verified"}
                                 </span>
-                              )}
+                              ) : null}
                             </div>
-                            {dateMode ? (
+                            {isDlField && field.key === "cov" ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {["MCWG", "MCWOG", "LMV", "TRANS", "3W-NT"].map((covOpt) => {
+                                  const selectedList = field.value
+                                    .split(/[/,]/)
+                                    .map((s) => s.trim().toUpperCase())
+                                    .filter(Boolean);
+                                  const active = selectedList.includes(covOpt);
+                                  return (
+                                    <button
+                                      key={covOpt}
+                                      type="button"
+                                      onClick={() => {
+                                        const nextList = active
+                                          ? selectedList.filter((s) => s !== covOpt)
+                                          : [...selectedList, covOpt];
+                                        const joined = nextList.join(" / ");
+                                        const next = [...draft.fields];
+                                        next[idx] = {
+                                          ...field,
+                                          value: joined,
+                                          confidence: joined ? "checksum_ok" : "review",
+                                        };
+                                        setDraft({
+                                          ...draft,
+                                          badge: joined || "DL",
+                                          fields: next,
+                                        });
+                                      }}
+                                      className="tap-press px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                      style={
+                                        active
+                                          ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                                          : {
+                                              backgroundColor: "var(--bg-sheet)",
+                                              color: "var(--text-primary)",
+                                              border: "1px solid var(--border-subtle)",
+                                            }
+                                      }
+                                    >
+                                      {covOpt}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : isDlField && field.key === "blood_group" ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"].map(
+                                  (bgOpt) => {
+                                    const active =
+                                      field.value.trim().toUpperCase() === bgOpt;
+                                    return (
+                                      <button
+                                        key={bgOpt}
+                                        type="button"
+                                        onClick={() => {
+                                          const next = [...draft.fields];
+                                          next[idx] = {
+                                            ...field,
+                                            value: active ? "" : bgOpt,
+                                            confidence: active ? "review" : "checksum_ok",
+                                          };
+                                          setDraft({ ...draft, fields: next });
+                                        }}
+                                        className="tap-press px-2.5 py-1.5 rounded-xl text-xs font-bold transition"
+                                        style={
+                                          active
+                                            ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                                            : {
+                                                backgroundColor: "var(--bg-sheet)",
+                                                color: "var(--text-primary)",
+                                                border: "1px solid var(--border-subtle)",
+                                              }
+                                        }
+                                      >
+                                        {bgOpt}
+                                      </button>
+                                    );
+                                  }
+                                )}
+                              </div>
+                            ) : isAadhaarField && field.key === "gender" ? (
+                              <div className="grid grid-cols-3 gap-2">
+                                {["Male", "Female", "Other"].map((gOpt) => {
+                                  const active =
+                                    field.value.toLowerCase() === gOpt.toLowerCase();
+                                  return (
+                                    <button
+                                      key={gOpt}
+                                      type="button"
+                                      onClick={() => {
+                                        const next = [...draft.fields];
+                                        next[idx] = {
+                                          ...field,
+                                          value: gOpt,
+                                          confidence: "checksum_ok",
+                                        };
+                                        setDraft({ ...draft, fields: next });
+                                      }}
+                                      className="tap-press py-2 rounded-xl text-xs font-bold transition"
+                                      style={
+                                        active
+                                          ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
+                                          : {
+                                              backgroundColor: "var(--bg-sheet)",
+                                              color: "var(--text-primary)",
+                                              border: "1px solid var(--border-subtle)",
+                                            }
+                                      }
+                                    >
+                                      {gOpt}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : isAadhaarField && field.key === "address" ? (
+                              <textarea
+                                rows={2}
+                                placeholder="House No., Street, City, State - PIN"
+                                value={field.value}
+                                onChange={(e) => {
+                                  const next = [...draft.fields];
+                                  next[idx] = { ...field, value: e.target.value };
+                                  setDraft({ ...draft, fields: next });
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-sm font-medium focus:outline-none"
+                                style={{
+                                  backgroundColor: "var(--bg-sheet)",
+                                  color: "var(--text-primary)",
+                                  border: "1px solid var(--border-subtle)",
+                                }}
+                              />
+                            ) : isInsuranceField && field.key === "coverage_type" ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {["Comprehensive", "Third Party", "Own Damage"].map(
+                                  (covOpt) => {
+                                    const active =
+                                      field.value.toLowerCase() === covOpt.toLowerCase();
+                                    return (
+                                      <button
+                                        key={covOpt}
+                                        type="button"
+                                        onClick={() => {
+                                          const next = [...draft.fields];
+                                          next[idx] = {
+                                            ...field,
+                                            value: covOpt,
+                                            confidence: "checksum_ok",
+                                          };
+                                          setDraft({
+                                            ...draft,
+                                            badge: covOpt,
+                                            fields: next,
+                                          });
+                                        }}
+                                        className="tap-press px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                        style={
+                                          active
+                                            ? { backgroundColor: "#059669", color: "#FFFFFF" }
+                                            : {
+                                                backgroundColor: "var(--bg-sheet)",
+                                                color: "var(--text-primary)",
+                                                border: "1px solid var(--border-subtle)",
+                                              }
+                                        }
+                                      >
+                                        {covOpt}
+                                      </button>
+                                    );
+                                  }
+                                )}
+                              </div>
+                            ) : dateMode ? (
                               <SmartDateInput
                                 mode={dateMode}
                                 value={field.value}
@@ -1858,7 +2565,10 @@ export function ScannerModal({
                                   setDraft({
                                     ...draft,
                                     fields: next,
-                                    ...(field.key === "expiry" || field.key === "valid_till" || field.key === "valid_upto"
+                                    ...(field.key === "expiry" ||
+                                    field.key === "valid_till" ||
+                                    field.key === "valid_upto" ||
+                                    field.key === "end_date"
                                       ? { expiryDate: val }
                                       : {}),
                                   });
@@ -1873,13 +2583,275 @@ export function ScannerModal({
                             ) : (
                               <input
                                 type="text"
+                                inputMode={
+                                  (isCardField &&
+                                    (field.key === "card_no" || field.key === "cvv")) ||
+                                  (isAadhaarField && field.key === "aadhaar_no")
+                                    ? "numeric"
+                                    : undefined
+                                }
+                                maxLength={
+                                  isCardField
+                                    ? field.key === "card_no"
+                                      ? 19
+                                      : field.key === "cvv"
+                                        ? 4
+                                        : field.key === "network"
+                                          ? 10
+                                          : undefined
+                                    : isAadhaarField && field.key === "aadhaar_no"
+                                      ? 14
+                                      : isPanField && field.key === "pan_no"
+                                        ? 10
+                                        : isPassportField
+                                          ? field.key === "passport_no"
+                                            ? 8
+                                            : field.key === "nationality"
+                                              ? 20
+                                              : undefined
+                                          : isDlField && field.key === "dl_no"
+                                            ? 25
+                                            : isRcField
+                                              ? field.key === "reg_no"
+                                                ? 14
+                                                : field.key === "chassis" || field.key === "engine"
+                                                  ? 22
+                                                  : undefined
+                                              : isInsuranceField
+                                                ? field.key === "policy_no"
+                                                  ? 32
+                                                  : field.key === "vehicle_number"
+                                                    ? 14
+                                                    : undefined
+                                                : isPucField
+                                                  ? field.key === "reg_no"
+                                                    ? 14
+                                                    : field.key === "cert_no"
+                                                      ? 25
+                                                      : undefined
+                                                  : undefined
+                                }
+                                placeholder={cardPlaceholder}
                                 value={field.value}
                                 onChange={(e) => {
+                                  let val = e.target.value;
                                   const next = [...draft.fields];
-                                  next[idx] = { ...field, value: e.target.value };
-                                  setDraft({ ...draft, fields: next });
+                                  let extraUpdates: Partial<ParsedDocumentDraft> = {};
+
+                                  if (isPucField && field.key === "reg_no") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9\s]/g, "")
+                                      .slice(0, 14);
+                                    const certVal =
+                                      draft.fields.find((f) => f.key === "cert_no")?.value ||
+                                      "";
+                                    next[idx] = {
+                                      ...field,
+                                      value: val,
+                                      confidence:
+                                        val.replace(/\s+/g, "").length >= 6
+                                          ? "checksum_ok"
+                                          : "review",
+                                    };
+                                    setDraft({
+                                      ...draft,
+                                      primaryNumber: certVal || val,
+                                      maskedNumber: val || certVal || "PUC",
+                                      fields: next,
+                                    });
+                                    return;
+                                  } else if (isPucField && field.key === "cert_no") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9/-]/g, "")
+                                      .slice(0, 25);
+                                    const regVal =
+                                      draft.fields.find((f) => f.key === "reg_no")?.value ||
+                                      "";
+                                    next[idx] = { ...field, value: val };
+                                    setDraft({
+                                      ...draft,
+                                      primaryNumber: val || regVal,
+                                      maskedNumber: regVal || val || "PUC",
+                                      fields: next,
+                                    });
+                                    return;
+                                  } else if (isInsuranceField && field.key === "policy_no") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9/-]/g, "")
+                                      .slice(0, 32);
+                                    next[idx] = {
+                                      ...field,
+                                      value: val,
+                                      confidence: val.length >= 5 ? "checksum_ok" : "review",
+                                    };
+                                    setDraft({
+                                      ...draft,
+                                      primaryNumber: val,
+                                      maskedNumber: deriveMaskedNumber("insurance", val),
+                                      fields: next,
+                                    });
+                                    return;
+                                  } else if (
+                                    isInsuranceField &&
+                                    field.key === "vehicle_number"
+                                  ) {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9\s]/g, "")
+                                      .slice(0, 14);
+                                  } else if (isInsuranceField && field.key === "insurer") {
+                                    extraUpdates = { issuer: val.trim() || "INSURANCE" };
+                                  } else if (isRcField && field.key === "reg_no") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9\s]/g, "")
+                                      .slice(0, 14);
+                                    next[idx] = {
+                                      ...field,
+                                      value: val,
+                                      confidence:
+                                        val.replace(/\s+/g, "").length >= 6
+                                          ? "checksum_ok"
+                                          : "review",
+                                    };
+                                    setDraft({
+                                      ...draft,
+                                      primaryNumber: val,
+                                      maskedNumber: val,
+                                      fields: next,
+                                    });
+                                    return;
+                                  } else if (
+                                    isRcField &&
+                                    (field.key === "chassis" || field.key === "engine")
+                                  ) {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9]/g, "")
+                                      .slice(0, 22);
+                                  } else if (isDlField && field.key === "dl_no") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9\s-]/g, "")
+                                      .slice(0, 25);
+                                    next[idx] = {
+                                      ...field,
+                                      value: val,
+                                      confidence: val.trim().length >= 5 ? "checksum_ok" : "review",
+                                    };
+                                    setDraft({
+                                      ...draft,
+                                      primaryNumber: val,
+                                      maskedNumber: deriveMaskedNumber("dl", val),
+                                      fields: next,
+                                    });
+                                    return;
+                                  } else if (isPassportField && field.key === "passport_no") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9]/g, "")
+                                      .slice(0, 8);
+                                    const ppValid = /^([A-Z]{2}\d{6}|[A-Z][1-9]\d{6})$/.test(val);
+                                    next[idx] = {
+                                      ...field,
+                                      value: val,
+                                      confidence: ppValid ? "checksum_ok" : "review",
+                                    };
+                                    setDraft({
+                                      ...draft,
+                                      primaryNumber: val,
+                                      maskedNumber: deriveMaskedNumber("passport", val),
+                                      fields: next,
+                                    });
+                                    return;
+                                  } else if (isPassportField && field.key === "nationality") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z\s]/g, "")
+                                      .slice(0, 20);
+                                  } else if (isPanField && field.key === "pan_no") {
+                                    val = val
+                                      .toUpperCase()
+                                      .replace(/[^A-Z0-9]/g, "")
+                                      .slice(0, 10);
+                                    const panValid = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(val);
+                                    next[idx] = {
+                                      ...field,
+                                      value: val,
+                                      confidence: panValid ? "checksum_ok" : "review",
+                                    };
+                                    setDraft({
+                                      ...draft,
+                                      primaryNumber: val,
+                                      maskedNumber: deriveMaskedNumber("pan", val),
+                                      fields: next,
+                                    });
+                                    return;
+                                  } else if (isAadhaarField && field.key === "aadhaar_no") {
+                                    const digits = val.replace(/\D/g, "").slice(0, 12);
+                                    val = digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+                                    extraUpdates = {
+                                      primaryNumber: val,
+                                      maskedNumber: digits
+                                        ? deriveMaskedNumber("aadhaar", val)
+                                        : "XXXX XXXX ••••",
+                                    };
+                                  } else if (isCardField && field.key === "card_no") {
+                                    const digits = val.replace(/\D/g, "").slice(0, 16);
+                                    val = digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+                                    extraUpdates = {
+                                      primaryNumber: val,
+                                      maskedNumber: digits
+                                        ? deriveMaskedNumber("card", val)
+                                        : "•••• •••• •••• ••••",
+                                    };
+                                    const netIdx = next.findIndex((f) => f.key === "network");
+                                    if (netIdx !== -1 && !next[netIdx].value.trim()) {
+                                      const autoNet = detectCardNetwork(digits);
+                                      if (autoNet !== "Card") {
+                                        next[netIdx] = {
+                                          ...next[netIdx],
+                                          value: autoNet.slice(0, 10),
+                                          confidence: "checksum_ok",
+                                        };
+                                        extraUpdates.badge = autoNet.toUpperCase();
+                                      }
+                                    }
+                                  } else if (isCardField && field.key === "cvv") {
+                                    val = val.replace(/\D/g, "").slice(0, 4);
+                                  } else if (isCardField && field.key === "network") {
+                                    val = val.replace(/[^A-Za-z\s]/g, "").slice(0, 10);
+                                    extraUpdates = {
+                                      badge: val.trim().toUpperCase() || "CARD",
+                                    };
+                                  }
+
+                                  next[idx] = { ...field, value: val };
+                                  setDraft({ ...draft, fields: next, ...extraUpdates });
                                 }}
-                                className="w-full px-3 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                                className={`w-full px-3 py-2.5 rounded-xl text-sm font-medium focus:outline-none ${
+                                  (isCardField &&
+                                    (field.key === "card_no" || field.key === "cvv")) ||
+                                  (isAadhaarField && field.key === "aadhaar_no") ||
+                                  (isPanField && field.key === "pan_no") ||
+                                  (isPassportField && field.key === "passport_no") ||
+                                  (isDlField && field.key === "dl_no") ||
+                                  (isRcField &&
+                                    (field.key === "reg_no" ||
+                                      field.key === "chassis" ||
+                                      field.key === "engine")) ||
+                                  (isInsuranceField &&
+                                    (field.key === "policy_no" ||
+                                      field.key === "vehicle_number")) ||
+                                  (isPucField &&
+                                    (field.key === "reg_no" ||
+                                      field.key === "cert_no"))
+                                    ? "font-mono"
+                                    : ""
+                                }`}
                                 style={{
                                   backgroundColor: "var(--bg-sheet)",
                                   color: "var(--text-primary)",

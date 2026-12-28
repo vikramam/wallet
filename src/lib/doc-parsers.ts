@@ -350,9 +350,12 @@ export function classifyAndExtractDocument(
     preferredType === "passport" ||
     (!isMotorIns && hasPassportSignals)
   ) {
+    const isManualBlank = lines.length === 0;
     const fullName = mrz
       ? `${mrz.givenNames} ${mrz.surname}`.trim()
-      : pickBestLineAfterKeyword(lines, /GIVEN NAME|NAME|SURNAME/i) || "Passport Holder";
+      : isManualBlank
+        ? ""
+        : pickBestLineAfterKeyword(lines, /GIVEN NAME|NAME|SURNAME/i) || "Passport Holder";
     const passAfterLabel = pickBestLineAfterKeyword(lines, /PASSPORT\s*NO\.?/i)
       .toUpperCase()
       .replace(/\s+/g, "")
@@ -541,12 +544,13 @@ export function classifyAndExtractDocument(
         .find((l) => !isPanNoiseLine(l) && l !== father && /^[A-Z\s.]{5,}$/.test(l)) ||
       "";
 
+    const isManualBlank = lines.length === 0;
     return {
       type: "pan",
       category: "identity",
       title: "PAN Card",
       issuer: "INCOME TAX DEPARTMENT • GOVT OF INDIA",
-      holderName: name || "PAN Holder",
+      holderName: isManualBlank ? "" : name || "PAN Holder",
       primaryNumber: pan,
       maskedNumber: maskPan(pan),
       badge: "Tax ID",
@@ -641,18 +645,24 @@ export function classifyAndExtractDocument(
     const covList = ["MCWG", "MCWOG", "LMV", "TRANS", "3W-NT"].filter((c) =>
       new RegExp(`\\b${c}\\b`).test(upper)
     );
-    const covBadge = covList.length > 0 ? covList.join(" / ") : "LMV / MCWG";
+    const isManualBlank = lines.length === 0;
+    const covBadge =
+      covList.length > 0
+        ? covList.join(" / ")
+        : isManualBlank
+          ? ""
+          : "LMV / MCWG";
 
     return {
       type: "dl",
       category: "vehicle",
       title: "Driving Licence",
       issuer: dlNo.startsWith("KA") ? "KARNATAKA RTO • SARATHI" : "RTO • SARATHI",
-      holderName: name || "Licence Holder",
+      holderName: isManualBlank ? "" : name || "Licence Holder",
       primaryNumber: dlNo,
       maskedNumber: dlNo ? maskKeepLast4(dlNo, "•") : "",
       expiryDate: validTill || undefined,
-      badge: covBadge,
+      badge: covBadge || "DL",
       statusLabel: dlNo ? "Verified" : "Check Number",
       ocrSource: "ocr",
       fields: [
@@ -850,14 +860,15 @@ export function classifyAndExtractDocument(
       ? "FORM-23A"
       : "RTO Smart";
 
+    const isManualBlank = lines.length === 0;
     const formattedRegNo = regNo ? formatVehicleReg(regNo) : "";
 
     return {
       type: "rc",
       category: "vehicle",
-      title: model ? `${model} RC` : "Vehicle RC",
+      title: isManualBlank ? "" : model ? `${model} RC` : "Vehicle RC",
       issuer: authority || (regNo.startsWith("KA") ? "KARNATAKA RTO • PARIVAHAN" : "PARIVAHAN • REGISTRATION CERTIFICATE"),
-      holderName: owner || "Vehicle Owner",
+      holderName: isManualBlank ? "" : owner || "Vehicle Owner",
       primaryNumber: formattedRegNo,
       maskedNumber: formattedRegNo,
       expiryDate: validUpto || undefined,
@@ -997,32 +1008,38 @@ export function classifyAndExtractDocument(
       : /AMEX|AMERICAN EXPRESS/.test(upper)
       ? "Amex"
       : "";
-    const digitNetwork = digits ? detectCardNetwork(digits) : "Card";
+    const isManualBlank = lines.length === 0;
+    const digitNetwork = digits ? detectCardNetwork(digits) : "";
     const network =
-      textNetwork || (digitNetwork !== "Card" ? digitNetwork : "Card");
+      textNetwork ||
+      (digitNetwork && digitNetwork !== "Card" ? digitNetwork : isManualBlank ? "" : "Card");
     const cvvMatch = upper.match(/\b(?:CVV|CVC)\s*[:-]?\s*(\d{3,4})\b/);
     const cvvFound = cvvMatch?.[1] || "";
     const bank = detectBankName(upper);
     const titlePrefix = [bank, network].filter(Boolean).join(" ");
     const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ").trim();
+    const detectedHolder = lines.find(
+      (l) =>
+        /^[A-Z\s]{4,28}$/.test(l) &&
+        !/VISA|MASTERCARD|RUPAY|VALID|THRU|DEBIT|CREDIT|BANK|PLATINUM|SIGNATURE|INDIA|INTERNATIONAL/.test(
+          l
+        )
+    );
 
     return {
       type: "card",
       category: "finance",
-      title: titlePrefix ? `${titlePrefix} Card` : "Bank Card",
+      title: isManualBlank
+        ? ""
+        : titlePrefix
+          ? `${titlePrefix} Card`
+          : "Bank Card",
       issuer: bank ? `${bank} • BANK CARD` : "BANK CARD • CONTACTLESS",
-      holderName:
-        lines.find(
-          (l) =>
-            /^[A-Z\s]{4,28}$/.test(l) &&
-            !/VISA|MASTERCARD|RUPAY|VALID|THRU|DEBIT|CREDIT|BANK|PLATINUM|SIGNATURE|INDIA|INTERNATIONAL/.test(
-              l
-            )
-        ) || "Cardholder",
+      holderName: isManualBlank ? "" : detectedHolder || "Cardholder",
       primaryNumber: formatted,
       maskedNumber: digits ? maskCard(digits) : "•••• •••• •••• ••••",
       expiryDate: expiry || undefined,
-      badge: network.toUpperCase(),
+      badge: (network || "CARD").toUpperCase(),
       statusLabel: luhnOk ? "Luhn OK" : digits ? "Review Digits" : "Enter Digits",
       ocrSource: "ocr",
       fields: [
@@ -1052,7 +1069,7 @@ export function classifyAndExtractDocument(
           key: "network",
           label: "Network",
           value: network,
-          confidence: "checksum_ok",
+          confidence: network ? "checksum_ok" : "review",
         },
       ],
     };
@@ -1135,12 +1152,14 @@ export function classifyAndExtractDocument(
             .map(extractLeadingName)
             .find(Boolean)
         : undefined;
-    const extractedName =
-      nameNearDob ||
-      lines.find(
-        (l) => /^[A-Za-z][A-Za-z\s.]{3,32}$/.test(l.trim()) && !aadhaarNoiseRe.test(l)
-      )?.trim() ||
-      "Cardholder";
+    const isManualBlank = lines.length === 0;
+    const extractedName = isManualBlank
+      ? ""
+      : nameNearDob ||
+        lines.find(
+          (l) => /^[A-Za-z][A-Za-z\s.]{3,32}$/.test(l.trim()) && !aadhaarNoiseRe.test(l)
+        )?.trim() ||
+        "Cardholder";
 
     const addrIdx = lines.findIndex((l) => /\bADDRESS\s*[:\-]/i.test(l));
     const extractedAddress =
@@ -1187,7 +1206,7 @@ export function classifyAndExtractDocument(
           value: gender,
           confidence: gender ? "checksum_ok" : "review",
         },
-        ...(extractedAddress
+        ...(isManualBlank || extractedAddress
           ? [{ key: "address", label: "Address", value: extractedAddress, confidence: "review" as const }]
           : []),
       ],
@@ -1363,12 +1382,14 @@ export function classifyAndExtractDocument(
       .replace(/^[:\-\s.]+|[:\-\s.]+$/g, "")
       .trim();
 
+    const isManualBlank = lines.length === 0;
+
     return {
       type: "other",
       category: "vehicle",
       title: "PUC Certificate",
       issuer: "EMISSION TESTING CENTRE",
-      holderName: customerName || regNo || "Vehicle",
+      holderName: isManualBlank ? "" : customerName || regNo || "Vehicle",
       primaryNumber: certNo || regNo,
       maskedNumber: regNo || certNo || "PUC",
       expiryDate: validUpto || undefined,
@@ -1377,7 +1398,7 @@ export function classifyAndExtractDocument(
       ocrSource: "ocr",
       fields: [
         { key: "reg_no", label: "Vehicle Reg No", value: regNo, confidence: regNo ? "checksum_ok" : "review" },
-        ...(certNo ? [{ key: "cert_no", label: "Certificate No", value: certNo, confidence: "review" as const }] : []),
+        ...(certNo || isManualBlank ? [{ key: "cert_no", label: "Certificate No", value: certNo, confidence: "review" as const }] : []),
         { key: "valid_upto", label: "Valid Upto", value: validUpto, confidence: validUpto ? "checksum_ok" : "review" },
       ],
     };
@@ -1471,8 +1492,10 @@ export function classifyAndExtractDocument(
       [/UNIVERSAL\s*SOMPO/i, "Universal Sompo"],
       [/ZUNO|EDELWEISS\s*GENERAL/i, "Zuno General"],
     ];
-    const insurer =
-      INSURER_LIST.find(([rx]) => rx.test(fullText))?.[1] || "Motor Insurance";
+    const isManualBlank = lines.length === 0;
+    const insurer = isManualBlank
+      ? ""
+      : INSURER_LIST.find(([rx]) => rx.test(fullText))?.[1] || "Motor Insurance";
 
     // Policy number: check lines near Policy No / Certificate No, excluding GSTIN/UIN/CIN/Reg and dates
     const pickPolicyToken = (txt: string): string => {
@@ -1716,19 +1739,22 @@ export function classifyAndExtractDocument(
       !rawHolderCandidate ||
       !/[A-Za-z]{2,}/.test(rawHolderCandidate) ||
       /^(?:INSURED\s*VALUE|DETAILS|NA|N\/A|NONE|OWNER)$/i.test(rawHolderCandidate);
-    const holderName =
-      (!isNoiseHolder ? rawHolderCandidate : "") ||
-      dearMatch?.[1]?.trim() ||
-      "Policy Holder";
-    const defaultInsTitle = /INSURANCE$/i.test(insurer)
-      ? insurer
-      : `${insurer} Insurance`;
+    const holderName = isManualBlank
+      ? ""
+      : (!isNoiseHolder ? rawHolderCandidate : "") ||
+        dearMatch?.[1]?.trim() ||
+        "Policy Holder";
+    const defaultInsTitle = isManualBlank
+      ? ""
+      : /INSURANCE$/i.test(insurer)
+        ? insurer
+        : `${insurer} Insurance`;
 
     return {
       type: "insurance",
       category: "vehicle",
       title: vehicleNumber ? `${vehicleNumber} Insurance` : defaultInsTitle,
-      issuer: insurer,
+      issuer: insurer || "INSURANCE",
       holderName,
       primaryNumber: policyNo,
       maskedNumber: policyNo ? maskKeepLast4(policyNo, "•") : "Policy",
@@ -1772,7 +1798,8 @@ export function classifyAndExtractDocument(
           key: "insurer",
           label: "Insurer",
           value: insurer,
-          confidence: insurer !== "Motor Insurance" ? "checksum_ok" : "review",
+          confidence:
+            !isManualBlank && insurer !== "Motor Insurance" ? "checksum_ok" : "review",
         },
         ...(tpEndDate && tpEndDate !== endDate
           ? [
