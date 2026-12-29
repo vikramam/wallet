@@ -79,6 +79,7 @@ export async function buildSafeSharePdf(
   options: {
     maskSensitive?: boolean;
     watermark?: string;
+    imagesOnly?: boolean;
   }
 ): Promise<Blob> {
   const pdf = await PDFDocument.create();
@@ -93,27 +94,29 @@ export async function buildSafeSharePdf(
     const page = pdf.addPage([pageWidth, pageHeight]);
     let cursorY = pageHeight - margin;
 
-    page.drawText(entry.doc.title, {
-      x: margin,
-      y: cursorY,
-      size: 18,
-      font: fontBold,
-      color: rgb(0.05, 0.08, 0.1),
-    });
-    cursorY -= 18;
+    if (!options.imagesOnly) {
+      page.drawText(entry.doc.title, {
+        x: margin,
+        y: cursorY,
+        size: 18,
+        font: fontBold,
+        color: rgb(0.05, 0.08, 0.1),
+      });
+      cursorY -= 18;
 
-    const subtitle = `${entry.doc.holderName} • ${formatDocDisplayNumber(
-      entry.doc.type,
-      options.maskSensitive ? entry.doc.maskedNumber : entry.doc.primaryNumber
-    )}`;
-    page.drawText(subtitle, {
-      x: margin,
-      y: cursorY,
-      size: 11,
-      font: fontRegular,
-      color: rgb(0.35, 0.4, 0.48),
-    });
-    cursorY -= 20;
+      const subtitle = `${entry.doc.holderName} • ${formatDocDisplayNumber(
+        entry.doc.type,
+        options.maskSensitive ? entry.doc.maskedNumber : entry.doc.primaryNumber
+      )}`;
+      page.drawText(subtitle, {
+        x: margin,
+        y: cursorY,
+        size: 11,
+        font: fontRegular,
+        color: rgb(0.35, 0.4, 0.48),
+      });
+      cursorY -= 20;
+    }
 
     // Draw Front & Back images if present
     const imageBlobs = [entry.frontBlob, entry.backBlob].filter(
@@ -128,14 +131,21 @@ export async function buildSafeSharePdf(
       const embedded = await pdf.embedJpg(jpegBytes);
 
       const maxImgW = pageWidth - margin * 2;
-      const maxImgH = imageBlobs.length > 1 ? 250 : 380;
+      const maxImgH = options.imagesOnly
+        ? imageBlobs.length > 1
+          ? (pageHeight - margin * 2 - 24) / 2
+          : pageHeight - margin * 2
+        : imageBlobs.length > 1
+          ? 250
+          : 380;
       const scale = Math.min(maxImgW / embedded.width, maxImgH / embedded.height);
       const drawW = embedded.width * scale;
       const drawH = embedded.height * scale;
 
-      if (cursorY - drawH < margin + 60) break;
+      if (!options.imagesOnly && cursorY - drawH < margin + 60) break;
+      const drawX = options.imagesOnly ? (pageWidth - drawW) / 2 : margin;
       page.drawImage(embedded, {
-        x: margin,
+        x: drawX,
         y: cursorY - drawH,
         width: drawW,
         height: drawH,
@@ -143,29 +153,31 @@ export async function buildSafeSharePdf(
       cursorY -= drawH + 18;
     }
 
-    // Draw clean extracted fields summary table
-    cursorY -= 6;
-    for (const field of entry.doc.fields) {
-      if (cursorY < margin + 20) break;
-      const val =
-        options.maskSensitive && field.sensitive && field.maskedValue
-          ? field.maskedValue
-          : field.value;
-      page.drawText(`${field.label}:`, {
-        x: margin,
-        y: cursorY,
-        size: 10,
-        font: fontBold,
-        color: rgb(0.25, 0.3, 0.38),
-      });
-      page.drawText(String(val || "-"), {
-        x: margin + 130,
-        y: cursorY,
-        size: 10,
-        font: fontRegular,
-        color: rgb(0.05, 0.08, 0.1),
-      });
-      cursorY -= 16;
+    if (!options.imagesOnly) {
+      // Draw clean extracted fields summary table
+      cursorY -= 6;
+      for (const field of entry.doc.fields) {
+        if (cursorY < margin + 20) break;
+        const val =
+          options.maskSensitive && field.sensitive && field.maskedValue
+            ? field.maskedValue
+            : field.value;
+        page.drawText(`${field.label}:`, {
+          x: margin,
+          y: cursorY,
+          size: 10,
+          font: fontBold,
+          color: rgb(0.25, 0.3, 0.38),
+        });
+        page.drawText(String(val || "-"), {
+          x: margin + 130,
+          y: cursorY,
+          size: 10,
+          font: fontRegular,
+          color: rgb(0.05, 0.08, 0.1),
+        });
+        cursorY -= 16;
+      }
     }
 
     // Diagonal PDF watermark if requested
