@@ -1612,7 +1612,16 @@ export function VaultApp() {
         onDismiss={() => setOverviewOpen(false)}
       />
 
-      <SpotlightTour open={tourOpen} onClose={() => setTourOpen(false)} />
+      <SpotlightTour
+        open={tourOpen && !overviewOpen}
+        onStepTarget={(target) => {
+          if (target === "capsule" || target === "fab") setActiveTab("home");
+          else if (target === "vault") setActiveTab("vault");
+          else if (target === "profile") setActiveTab("profile");
+          else if (target === "settings") setActiveTab("settings");
+        }}
+        onClose={() => setTourOpen(false)}
+      />
 
       {/* PWA Update Available Banner */}
       {swUpdateReady && (
