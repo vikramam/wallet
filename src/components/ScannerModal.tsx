@@ -120,7 +120,7 @@ export function ScannerModal({
   onOpenCertificateModal,
   onSave,
 }: ScannerModalProps) {
-  const [step, setStep] = useState<"quick" | "capture" | "manual-pick" | "review">("quick");
+  const [step, setStep] = useState<"quick" | "capture" | "review">("quick");
   const [preferredType, setPreferredType] = useState<DocType | undefined>(undefined);
   const [preferredPreset, setPreferredPreset] = useState<"puc" | undefined>(undefined);
   const orderedProfiles = useMemo(() => {
@@ -319,9 +319,11 @@ export function ScannerModal({
 
       if (parsed.unidentified && !preferredType) {
         setScanError(
-          "Unable to identify document automatically. Please select the document type below and enter or review details."
+          "Unable to identify document automatically. Please choose the document type below."
         );
-        setStep("manual-pick");
+        setDraft(parsed);
+        setTypeSwitcherOpen(true);
+        setStep("review");
         return;
       }
 
@@ -959,7 +961,11 @@ export function ScannerModal({
                   stopCamera();
                   setScanError("");
                   if (step === "review") {
-                    setStep(draft?.ocrSource === "manual" ? "manual-pick" : "capture");
+                    setStep(
+                      draft?.ocrSource === "manual" && draft.type === "bank"
+                        ? "quick"
+                        : "capture"
+                    );
                   } else {
                     setStep("quick");
                   }
@@ -977,11 +983,17 @@ export function ScannerModal({
             <div className="min-w-0">
               <h2 className="text-lg font-bold truncate" style={{ color: "var(--text-primary)" }}>
                 {step === "quick"
-                  ? "Add Document"
-                  : step === "manual-pick"
-                  ? "Select ID Type"
+                  ? "Add document"
                   : step === "capture"
-                  ? "Scan Document Locally"
+                  ? preferredPreset === "puc"
+                    ? "Scan PUC Certificate"
+                    : preferredType
+                      ? `Scan ${
+                          DOC_TYPE_OPTIONS.find(
+                            (o) => o.type === preferredType && !o.preset
+                          )?.label || "Document"
+                        }`
+                      : "Scan Any Document"
                   : draft?.ocrSource === "manual"
                   ? draft.type === "card"
                     ? "Enter Debit / Credit Card"
@@ -995,8 +1007,8 @@ export function ScannerModal({
                   : "Verify Extracted Data"}
               </h2>
               <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                {step === "manual-pick"
-                  ? "Choose an ID to enter its specific fields"
+                {step === "quick"
+                  ? "Saved & encrypted only on this phone"
                   : "100% on-device QR + PP-OCR — zero cloud upload"}
               </p>
             </div>
@@ -1020,130 +1032,326 @@ export function ScannerModal({
         <div className="p-5 overflow-y-auto overflow-x-hidden space-y-4">
           {step === "quick" ? (
             <>
-              {/* Asymmetric Bento Grid (Option A) */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setStep("capture")}
-                  className="tap-press rounded-[22px] p-4 text-left text-white flex flex-col justify-between min-h-[148px] shadow-lg"
-                  style={{
-                    background: "linear-gradient(155deg, #24354F 0%, #172336 100%)",
-                  }}
-                >
-                  <div className="w-9 h-9 rounded-2xl bg-white/15 flex items-center justify-center">
+              {/* Hero Auto-Scan Card */}
+              <button
+                type="button"
+                onClick={() => {
+                  setPreferredType(undefined);
+                  setPreferredPreset(undefined);
+                  setScanError("");
+                  setStep("capture");
+                }}
+                className="tap-press w-full rounded-[20px] p-3.5 text-left flex items-center justify-between gap-3"
+                style={{
+                  background:
+                    "linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(50, 106, 253, 0.12) 100%)",
+                  border: "1px solid rgba(110, 231, 183, 0.36)",
+                }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-md"
+                    style={{
+                      background: "linear-gradient(135deg, #6EE7B7 0%, #10B981 100%)",
+                      color: "#06281C",
+                    }}
+                  >
                     <ScanLine className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="text-base font-bold leading-tight">Scan ID</div>
-                    <div className="text-[11px] text-white/75 mt-1">
-                      Camera, Photo or QR
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold leading-tight truncate">
+                      Scan or Upload Any ID
+                    </div>
+                    <div
+                      className="text-[11px] truncate mt-0.5"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Camera, Gallery, PDF or QR • Auto-detects
                     </div>
                   </div>
-                </button>
+                </div>
+                <span className="text-base font-bold text-[#34D399] shrink-0">›</span>
+              </button>
 
-                <div className="flex flex-col gap-2.5">
+              {/* IDENTITY */}
+              <div className="space-y-1.5">
+                <div
+                  className="text-[10.5px] font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Identity
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    {
+                      type: "aadhaar" as DocType,
+                      label: "Aadhaar",
+                      grad: "linear-gradient(135deg, #F97316, #EA580C)",
+                      svg: (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" className="w-4 h-4">
+                          <path d="M12 11a3 3 0 0 1 3 3v2" />
+                          <path d="M9 14a3 3 0 0 1 3-3" />
+                          <path d="M6.5 13a5.5 5.5 0 0 1 11 0v3" />
+                          <path d="M12 5a7.5 7.5 0 0 1 7.5 7.5V16" />
+                          <path d="M4.5 12.5A7.5 7.5 0 0 1 12 5" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      type: "pan" as DocType,
+                      label: "PAN Card",
+                      grad: "linear-gradient(135deg, #3B82F6, #1D4ED8)",
+                      svg: (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                          <rect x="3" y="5" width="18" height="14" rx="3" />
+                          <circle cx="8.5" cy="11.5" r="2" />
+                          <path d="M13.5 10h4.5M13.5 13.5h3" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      type: "passport" as DocType,
+                      label: "Passport",
+                      grad: "linear-gradient(135deg, #6366F1, #4338CA)",
+                      svg: (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                          <rect x="5" y="3" width="14" height="18" rx="2.5" />
+                          <circle cx="12" cy="10.5" r="3" />
+                          <path d="M9 16.5h6" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      type: "dl" as DocType,
+                      label: "Driving Licence",
+                      grad: "linear-gradient(135deg, #F59E0B, #D97706)",
+                      svg: (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                          <circle cx="12" cy="12" r="8" />
+                          <circle cx="12" cy="12" r="2" />
+                          <path d="M12 14v6M6.5 9.5l4 2M17.5 9.5l-4 2" />
+                        </svg>
+                      ),
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => {
+                        setPreferredType(item.type);
+                        setPreferredPreset(undefined);
+                        setScanError("");
+                        setStep("capture");
+                      }}
+                      className="tap-press rounded-2xl px-3 py-2.5 text-left flex items-center gap-2.5"
+                      style={{
+                        backgroundColor: "var(--bg-card)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      <span
+                        className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
+                        style={{
+                          background: item.grad,
+                          boxShadow:
+                            "0 4px 10px rgba(0,0,0,0.28), inset 0 1px 1px rgba(255,255,255,0.4)",
+                        }}
+                      >
+                        {item.svg}
+                      </span>
+                      <span className="text-[13px] font-semibold truncate">
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* VEHICLE */}
+              <div className="space-y-1.5">
+                <div
+                  className="text-[10.5px] font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Vehicle
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    {
+                      type: "rc" as DocType,
+                      preset: undefined,
+                      label: "Vehicle RC",
+                      grad: "linear-gradient(135deg, #10B981, #047857)",
+                      svg: (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                          <path d="M5 14l1.5-4.5A2 2 0 0 1 8.4 8h7.2a2 2 0 0 1 1.9 1.5L19 14" />
+                          <rect x="3" y="13" width="18" height="5" rx="2" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      type: "insurance" as DocType,
+                      preset: undefined,
+                      label: "Insurance",
+                      grad: "linear-gradient(135deg, #14B8A6, #0F766E)",
+                      svg: (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                          <path d="M12 3l7 3v5c0 4.5-3 8.2-7 9.8C8 19.2 5 15.5 5 11V6l7-3z" />
+                          <path d="M9.5 12l1.8 1.8 3.5-3.8" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      type: "other" as DocType,
+                      preset: "puc" as const,
+                      label: "PUC",
+                      grad: "linear-gradient(135deg, #22C55E, #15803D)",
+                      svg: (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                          <path d="M19 5c-6 0-11 3.5-11 10a4 4 0 0 0 4 4c5.5 0 7-6 7-14z" />
+                          <path d="M8 19c1.5-3 4-5.5 7-7" />
+                        </svg>
+                      ),
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        setPreferredType(item.type);
+                        setPreferredPreset(item.preset);
+                        setScanError("");
+                        setStep("capture");
+                      }}
+                      className="tap-press rounded-2xl px-2 py-3 flex flex-col items-center justify-center gap-1.5 text-center"
+                      style={{
+                        backgroundColor: "var(--bg-card)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      <span
+                        className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
+                        style={{
+                          background: item.grad,
+                          boxShadow:
+                            "0 4px 10px rgba(0,0,0,0.28), inset 0 1px 1px rgba(255,255,255,0.4)",
+                        }}
+                      >
+                        {item.svg}
+                      </span>
+                      <span className="text-[12.5px] font-semibold truncate w-full">
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* MONEY */}
+              <div className="space-y-1.5">
+                <div
+                  className="text-[10.5px] font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Money
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => startManualEntry("bank")}
-                    className="tap-press flex-1 rounded-[20px] px-3.5 py-3 text-left flex items-center gap-2.5"
-                    style={{
-                      backgroundColor: "var(--bg-card)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <span className="w-8 h-8 rounded-xl bg-[#0891B2] text-white flex items-center justify-center shrink-0">
-                      <Landmark className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">Bank Account</div>
-                      <div
-                        className="text-[10px] truncate"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        IFSC + A/C No
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setStep("manual-pick")}
-                    className="tap-press flex-1 rounded-[20px] px-3.5 py-3 text-left flex items-center gap-2.5"
+                    className="tap-press rounded-2xl px-3 py-2.5 text-left flex items-center gap-2.5"
                     style={{
                       backgroundColor: "var(--bg-card)",
                       border: "1px solid var(--border-subtle)",
                     }}
                   >
                     <span
-                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                      className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
                       style={{
-                        backgroundColor: "var(--bg-sheet)",
-                        border: "1px solid var(--border-subtle)",
+                        background: "linear-gradient(135deg, #06B6D4, #0E7490)",
+                        boxShadow:
+                          "0 4px 10px rgba(0,0,0,0.28), inset 0 1px 1px rgba(255,255,255,0.4)",
                       }}
                     >
-                      <Pencil className="w-4 h-4" />
+                      <Landmark className="w-4 h-4 text-white" />
                     </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">Manual Entry</div>
-                      <div
-                        className="text-[10px] truncate"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        Pick any ID type
-                      </div>
-                    </div>
+                    <span className="text-[13px] font-semibold truncate">
+                      Bank Account
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreferredType("card");
+                      setPreferredPreset(undefined);
+                      setScanError("");
+                      setStep("capture");
+                    }}
+                    className="tap-press rounded-2xl px-3 py-2.5 text-left flex items-center gap-2.5"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <span
+                      className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
+                      style={{
+                        background: "linear-gradient(135deg, #EC4899, #BE185D)",
+                        boxShadow:
+                          "0 4px 10px rgba(0,0,0,0.28), inset 0 1px 1px rgba(255,255,255,0.4)",
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                        <rect x="3" y="5" width="18" height="14" rx="3" />
+                        <path d="M3 10h18" />
+                        <path d="M7 15h4" />
+                      </svg>
+                    </span>
+                    <span className="text-[13px] font-semibold truncate">
+                      Card
+                    </span>
                   </button>
                 </div>
               </div>
 
-              {/* Quick-Pick Wrapped Pills */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                {DOC_TYPE_OPTIONS.filter((o) => o.type !== "bank").map((opt) => (
+              {/* OTHER DOCUMENTS */}
+              {onOpenCertificateModal && (
+                <div className="space-y-1.5">
+                  <div
+                    className="text-[10.5px] font-bold uppercase tracking-wider"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Other Documents
+                  </div>
                   <button
-                    key={`${opt.type}-${opt.preset || opt.label}`}
                     type="button"
-                    onClick={() => startManualEntry(opt.type, opt.preset)}
-                    className="tap-press px-3 py-1.5 rounded-full text-xs font-semibold shrink-0"
+                    onClick={() => {
+                      onClose();
+                      onOpenCertificateModal();
+                    }}
+                    className="tap-press w-full rounded-[20px] px-4 py-3 text-left flex items-center justify-between gap-3"
                     style={{
                       backgroundColor: "var(--bg-card)",
-                      color: "var(--text-primary)",
-                      border: "1px solid var(--border-subtle)",
+                      border: "1px solid rgba(16, 185, 129, 0.35)",
                     }}
                   >
-                    {opt.label}
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-extrabold text-[#10B981]">
+                        Certificate or Paper Document
+                      </div>
+                      <div
+                        className="text-[11px] truncate mt-0.5"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        Birth, Marriage, Markscards, Degree, Property, …
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-[#10B981] shrink-0">
+                      Upload ›
+                    </span>
                   </button>
-                ))}
-              </div>
-
-              {/* Certificate / Education Quick Entry */}
-              {onOpenCertificateModal && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenCertificateModal();
-                  }}
-                  className="tap-press w-full rounded-[20px] px-4 py-3 text-left flex items-center justify-between gap-3"
-                  style={{
-                    backgroundColor: "var(--bg-card)",
-                    border: "1px solid rgba(16, 185, 129, 0.35)",
-                  }}
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-[#10B981]">
-                      Certificate or Paper Document
-                    </div>
-                    <div
-                      className="text-[11px] truncate mt-0.5"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      Birth, Marriage, Markscards, Degree, Property, Medical
-                    </div>
-                  </div>
-                  <span className="text-xs font-bold text-[#10B981] shrink-0">
-                    Upload ›
-                  </span>
-                </button>
+                </div>
               )}
 
               {/* 100% On-Device Privacy Trust Bar */}
@@ -1157,46 +1365,6 @@ export function ScannerModal({
                 <ShieldCheck className="w-4 h-4 text-[#059669] shrink-0" />
                 <p className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
                   <strong className="text-[#059669]">100% On-Device:</strong> Scanned &amp; encrypted locally. Your documents never leave this phone.
-                </p>
-              </div>
-            </>
-          ) : step === "manual-pick" ? (
-            <>
-              <div className="grid grid-cols-2 gap-2.5">
-                {DOC_TYPE_OPTIONS.map((opt) => (
-                  <button
-                    key={`${opt.type}-${opt.preset || opt.label}`}
-                    type="button"
-                    onClick={() => startManualEntry(opt.type, opt.preset)}
-                    className="tap-press rounded-2xl p-3.5 text-left space-y-1 transition"
-                    style={{
-                      backgroundColor: "var(--bg-card)",
-                      border: "1px solid var(--border-subtle)",
-                    }}
-                  >
-                    <div className="text-sm font-bold leading-tight truncate">
-                      {opt.label}
-                    </div>
-                    <div
-                      className="text-[11px] truncate"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {opt.hint}
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div
-                className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5"
-                style={{
-                  backgroundColor: "rgba(16, 185, 129, 0.1)",
-                  border: "1px solid rgba(16, 185, 129, 0.24)",
-                }}
-              >
-                <ShieldCheck className="w-4 h-4 text-[#059669] shrink-0" />
-                <p className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
-                  <strong className="text-[#059669]">100% On-Device:</strong> Stored AES-256 encrypted locally on this device only.
                 </p>
               </div>
             </>
@@ -1393,16 +1561,16 @@ export function ScannerModal({
                 >
                   Use Live Viewfinder Frame
                 </button>
-                <button
-                  type="button"
-                  onClick={() => startManualEntry()}
-                  className="text-xs font-semibold hover:opacity-80"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  {preferredType === "bank"
-                    ? "Enter Bank Details Manually →"
-                    : "Enter Manually →"}
-                </button>
+                {preferredType && (
+                  <button
+                    type="button"
+                    onClick={() => startManualEntry(preferredType, preferredPreset)}
+                    className="text-xs font-semibold hover:opacity-80"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Enter Manually →
+                  </button>
+                )}
               </div>
             </>
           ) : (
