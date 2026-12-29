@@ -798,7 +798,7 @@ export function VaultApp() {
         style={{ backgroundColor: "var(--bg-canvas)" }}
       >
         <div className="flex items-end justify-between gap-2 pb-2.5">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 overflow-hidden">
             <div
               className="text-sm font-extrabold tracking-tight leading-none mb-1.5 select-none truncate"
               style={{ color: "var(--text-primary)" }}
@@ -809,7 +809,7 @@ export function VaultApp() {
             {activeTab === "home" ? (
               <h1
                 data-tour="home-switcher"
-                className="text-[26px] leading-[1.08] tracking-[-0.02em] flex items-baseline gap-1.5"
+                className="text-[clamp(1.2rem,5.3vw,1.625rem)] leading-[1.08] tracking-[-0.02em] flex items-baseline gap-1.5 whitespace-nowrap truncate"
               >
                 <span
                   className="font-light"
@@ -831,7 +831,7 @@ export function VaultApp() {
                 </span>
               </h1>
             ) : activeTab === "vault" ? (
-              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+              <h1 className="text-[clamp(1.2rem,5.3vw,1.625rem)] leading-[1.08] tracking-[-0.02em] whitespace-nowrap truncate">
                 <span
                   className="font-light"
                   style={{ color: "var(--text-secondary)" }}
@@ -846,7 +846,7 @@ export function VaultApp() {
                 </span>
               </h1>
             ) : activeTab === "profile" ? (
-              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+              <h1 className="text-[clamp(1.2rem,5.3vw,1.625rem)] leading-[1.08] tracking-[-0.02em] whitespace-nowrap truncate">
                 <span
                   className="font-light"
                   style={{ color: "var(--text-secondary)" }}
@@ -861,7 +861,7 @@ export function VaultApp() {
                 </span>
               </h1>
             ) : (
-              <h1 className="text-[26px] leading-[1.08] tracking-[-0.02em]">
+              <h1 className="text-[clamp(1.2rem,5.3vw,1.625rem)] leading-[1.08] tracking-[-0.02em] whitespace-nowrap truncate">
                 <span
                   className="font-light"
                   style={{ color: "var(--text-secondary)" }}
@@ -899,7 +899,7 @@ export function VaultApp() {
                       ? "Expiring soon — Open Vault Briefing"
                       : "Vault healthy — Open Vault Briefing"
                 }
-                className="tap-press relative w-8 h-8 rounded-full flex items-center justify-center transition"
+                className="tap-press relative w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition"
                 style={{
                   backgroundColor:
                     overviewAlertStatus === "expired"
@@ -937,7 +937,7 @@ export function VaultApp() {
                 onClick={() => setIsDropped((d) => !d)}
                 aria-label={isDropped ? "Collapse stack" : "Drop all cards"}
                 title={isDropped ? "Collapse stack" : "Drop all cards"}
-                className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+                className="tap-press w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition"
                 style={
                   isDropped
                     ? {
@@ -961,7 +961,7 @@ export function VaultApp() {
                 onClick={() => setRevealIds((r) => !r)}
                 aria-label={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
                 title={revealIds ? "Hide ID numbers" : "Show all ID numbers"}
-                className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+                className="tap-press w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition"
                 style={
                   revealIds
                     ? {
@@ -989,7 +989,7 @@ export function VaultApp() {
                 }}
                 aria-label="Lock Vault"
                 title="Lock Wallet"
-                className="tap-press w-8 h-8 rounded-full flex items-center justify-center transition"
+                className="tap-press w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition"
                 style={{ color: "var(--text-primary)" }}
               >
                 <Lock className="w-4 h-4" />
