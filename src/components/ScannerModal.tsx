@@ -1389,62 +1389,6 @@ export function ScannerModal({
             </>
           ) : step === "capture" ? (
             <>
-              {/* Optional Doc Type Hint */}
-              <div className="space-y-2">
-                <span className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  Document Type (Optional — auto-detected)
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5 pb-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreferredType(undefined);
-                      setPreferredPreset(undefined);
-                    }}
-                    className="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
-                    style={
-                      !preferredType && !preferredPreset
-                        ? {
-                            backgroundColor: "var(--accent-fab-bg)",
-                            color: "var(--accent-fab-icon)",
-                          }
-                        : {
-                            backgroundColor: "var(--bg-card)",
-                            color: "var(--text-primary)",
-                          }
-                    }
-                  >
-                    Auto
-                  </button>
-                  {DOC_TYPE_OPTIONS.map((opt) => {
-                    const isSelected =
-                      preferredType === opt.type &&
-                      (opt.preset ? preferredPreset === opt.preset : !preferredPreset);
-                    return (
-                      <button
-                        key={`${opt.type}-${opt.preset || opt.label}`}
-                        type="button"
-                        onClick={() => {
-                          setPreferredType(opt.type);
-                          setPreferredPreset(opt.preset);
-                        }}
-                        className="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition"
-                        style={
-                          isSelected
-                            ? { backgroundColor: "#326AFD", color: "#FFFFFF" }
-                            : {
-                                backgroundColor: "var(--bg-card)",
-                                color: "var(--text-primary)",
-                              }
-                        }
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* Live Camera Preview or Viewfinder */}
               {cameraOpen ? (
                 <div className="relative rounded-[22px] overflow-hidden bg-[#0B0D12] aspect-[1.58/1]">
