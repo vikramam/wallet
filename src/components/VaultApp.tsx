@@ -1354,32 +1354,9 @@ export function VaultApp() {
             </section>
           )}
 
-          {/* Proactive Renewal Alert Pill (or Biometric quick setup pill) */}
+          {/* Biometric quick setup pill or encryption status pill */}
           <div className="flex justify-center">
-            {alertDoc ? (
-              <button
-                type="button"
-                onClick={() => setSelectedDoc(alertDoc)}
-                className="tap-press px-5 py-2.5 rounded-full text-xs font-semibold shadow-sm"
-                style={{
-                  backgroundColor: "var(--alert-bg)",
-                  border: "1px solid var(--alert-border)",
-                  color: "var(--alert-text)",
-                }}
-              >
-                {alertDoc.title}:{" "}
-                {alertDoc.expiryDate
-                  ? (() => {
-                      const exp = parseExpiryDate(alertDoc.expiryDate);
-                      if (!exp) return alertDoc.statusLabel;
-                      const days = Math.ceil(
-                        (exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-                      );
-                      return days < 0 ? "Expired" : `Expires in ${days}d`;
-                    })()
-                  : alertDoc.statusLabel}
-              </button>
-            ) : biometricSupported && !biometricEnabled ? (
+            {biometricSupported && !biometricEnabled ? (
               <button
                 type="button"
                 onClick={async () => {
