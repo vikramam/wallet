@@ -124,6 +124,45 @@ function getMiniCardCode(doc: VaultDocument): string {
   }
 }
 
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatOrdinalDay(day: number): string {
+  const mod100 = day % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${day}th`;
+  switch (day % 10) {
+    case 1:
+      return `${day}st`;
+    case 2:
+      return `${day}nd`;
+    case 3:
+      return `${day}rd`;
+    default:
+      return `${day}th`;
+  }
+}
+
+function formatReadableExpiry(exp: Date, rawExpiry: string): string {
+  const month = SHORT_MONTHS[exp.getMonth()];
+  const year = exp.getFullYear();
+  if (/^\d{1,2}\s*[/-]\s*\d{2,4}$/.test(rawExpiry.trim())) {
+    return `${month} ${year}`;
+  }
+  return `${formatOrdinalDay(exp.getDate())} ${month} ${year}`;
+}
+
 function getStatusBadge(doc: VaultDocument): {
   label: string;
   bg: string;
@@ -133,23 +172,23 @@ function getStatusBadge(doc: VaultDocument): {
     const exp = parseExpiryDate(doc.expiryDate);
     if (exp) {
       const daysLeft = Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      const dateText = formatReadableExpiry(exp, doc.expiryDate);
       if (daysLeft < 0) {
         return {
-          label: "Expired",
+          label: `exp on ${dateText}`,
           bg: "rgba(239, 68, 68, 0.14)",
           color: "#DC2626",
         };
       }
       if (daysLeft <= 45) {
         return {
-          label: `Exp ${daysLeft}d`,
+          label: `due ${dateText}`,
           bg: "rgba(245, 158, 11, 0.14)",
           color: "#D97706",
         };
       }
-      const yr = exp.getFullYear();
       return {
-        label: `Valid ${yr}`,
+        label: `till ${dateText}`,
         bg: "rgba(16, 185, 129, 0.14)",
         color: "#059669",
       };
@@ -316,16 +355,16 @@ export function VaultCategoriesView({
     null
   );
   const [copiedDocId, setCopiedDocId] = useState<string | null>(null);
-  const [expandedVehicleIds, setExpandedVehicleIds] = useState<
+  const [collapsedVehicleIds, setCollapsedVehicleIds] = useState<
     Record<string, boolean>
   >({});
 
   const toggleVehicleBundle = (rcId: string) => {
-    setExpandedVehicleIds((prev) => ({ ...prev, [rcId]: !prev[rcId] }));
+    setCollapsedVehicleIds((prev) => ({ ...prev, [rcId]: !prev[rcId] }));
   };
 
   useEffect(() => {
-    setExpandedVehicleIds({});
+    setCollapsedVehicleIds({});
   }, [selectedCategoryId, vaultProfileId, showAllTable]);
 
   useEffect(() => {
@@ -441,7 +480,7 @@ export function VaultCategoriesView({
     const isCopied = copiedDocId === doc.id;
     const linkedDocs = options?.linkedDocs || [];
     const hasBundle = linkedDocs.length > 0;
-    const isExpanded = Boolean(expandedVehicleIds[doc.id]);
+    const isExpanded = !collapsedVehicleIds[doc.id];
 
     return (
       <div
@@ -573,7 +612,7 @@ export function VaultCategoriesView({
               const subBadge = getStatusBadge(subDoc);
               const isPuc = isPucDoc(subDoc);
               const tagBg =
-                subBadge?.label === "Expired"
+                subBadge?.color === "#DC2626"
                   ? "#EF4444"
                   : isPuc
                     ? "#0891B2"
@@ -587,18 +626,18 @@ export function VaultCategoriesView({
                   key={subDoc.id}
                   type="button"
                   onClick={() => onOpenDoc(subDoc)}
-                  className="tap-press w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left"
+                  className="tap-press w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left"
                   style={{ backgroundColor: "var(--bg-thumb)" }}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold text-white shrink-0"
+                      className="px-1.5 py-0.5 rounded text-[10px] font-extrabold text-white shrink-0"
                       style={{ backgroundColor: tagBg }}
                     >
                       {isPuc ? "PUC" : "INS"}
                     </span>
                     <span
-                      className="text-xs font-bold truncate"
+                      className="text-sm font-bold truncate"
                       style={{ color: "var(--text-primary)" }}
                     >
                       {subTitle}
@@ -607,7 +646,7 @@ export function VaultCategoriesView({
                   <div className="flex items-center gap-1 shrink-0">
                     {subBadge && (
                       <span
-                        className="text-[10.5px] font-bold"
+                        className="text-xs font-bold whitespace-nowrap"
                         style={{ color: subBadge.color }}
                       >
                         {subBadge.label}
