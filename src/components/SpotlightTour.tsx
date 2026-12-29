@@ -13,22 +13,22 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    target: "fab",
-    placement: "top",
-    title: "Tap + to Scan Any ID or Vehicle Doc",
-    desc: "Scan Aadhaar, PAN, Passport, Voter ID, DL, RC, Insurance PDFs, PUC, Cards, or Bank Details — read locally on-device. Insurance & PUC auto-link to your RC.",
-  },
-  {
     target: "capsule",
     placement: "bottom",
-    title: "Vault Briefing, Expand & Lock",
-    desc: "Tap the Shield icon (green, amber, or red by status) anytime to open your Vault Briefing, fan out cards, unmask numbers, or lock your wallet.",
+    title: "Overview Briefing, Expand & Lock",
+    desc: "Tap the Shield icon (green, amber, or red by status) anytime to reopen your Overview Briefing, fan out cards, unmask numbers, or lock your wallet.",
+  },
+  {
+    target: "fab",
+    placement: "top",
+    title: "Tap + to Scan or Add Any Doc",
+    desc: "Auto-scan any ID, PDF, or QR, pick Identity, Vehicle (RC, Insurance, PUC), Bank Account, Card, or upload Certificates & Education papers — 100% on-device.",
   },
   {
     target: "vault",
     placement: "top",
     title: "Search, Bundled Vehicles & Quick Copy",
-    desc: "Search any ID, filter by family member, browse Smart Pockets, expand an RC to view linked Insurance & PUC, and copy numbers in 1 tap.",
+    desc: "Search any ID, filter by family member, view linked Insurance & PUC expanded under each RC with readable dates, and copy numbers in 1 tap.",
   },
   {
     target: "profile",
@@ -47,9 +47,10 @@ const TOUR_STEPS: TourStep[] = [
 interface SpotlightTourProps {
   open: boolean;
   onClose: () => void;
+  onStepTarget?: (target: string) => void;
 }
 
-export function SpotlightTour({ open, onClose }: SpotlightTourProps) {
+export function SpotlightTour({ open, onClose, onStepTarget }: SpotlightTourProps) {
   const [stepIdx, setStepIdx] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
 
@@ -60,8 +61,10 @@ export function SpotlightTour({ open, onClose }: SpotlightTourProps) {
 
   useEffect(() => {
     if (!open) return;
+    const target = TOUR_STEPS[stepIdx]?.target;
+    if (target) onStepTarget?.(target);
+
     const updateRect = () => {
-      const target = TOUR_STEPS[stepIdx]?.target;
       if (!target) return;
       const el = document.querySelector(`[data-tour="${target}"]`);
       if (el) {
@@ -71,9 +74,13 @@ export function SpotlightTour({ open, onClose }: SpotlightTourProps) {
       }
     };
     updateRect();
+    const t = setTimeout(updateRect, 60);
     window.addEventListener("resize", updateRect);
-    return () => window.removeEventListener("resize", updateRect);
-  }, [open, stepIdx]);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", updateRect);
+    };
+  }, [open, stepIdx, onStepTarget]);
 
   if (!open) return null;
 
