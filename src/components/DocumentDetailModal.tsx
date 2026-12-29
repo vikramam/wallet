@@ -3,9 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
+  Copy,
   Eye,
   EyeOff,
   FileText,
+  Image as ImageIcon,
   Maximize2,
   Pencil,
   Plus,
@@ -147,6 +149,7 @@ export function DocumentDetailModal({
   }>({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
   const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
   const lastTapRef = useRef<number>(0);
+  const [gestureActive, setGestureActive] = useState(false);
 
   // Reveal & CVV specific toggle
   const [revealed, setRevealed] = useState(initialReveal);
@@ -268,17 +271,30 @@ export function DocumentDetailModal({
     setSharing(true);
     try {
       if (mode === "pdf" || (!frontBlob && !backBlob)) {
+        if (!frontBlob && !backBlob && doc.hasPdfAttachment) {
+          const attached = await loadImage(vaultKey, doc.id, "pdf");
+          if (attached) {
+            const safeName = `${doc.title.replace(/\s+/g, "_")}.pdf`;
+            const res = await shareOrDownloadFile(attached, safeName, doc.title);
+            onNotify(res === "shared" ? "Shared PDF" : "Downloaded PDF");
+            return;
+          }
+        }
         const pdfBlob = await buildSafeSharePdf(
           [{ doc, frontBlob, backBlob }],
-          { maskSensitive: false }
+          { imagesOnly: true }
         );
         const safeName = `${doc.title.replace(/\s+/g, "_")}.pdf`;
         const res = await shareOrDownloadFile(pdfBlob, safeName, doc.title);
         onNotify(res === "shared" ? "Shared PDF" : "Downloaded PDF");
       } else {
-        const target = frontBlob || backBlob;
+        const target =
+          lightboxSide === "back"
+            ? backBlob || frontBlob
+            : frontBlob || backBlob;
         if (!target) return;
-        const safeName = `${doc.title.replace(/\s+/g, "_")}.jpg`;
+        const suffix = lightboxSide ? `_${lightboxSide}` : "";
+        const safeName = `${doc.title.replace(/\s+/g, "_")}${suffix}.jpg`;
         const res = await shareOrDownloadFile(target, safeName, doc.title);
         onNotify(res === "shared" ? "Shared image" : "Downloaded image");
       }
@@ -1849,7 +1865,7 @@ export function DocumentDetailModal({
                 </div>
               ) : (
                 <div
-                  className="px-5 py-4 grid grid-cols-3 gap-2"
+                  className="px-5 py-3.5 grid grid-cols-3 gap-2"
                   style={{ borderTop: "1px solid var(--border-subtle)" }}
                 >
                   <button
@@ -1857,38 +1873,42 @@ export function DocumentDetailModal({
                     onClick={() =>
                       copyField(doc.primaryNumber || doc.maskedNumber, doc.title)
                     }
-                    className="tap-press py-3 rounded-full text-xs font-semibold"
-                    style={{
-                      backgroundColor: "var(--bg-card)",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    Copy
-                  </button>
-                  <button
-                    type="button"
-                    disabled={sharing}
-                    onClick={() => void handleShare("pdf")}
-                    className="tap-press py-3 rounded-full text-xs font-semibold disabled:opacity-60"
-                    style={{
-                      backgroundColor: "var(--accent-fab-bg)",
-                      color: "var(--accent-fab-icon)",
-                    }}
-                  >
-                    {sharing ? "..." : "Share PDF"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={sharing || (!frontBlob && !backBlob)}
-                    onClick={() => void handleShare("image")}
-                    className="tap-press py-3 rounded-full text-xs font-semibold disabled:opacity-40"
+                    className="tap-press py-2.5 px-2 rounded-2xl text-xs font-semibold flex items-center justify-center gap-1.5 transition"
                     style={{
                       backgroundColor: "var(--bg-card)",
                       color: "var(--text-primary)",
                       border: "1px solid var(--border-subtle)",
                     }}
                   >
-                    {sharing ? "..." : "Share Image"}
+                    <Copy className="w-3.5 h-3.5 opacity-80" />
+                    <span>Copy</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sharing}
+                    onClick={() => void handleShare("pdf")}
+                    className="tap-press py-2.5 px-2 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60 transition"
+                    style={{
+                      backgroundColor: "#10B981",
+                      color: "#052E16",
+                    }}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{sharing ? "..." : "Share PDF"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sharing || (!frontBlob && !backBlob)}
+                    onClick={() => void handleShare("image")}
+                    className="tap-press py-2.5 px-2 rounded-2xl text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
+                    style={{
+                      backgroundColor: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 opacity-80" />
+                    <span>{sharing ? "..." : "Share Image"}</span>
                   </button>
                 </div>
               )}
@@ -1963,9 +1983,19 @@ export function DocumentDetailModal({
               </button>
               <button
                 type="button"
+                disabled={sharing}
+                onClick={() => void handleShare("image")}
+                aria-label="Share image"
+                title="Share image"
+                className="w-9 h-9 rounded-full bg-[#10B981] text-[#052E16] flex items-center justify-center disabled:opacity-50"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={() => setLightboxSide(null)}
                 aria-label="Close full screen photo"
-                className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center ml-1"
+                className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center ml-0.5"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1980,6 +2010,7 @@ export function DocumentDetailModal({
               adjustZoom(zoom - e.deltaY * 0.002);
             }}
             onPointerDown={(e) => {
+              if (e.pointerType === "touch") return;
               const now = Date.now();
               if (now - lastTapRef.current < 280) {
                 adjustZoom(zoom > 1.2 ? 1 : 2.2);
@@ -1987,6 +2018,7 @@ export function DocumentDetailModal({
                 return;
               }
               lastTapRef.current = now;
+              setGestureActive(true);
               dragRef.current = {
                 active: true,
                 startX: e.clientX,
@@ -1997,24 +2029,48 @@ export function DocumentDetailModal({
               e.currentTarget.setPointerCapture?.(e.pointerId);
             }}
             onPointerMove={(e) => {
+              if (e.pointerType === "touch") return;
               if (!dragRef.current.active || zoom <= 1) return;
               setPan({
                 x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
                 y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
               });
             }}
-            onPointerUp={() => {
+            onPointerUp={(e) => {
+              if (e.pointerType === "touch") return;
               dragRef.current.active = false;
+              setGestureActive(false);
             }}
-            onPointerCancel={() => {
+            onPointerCancel={(e) => {
+              if (e.pointerType === "touch") return;
               dragRef.current.active = false;
+              setGestureActive(false);
             }}
             onTouchStart={(e) => {
               if (e.touches.length === 2) {
+                setGestureActive(true);
                 dragRef.current.active = false;
                 const dx = e.touches[0].clientX - e.touches[1].clientX;
                 const dy = e.touches[0].clientY - e.touches[1].clientY;
                 pinchRef.current = { dist: Math.hypot(dx, dy), startZoom: zoom };
+              } else if (e.touches.length === 1) {
+                const now = Date.now();
+                if (now - lastTapRef.current < 280) {
+                  adjustZoom(zoom > 1.2 ? 1 : 2.2);
+                  lastTapRef.current = 0;
+                  return;
+                }
+                lastTapRef.current = now;
+                if (zoom > 1) {
+                  setGestureActive(true);
+                  dragRef.current = {
+                    active: true,
+                    startX: e.touches[0].clientX,
+                    startY: e.touches[0].clientY,
+                    origX: pan.x,
+                    origY: pan.y,
+                  };
+                }
               }
             }}
             onTouchMove={(e) => {
@@ -2023,17 +2079,28 @@ export function DocumentDetailModal({
                 const dy = e.touches[0].clientY - e.touches[1].clientY;
                 const ratio = Math.hypot(dx, dy) / Math.max(1, pinchRef.current.dist);
                 adjustZoom(pinchRef.current.startZoom * ratio);
+              } else if (e.touches.length === 1 && dragRef.current.active && zoom > 1) {
+                setPan({
+                  x: dragRef.current.origX + (e.touches[0].clientX - dragRef.current.startX),
+                  y: dragRef.current.origY + (e.touches[0].clientY - dragRef.current.startY),
+                });
               }
             }}
-            onTouchEnd={() => {
-              pinchRef.current = null;
+            onTouchEnd={(e) => {
+              if (e.touches.length < 2) pinchRef.current = null;
+              if (e.touches.length === 0) {
+                dragRef.current.active = false;
+                setGestureActive(false);
+              }
             }}
           >
             <img
               src={lightboxUrl}
               alt={`${lightboxSide} scan full screen`}
               draggable={false}
-              className="max-w-full max-h-full object-contain transition-transform duration-100 ease-out"
+              className={`max-w-full max-h-full object-contain will-change-transform ${
+                gestureActive ? "" : "transition-transform duration-150 ease-out"
+              }`}
               style={{
                 transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
               }}

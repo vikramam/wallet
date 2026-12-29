@@ -22,9 +22,26 @@ export function PdfViewerModal({
 }: PdfViewerModalProps) {
   const [numPages, setNumPages] = useState(0);
   const [zoom, setZoom] = useState(1);
+  const [panX, setPanX] = useState(0);
+  const [gestureActive, setGestureActive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
+  const touchPanRef = useRef<{ active: boolean; startX: number; origX: number }>({
+    active: false,
+    startX: 0,
+    origX: 0,
+  });
+  const lastTapRef = useRef<number>(0);
+
+  const clampZoom = (next: number) => Math.max(0.75, Math.min(3.5, next));
+  const applyZoom = (next: number) => {
+    const z = clampZoom(next);
+    setZoom(z);
+    if (z <= 1.02) setPanX(0);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +73,7 @@ export function PdfViewerModal({
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const page = (await pdfDoc.getPage(pageNum)) as any;
           const baseVp = page.getViewport({ scale: 1 });
-          const fitScale = (containerWidth / baseVp.width) * zoom;
+          const fitScale = containerWidth / baseVp.width;
           const viewport = page.getViewport({ scale: fitScale });
 
           const wrapper = document.createElement("div");
@@ -100,7 +117,7 @@ export function PdfViewerModal({
       cancelled = true;
       pdfDoc?.destroy?.().catch(() => {});
     };
-  }, [blob, zoom]);
+  }, [blob]);
 
   return (
     <div className="fixed inset-0 z-[80] bg-black/95 text-white flex flex-col select-none modal-backdrop-in">
@@ -119,7 +136,7 @@ export function PdfViewerModal({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.25).toFixed(2)))}
+            onClick={() => applyZoom(+(zoom - 0.25).toFixed(2))}
             aria-label="Zoom out"
             className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"
           >
@@ -130,7 +147,7 @@ export function PdfViewerModal({
           </span>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.min(2.25, +(z + 0.25).toFixed(2)))}
+            onClick={() => applyZoom(+(zoom + 0.25).toFixed(2))}
             aria-label="Zoom in"
             className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"
           >
@@ -160,8 +177,55 @@ export function PdfViewerModal({
         </div>
       </header>
 
-      {/* Scrollable Pages */}
-      <div className="flex-1 overflow-auto p-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      {/* Scrollable + Pinch-Zoomable Pages */}
+      <div
+        ref={viewportRef}
+        className="flex-1 overflow-y-auto overflow-x-hidden p-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        style={{ touchAction: "pan-y" }}
+        onTouchStart={(e) => {
+          if (e.touches.length === 2) {
+            setGestureActive(true);
+            touchPanRef.current.active = false;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            pinchRef.current = { dist: Math.hypot(dx, dy), startZoom: zoom };
+          } else if (e.touches.length === 1) {
+            const now = Date.now();
+            if (now - lastTapRef.current < 260) {
+              applyZoom(zoom > 1.25 ? 1 : 2);
+              lastTapRef.current = 0;
+              return;
+            }
+            lastTapRef.current = now;
+            if (zoom > 1.02) {
+              setGestureActive(true);
+              touchPanRef.current = {
+                active: true,
+                startX: e.touches[0].clientX,
+                origX: panX,
+              };
+            }
+          }
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length === 2 && pinchRef.current) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const ratio = Math.hypot(dx, dy) / Math.max(1, pinchRef.current.dist);
+            applyZoom(pinchRef.current.startZoom * ratio);
+          } else if (e.touches.length === 1 && touchPanRef.current.active && zoom > 1.02) {
+            const nextX = touchPanRef.current.origX + (e.touches[0].clientX - touchPanRef.current.startX);
+            const maxPan = ((viewportRef.current?.clientWidth || 320) * (zoom - 1)) / 2;
+            setPanX(Math.max(-maxPan, Math.min(maxPan, nextX)));
+          }
+        }}
+        onTouchEnd={() => {
+          pinchRef.current = null;
+          touchPanRef.current.active = false;
+          setGestureActive(false);
+        }}
+      >
         {loading && (
           <div className="py-12 text-center text-xs font-semibold text-white/70">
             Rendering PDF pages...
@@ -172,7 +236,15 @@ export function PdfViewerModal({
             {error}
           </div>
         )}
-        <div ref={containerRef} className="space-y-4 mx-auto max-w-2xl" />
+        <div
+          ref={containerRef}
+          className={`space-y-4 mx-auto max-w-2xl origin-top will-change-transform ${
+            gestureActive ? "" : "transition-transform duration-150 ease-out"
+          }`}
+          style={{
+            transform: `translate3d(${panX}px, 0, 0) scale(${zoom})`,
+          }}
+        />
       </div>
     </div>
   );
