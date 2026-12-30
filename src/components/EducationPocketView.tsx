@@ -5,6 +5,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Minus,
+  Pencil,
   Plus,
   Share2,
   Trash2,
@@ -57,6 +59,7 @@ export function EducationPocketView({
     };
   }, []);
   const [addingCourse, setAddingCourse] = useState(false);
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [newLevel, setNewLevel] = useState<EducationLevel>("degree");
   const [newName, setNewName] = useState("");
   const [newSemCount, setNewSemCount] = useState(4);
@@ -102,11 +105,49 @@ export function EducationPocketView({
     [eduDocs, selectedDocIds]
   );
 
+  const openEditCourse = (course: EducationCourse) => {
+    setEditingCourseId(course.id);
+    setNewLevel(course.level);
+    setNewName(course.name);
+    setNewSemCount(course.semesterCount);
+    setNewProv(Boolean(course.includeProvisional));
+    setNewDeg(Boolean(course.includeDegree));
+    setAddingCourse(true);
+  };
+
+  const closeCourseModal = () => {
+    setAddingCourse(false);
+    setEditingCourseId(null);
+    setNewName("");
+  };
+
   const handleAddCourse = () => {
-    const targetProfileId = profileId === "all" ? "profile-self" : profileId;
     const cleanName = newName.trim() || getDefaultCourseName(newLevel);
     const hasCustomSems = newLevel !== "10th" && newLevel !== "12th" && newSemCount > 0;
     const isSchool = newLevel === "10th" || newLevel === "12th";
+
+    if (editingCourseId) {
+      const next = courses.map((c) =>
+        c.id === editingCourseId
+          ? {
+              ...c,
+              level: newLevel,
+              name: cleanName,
+              semesterCount: hasCustomSems ? newSemCount : 0,
+              includeIndividualSems: hasCustomSems,
+              includeProvisional: isSchool ? false : newProv,
+              includeDegree: isSchool ? false : newDeg,
+            }
+          : c
+      );
+      setCourses(next);
+      saveEducationCourses(next);
+      closeCourseModal();
+      onNotify(`Updated ${cleanName}`);
+      return;
+    }
+
+    const targetProfileId = profileId === "all" ? "profile-self" : profileId;
     const created: EducationCourse = {
       id: `edu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       profileId: targetProfileId,
@@ -122,8 +163,7 @@ export function EducationPocketView({
     const next = [...courses, created];
     setCourses(next);
     saveEducationCourses(next);
-    setAddingCourse(false);
-    setNewName("");
+    closeCourseModal();
     onNotify(`Created ${cleanName}`);
   };
 
@@ -318,6 +358,18 @@ export function EducationPocketView({
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEditCourse(course);
+                    }}
+                    aria-label={`Edit ${course.name}`}
+                    title={`Edit ${course.name}`}
+                    className="p-1.5 rounded-full text-white/75 hover:text-white hover:bg-white/10 transition"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
                   {uploadedCount === 0 && (
                     <button
                       type="button"
@@ -645,7 +697,7 @@ export function EducationPocketView({
       {addingCourse && (
         <div
           onClick={(e) => {
-            if (e.target === e.currentTarget) setAddingCourse(false);
+            if (e.target === e.currentTarget) closeCourseModal();
           }}
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
@@ -658,10 +710,12 @@ export function EducationPocketView({
             }}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold">Add Qualification</h3>
+              <h3 className="text-base font-extrabold">
+                {editingCourseId ? "Edit Qualification" : "Add Qualification"}
+              </h3>
               <button
                 type="button"
-                onClick={() => setAddingCourse(false)}
+                onClick={closeCourseModal}
                 className="w-8 h-8 rounded-full flex items-center justify-center"
                 style={{ backgroundColor: "var(--bg-card)" }}
               >
@@ -766,13 +820,44 @@ export function EducationPocketView({
                   border: "1px solid var(--border-subtle)",
                 }}
               >
-                <div className="space-y-1.5">
-                  <span
-                    className="text-[10.5px] font-bold uppercase tracking-wider block"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Number of Semesters
-                  </span>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="text-[10.5px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Number of Semesters
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setNewSemCount((n) => Math.max(0, n - 1))}
+                        aria-label="Decrease semesters"
+                        className="w-7 h-7 rounded-full flex items-center justify-center"
+                        style={{
+                          backgroundColor: "var(--bg-sheet)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="text-xs font-extrabold w-12 text-center">
+                        {newSemCount === 0 ? "None" : `${newSemCount}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNewSemCount((n) => Math.min(12, n + 1))}
+                        aria-label="Increase semesters"
+                        className="w-7 h-7 rounded-full flex items-center justify-center"
+                        style={{
+                          backgroundColor: "var(--bg-sheet)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
                   <div className="flex items-center gap-1.5">
                     {(newLevel === "masters"
                       ? [2, 4, 6]
@@ -865,7 +950,7 @@ export function EducationPocketView({
               className="tap-press w-full py-3 rounded-full text-sm font-extrabold"
               style={{ backgroundColor: "#10B981", color: "#052E16" }}
             >
-              Create Qualification
+              {editingCourseId ? "Save Changes" : "Create Qualification"}
             </button>
           </div>
         </div>
