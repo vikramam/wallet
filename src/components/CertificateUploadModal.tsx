@@ -60,7 +60,7 @@ const CERT_PRESETS: Array<{
   { id: "employment", label: "Employment", certCategory: "employment", defaultTitle: "Offer / Experience Letter" },
   { id: "property", label: "Property", certCategory: "property", defaultTitle: "Property Document" },
   { id: "medical", label: "Medical", certCategory: "medical", defaultTitle: "Medical Report" },
-  { id: "other", label: "Other", certCategory: "other", defaultTitle: "Certificate / Document" },
+  { id: "other", label: "Other Document", certCategory: "other", defaultTitle: "Certificate / Document" },
 ];
 
 async function compressPhotoForVault(file: Blob): Promise<Blob> {
@@ -100,6 +100,16 @@ export function CertificateUploadModal({
   onSave,
   onCoursesChanged,
 }: CertificateUploadModalProps) {
+  const orderedProfiles = useMemo(() => {
+    const isSelf = (p: FamilyProfile) =>
+      p.relation === "Self" || p.id === "profile-self";
+    return [...profiles].sort((a, b) => {
+      const aSelf = isSelf(a) ? 0 : 1;
+      const bSelf = isSelf(b) ? 0 : 1;
+      return aSelf - bSelf;
+    });
+  }, [profiles]);
+
   const [profileId, setProfileId] = useState(
     prefill?.profileId || defaultProfileId
   );
@@ -317,17 +327,27 @@ export function CertificateUploadModal({
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
     >
       <div
-        className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl modal-sheet-in"
+        className="w-full max-w-md max-h-[92dvh] overflow-y-auto overflow-x-hidden rounded-t-[28px] sm:rounded-[28px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl modal-sheet-in"
         style={{
           backgroundColor: "var(--bg-sheet)",
           color: "var(--text-primary)",
           border: "1px solid var(--border-subtle)",
         }}
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-extrabold tracking-tight">
-            {savedTitle ? "Saved Safely" : "Save Certificate or Doc"}
-          </h2>
+        <div
+          className="flex items-center justify-between pb-3"
+          style={{ borderBottom: "1px solid var(--border-subtle)" }}
+        >
+          <div className="min-w-0">
+            <h2 className="text-lg font-extrabold tracking-tight truncate">
+              {savedTitle ? "Saved Safely" : "Save Certificate or Paper"}
+            </h2>
+            {!savedTitle && (
+              <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                Saved &amp; encrypted only on this phone
+              </p>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -403,122 +423,312 @@ export function CertificateUploadModal({
             )}
 
             {/* 1. Attach Photo or PDF */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="tap-press cursor-pointer py-3 px-3 rounded-full bg-[#326AFD] text-white text-xs font-bold flex items-center justify-center gap-2">
-                <Camera className="w-4 h-4" />
-                <span>Take Photo</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleFilePicked(f);
-                    e.target.value = "";
+            <div
+              className="rounded-[20px] p-3.5 space-y-2.5"
+              style={{
+                background:
+                  imagePreviewUrl || pdfBlob
+                    ? "rgba(16, 185, 129, 0.10)"
+                    : "linear-gradient(135deg, rgba(16, 185, 129, 0.10) 0%, rgba(50, 106, 253, 0.08) 100%)",
+                border:
+                  imagePreviewUrl || pdfBlob
+                    ? "1.5px solid rgba(16, 185, 129, 0.45)"
+                    : "1.5px dashed rgba(110, 231, 183, 0.36)",
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold">
+                    {pdfBlob
+                      ? "PDF Attached ✓"
+                      : imagePreviewUrl
+                        ? "Photo Attached ✓"
+                        : "Attach Photo or PDF *"}
+                  </div>
+                  <div
+                    className="text-[11px] truncate"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {pdfBlob || imagePreviewUrl
+                      ? pdfName || "Ready to encrypt & save"
+                      : "Supports multi-page PDFs & clear photos"}
+                  </div>
+                </div>
+                {(imagePreviewUrl || pdfBlob) && (
+                  <span className="text-[11px] font-bold text-[#10B981] shrink-0">
+                    Ready
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label
+                  className="tap-press cursor-pointer py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                  style={{
+                    backgroundColor: "var(--accent-fab-bg)",
+                    color: "var(--accent-fab-icon)",
                   }}
-                />
-              </label>
-              <label
-                className="tap-press cursor-pointer py-3 px-3 rounded-full text-xs font-bold flex items-center justify-center gap-2"
-                style={{
-                  backgroundColor: "var(--bg-card)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              >
-                <ImagePlus className="w-4 h-4" />
-                <span>Gallery / PDF</span>
-                <input
-                  type="file"
-                  accept="image/*,application/pdf,.pdf"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleFilePicked(f);
-                    e.target.value = "";
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Take Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleFilePicked(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                <label
+                  className="tap-press cursor-pointer py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
                   }}
-                />
-              </label>
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>Gallery / PDF</span>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleFilePicked(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
             </div>
 
             {(imagePreviewUrl || pdfBlob) && (
               <div
-                className="rounded-2xl p-3 flex items-center gap-3"
+                className="rounded-2xl p-2.5 flex items-center gap-3"
                 style={{
                   backgroundColor: "var(--bg-card)",
-                  border: "1px solid rgba(16,185,129,0.35)",
+                  border: "1px solid var(--border-subtle)",
                 }}
               >
                 {imagePreviewUrl ? (
                   <img
                     src={imagePreviewUrl}
                     alt="Document preview"
-                    className="w-12 h-12 rounded-xl object-cover shrink-0"
+                    className="w-11 h-11 rounded-xl object-cover shrink-0"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                    <FileText className="w-6 h-6" />
+                  <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" />
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-emerald-500">
-                    {pdfBlob ? "PDF Attached" : "Photo Attached"}
+                  <div className="text-xs font-bold truncate">
+                    {pdfName || docTitle || "Attached document"}
                   </div>
                   <div
-                    className="text-[11px] truncate"
+                    className="text-[11px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    {pdfName || "Ready to encrypt & save"}
+                    Encrypted locally before saving
                   </div>
                 </div>
               </div>
             )}
 
-            {/* 2. What is this? */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold" style={{ color: "var(--text-secondary)" }}>
-                What is this document?
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {CERT_PRESETS.map((p) => {
-                  const on = selectedPresetId === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPresetId(p.id);
-                        if (p.certCategory !== "education") {
-                          setDocTitle(p.defaultTitle);
-                        } else if (activeCourse) {
-                          const first = buildCourseSlots(activeCourse)[0];
-                          if (first) {
-                            setSelectedSlotKey(first.slotKey);
-                            setDocTitle(first.defaultTitle);
-                          }
-                        }
-                      }}
-                      className="tap-press px-3 py-1.5 rounded-full text-xs font-bold transition"
-                      style={
-                        on
-                          ? {
-                              backgroundColor: "#10B981",
-                              color: "#05070A",
-                            }
-                          : {
-                              backgroundColor: "var(--bg-card)",
-                              color: "var(--text-primary)",
-                              border: "1px solid var(--border-subtle)",
-                            }
-                      }
+            {/* 2. Grouped 3D Icon Tiles */}
+            {(() => {
+              const selectPreset = (id: string) => {
+                const p = CERT_PRESETS.find((x) => x.id === id);
+                if (!p) return;
+                setSelectedPresetId(p.id);
+                if (p.certCategory !== "education") {
+                  setDocTitle(p.defaultTitle);
+                } else if (activeCourse) {
+                  const first = buildCourseSlots(activeCourse)[0];
+                  if (first) {
+                    setSelectedSlotKey(first.slotKey);
+                    setDocTitle(first.defaultTitle);
+                  }
+                }
+              };
+
+              const personalTiles = [
+                {
+                  id: "birth",
+                  label: "Birth Cert",
+                  grad: "linear-gradient(135deg, #F97316, #EA580C)",
+                  svg: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" className="w-4 h-4">
+                      <path d="M12 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" />
+                      <path d="M5 21a7 7 0 0 1 14 0" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: "marriage",
+                  label: "Marriage",
+                  grad: "linear-gradient(135deg, #EC4899, #BE185D)",
+                  svg: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" className="w-4 h-4">
+                      <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: "medical",
+                  label: "Medical",
+                  grad: "linear-gradient(135deg, #14B8A6, #0F766E)",
+                  svg: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" className="w-4 h-4">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  ),
+                },
+              ];
+
+              const otherTiles = [
+                {
+                  id: "education",
+                  label: "Education / Marks",
+                  grad: "linear-gradient(135deg, #6366F1, #4338CA)",
+                  svg: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <path d="M22 10L12 5 2 10l10 5 10-5z" />
+                      <path d="M6 12v5c3 2 9 2 12 0v-5" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: "employment",
+                  label: "Employment",
+                  grad: "linear-gradient(135deg, #3B82F6, #1D4ED8)",
+                  svg: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <rect x="3" y="7" width="18" height="13" rx="2" />
+                      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: "property",
+                  label: "Property",
+                  grad: "linear-gradient(135deg, #10B981, #047857)",
+                  svg: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <path d="M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: "other",
+                  label: "Other Document",
+                  grad: "linear-gradient(135deg, #64748B, #334155)",
+                  svg: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <path d="M14 2v6h6" />
+                    </svg>
+                  ),
+                },
+              ];
+
+              return (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <div
+                      className="text-[10.5px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-secondary)" }}
                     >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      Personal &amp; Life
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {personalTiles.map((item) => {
+                        const on = selectedPresetId === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => selectPreset(item.id)}
+                            className="tap-press rounded-2xl px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition"
+                            style={{
+                              backgroundColor: on
+                                ? "rgba(16, 185, 129, 0.14)"
+                                : "var(--bg-card)",
+                              border: on
+                                ? "1px solid #10B981"
+                                : "1px solid var(--border-subtle)",
+                            }}
+                          >
+                            <span
+                              className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
+                              style={{
+                                background: item.grad,
+                                boxShadow:
+                                  "0 4px 10px rgba(0,0,0,0.28), inset 0 1px 1px rgba(255,255,255,0.4)",
+                              }}
+                            >
+                              {item.svg}
+                            </span>
+                            <span className="text-[12px] font-semibold truncate w-full">
+                              {item.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div
+                      className="text-[10.5px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Education, Work &amp; Assets
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {otherTiles.map((item) => {
+                        const on = selectedPresetId === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => selectPreset(item.id)}
+                            className="tap-press rounded-2xl px-3 py-2.5 text-left flex items-center gap-2.5 transition"
+                            style={{
+                              backgroundColor: on
+                                ? "rgba(16, 185, 129, 0.14)"
+                                : "var(--bg-card)",
+                              border: on
+                                ? "1px solid #10B981"
+                                : "1px solid var(--border-subtle)",
+                            }}
+                          >
+                            <span
+                              className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
+                              style={{
+                                background: item.grad,
+                                boxShadow:
+                                  "0 4px 10px rgba(0,0,0,0.28), inset 0 1px 1px rgba(255,255,255,0.4)",
+                              }}
+                            >
+                              {item.svg}
+                            </span>
+                            <span className="text-[12.5px] font-semibold truncate">
+                              {item.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 3. Education Course & Slot Picker OR Simple Name */}
             {selectedPresetId === "education" ? (
@@ -709,8 +919,11 @@ export function CertificateUploadModal({
 
             {/* Document Name */}
             <div className="space-y-1">
-              <label className="text-xs font-bold" style={{ color: "var(--text-secondary)" }}>
-                Document Name
+              <label
+                className="text-[10.5px] font-bold uppercase tracking-wider block"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Document Name *
               </label>
               <input
                 type="text"
@@ -725,46 +938,71 @@ export function CertificateUploadModal({
               />
             </div>
 
-            {/* Whose document is this? */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold" style={{ color: "var(--text-secondary)" }}>
-                Whose document is this?
+            {/* Belongs to */}
+            <div className="space-y-2">
+              <div
+                className="text-[10.5px] font-bold uppercase tracking-wider"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Belongs to
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {profiles.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setProfileId(p.id)}
-                    className="px-3 py-1.5 rounded-full text-xs font-bold"
-                    style={
-                      profileId === p.id
-                        ? {
-                            backgroundColor: "var(--accent-fab-bg)",
-                            color: "var(--accent-fab-icon)",
-                          }
-                        : {
-                            backgroundColor: "var(--bg-card)",
-                            color: "var(--text-primary)",
-                            border: "1px solid var(--border-subtle)",
-                          }
-                    }
-                  >
-                    {p.name}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                {orderedProfiles.map((p, idx) => {
+                  const active = profileId === p.id;
+                  const fallbackColors = [
+                    "#10B981",
+                    "#EC4899",
+                    "#3B82F6",
+                    "#F59E0B",
+                    "#8B5CF6",
+                  ];
+                  const avatarBg =
+                    p.color || fallbackColors[idx % fallbackColors.length];
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setProfileId(p.id)}
+                      className="tap-press inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: "var(--accent-fab-bg)",
+                              color: "var(--accent-fab-icon)",
+                              border: "1px solid transparent",
+                            }
+                          : {
+                              backgroundColor: "var(--bg-card)",
+                              color: "var(--text-primary)",
+                              border: "1px solid var(--border-subtle)",
+                            }
+                      }
+                    >
+                      <span
+                        className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                        style={{ backgroundColor: avatarBg }}
+                      >
+                        {p.name.trim().charAt(0).toUpperCase() || "?"}
+                      </span>
+                      <span>{p.name}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div
-              className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2 text-[11px]"
+              className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 text-[11px]"
               style={{
                 backgroundColor: "rgba(16, 185, 129, 0.1)",
+                border: "1px solid rgba(16, 185, 129, 0.24)",
                 color: "var(--text-secondary)",
               }}
             >
               <ShieldCheck className="w-4 h-4 text-[#059669] shrink-0" />
-              <span>Encrypted locally on your phone. Never uploaded anywhere.</span>
+              <span>
+                <strong className="text-[#059669]">100% On-Device:</strong> Encrypted locally on your phone. Never uploaded anywhere.
+              </span>
             </div>
 
             <button
