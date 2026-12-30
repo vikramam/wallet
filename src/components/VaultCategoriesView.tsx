@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, LayoutGrid, List, Search } from "lucide-react";
+import {
+  Baby,
+  Briefcase,
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  GraduationCap,
+  Heart,
+  HeartPulse,
+  Home,
+  Image as ImageIcon,
+  LayoutGrid,
+  List,
+  Search,
+} from "lucide-react";
 import { EducationPocketView } from "@/components/EducationPocketView";
 import type { CertificateUploadPrefill } from "@/components/CertificateUploadModal";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
@@ -1024,14 +1038,36 @@ export function VaultCategoriesView({
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 <span
-                                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[10px] font-extrabold text-white shrink-0 shadow-sm"
+                                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
                                   style={{
                                     background:
                                       vis?.thumbBg ||
                                       "linear-gradient(135deg, #64748B, #334155)",
+                                    boxShadow:
+                                      "0 4px 10px rgba(0,0,0,0.26), inset 0 1px 1px rgba(255,255,255,0.38)",
                                   }}
                                 >
-                                  {vis?.code || (doc.hasPdfAttachment ? "PDF" : "DOC")}
+                                  {(() => {
+                                    switch (vis?.code) {
+                                      case "BC":
+                                        return <Baby className="w-4 h-4" />;
+                                      case "MC":
+                                        return <Heart className="w-4 h-4" />;
+                                      case "MED":
+                                        return <HeartPulse className="w-4 h-4" />;
+                                      case "EDU":
+                                        return <GraduationCap className="w-4 h-4" />;
+                                      case "EP":
+                                      case "WK":
+                                        return <Briefcase className="w-4 h-4" />;
+                                      case "PROP":
+                                        return <Home className="w-4 h-4" />;
+                                      case "IMG":
+                                        return <ImageIcon className="w-4 h-4" />;
+                                      default:
+                                        return <FileText className="w-4 h-4" />;
+                                    }
+                                  })()}
                                 </span>
                                 <div className="min-w-0">
                                   <div
