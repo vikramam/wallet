@@ -6,7 +6,7 @@ import { EducationPocketView } from "@/components/EducationPocketView";
 import type { CertificateUploadPrefill } from "@/components/CertificateUploadModal";
 import type { DocType, FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
-import { getCardStyle, isPucDoc, isVoterIdDoc } from "@/components/SpatialCardArt";
+import { getCardStyle, getCertificateVisual, isPucDoc, isVoterIdDoc } from "@/components/SpatialCardArt";
 import { detectBankTheme } from "@/lib/bank-themes";
 import { detectInsuranceTheme } from "@/lib/insurance-themes";
 import { formatDocDisplayNumber } from "@/lib/doc-parsers";
@@ -94,6 +94,8 @@ function getDocTypeRank(doc: VaultDocument): number {
 }
 
 function getMiniCardCode(doc: VaultDocument): string {
+  const certVis = getCertificateVisual(doc);
+  if (certVis) return certVis.code;
   if (isPucDoc(doc)) return "PUC";
   if (isVoterIdDoc(doc)) return "EPIC";
   switch (doc.type) {
@@ -487,7 +489,11 @@ export function VaultCategoriesView({
       ? doc.primaryNumber || doc.maskedNumber
       : doc.maskedNumber || doc.primaryNumber;
     const shownNum = formatDocDisplayNumber(doc.type, rawNum);
-    const thumbStyle = getThumbStyle(doc, doc.type);
+    const certVis = getCertificateVisual(doc);
+    const thumbStyle = certVis
+      ? { bg: certVis.thumbBg, color: certVis.thumbColor }
+      : getThumbStyle(doc, doc.type);
+    const isPhotoOrCert = Boolean(certVis);
     const badge = getStatusBadge(doc);
     const miniCode = getMiniCardCode(doc);
     const isCopied = copiedDocId === doc.id;
@@ -587,6 +593,19 @@ export function VaultCategoriesView({
                   />
                   <span className="truncate max-w-[76px]">{options.ownerPill.name}</span>
                 </span>
+              ) : isPhotoOrCert ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDoc(doc)}
+                  className="tap-press px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0 flex items-center gap-0.5"
+                  style={{
+                    backgroundColor: "var(--bg-thumb)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <span>View</span>
+                  <ChevronRight className="w-3 h-3 opacity-70" />
+                </button>
               ) : (
                 <button
                   type="button"
