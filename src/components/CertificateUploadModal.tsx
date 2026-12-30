@@ -757,7 +757,7 @@ export function CertificateUploadModal({
                 {addingCourse || profileCourses.length === 0 ? (
                   <div className="space-y-2.5 pt-1">
                     <div className="flex flex-wrap gap-1.5">
-                      {(["10th", "12th", "diploma", "degree", "masters"] as EducationLevel[]).map(
+                      {(["10th", "12th", "diploma", "degree", "masters", "other"] as EducationLevel[]).map(
                         (lvl) => (
                           <button
                             key={lvl}
@@ -765,7 +765,8 @@ export function CertificateUploadModal({
                             onClick={() => {
                               setNewLevel(lvl);
                               if (lvl === "masters") setNewSemCount(4);
-                              else if (lvl === "diploma" || lvl === "degree") setNewSemCount(8);
+                              else if (lvl === "diploma" || lvl === "degree") setNewSemCount(4);
+                              else if (lvl === "other") setNewSemCount(0);
                             }}
                             className="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase"
                             style={

@@ -26,7 +26,7 @@ export type CertSubCategory =
   | "medical"
   | "other";
 
-export type EducationLevel = "10th" | "12th" | "diploma" | "degree" | "masters";
+export type EducationLevel = "10th" | "12th" | "diploma" | "degree" | "masters" | "other";
 
 export interface EducationCourse {
   id: string;

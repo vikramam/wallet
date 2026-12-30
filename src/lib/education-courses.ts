@@ -31,6 +31,23 @@ export function saveEducationCourses(courses: EducationCourse[]): void {
   }
 }
 
+export function getEducationLevelLabel(level: EducationLevel): string {
+  switch (level) {
+    case "10th":
+      return "X · 10th";
+    case "12th":
+      return "XII · 12th";
+    case "diploma":
+      return "Diploma";
+    case "degree":
+      return "Bachelor's";
+    case "masters":
+      return "Master's";
+    case "other":
+      return "Other / PhD";
+  }
+}
+
 export function getDefaultCourseName(level: EducationLevel): string {
   switch (level) {
     case "10th":
@@ -43,6 +60,8 @@ export function getDefaultCourseName(level: EducationLevel): string {
       return "Bachelor's Degree";
     case "masters":
       return "Master's Degree";
+    case "other":
+      return "PhD / Other";
   }
 }
 
@@ -92,9 +111,24 @@ export function buildCourseSlots(course: EducationCourse): CourseSlot[] {
   if (course.includeDegree) {
     slots.push({
       slotKey: "degree",
-      label: "Degree / Convocation Certificate",
-      tag: "DEG",
-      defaultTitle: `${course.name} — Degree Certificate`,
+      label:
+        course.level === "diploma"
+          ? "Diploma Certificate"
+          : course.level === "other"
+            ? "Completion / PhD Certificate"
+            : "Degree Certificate",
+      tag:
+        course.level === "diploma"
+          ? "DIPLOMA"
+          : course.level === "other"
+            ? "CERT"
+            : "DEGREE",
+      defaultTitle:
+        course.level === "diploma"
+          ? `${course.name} — Diploma Certificate`
+          : course.level === "other"
+            ? `${course.name} — Certificate`
+            : `${course.name} — Degree Certificate`,
     });
   }
 
@@ -102,7 +136,7 @@ export function buildCourseSlots(course: EducationCourse): CourseSlot[] {
     slots.push({
       slotKey: "single",
       label: course.name,
-      tag: "EDU",
+      tag: course.level === "other" ? "CERT" : "EDU",
       defaultTitle: course.name,
     });
   }
