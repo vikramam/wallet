@@ -115,6 +115,7 @@ export function CertificateUploadModal({
   const [profileId, setProfileId] = useState(
     prefill?.profileId || defaultProfileId
   );
+  const isEduSlotUpload = Boolean(prefill?.courseId && prefill?.slotKey);
   const [selectedPresetId, setSelectedPresetId] = useState<string>(() => {
     if (prefill?.certCategory === "education" || prefill?.courseId) return "education";
     if (prefill?.certCategory) {
@@ -342,11 +343,17 @@ export function CertificateUploadModal({
         >
           <div className="min-w-0">
             <h2 className="text-lg font-extrabold tracking-tight truncate">
-              {savedTitle ? "Saved Safely" : "Save Certificate or Paper"}
+              {savedTitle
+                ? "Saved Safely"
+                : isEduSlotUpload
+                  ? prefill?.title || "Upload Document"
+                  : "Save Certificate or Paper"}
             </h2>
             {!savedTitle && (
               <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                Saved &amp; encrypted only on this phone
+                {isEduSlotUpload
+                  ? "Attach a clear photo or PDF"
+                  : "Saved & encrypted only on this phone"}
               </p>
             )}
           </div>
@@ -543,7 +550,7 @@ export function CertificateUploadModal({
             )}
 
             {/* 2. Grouped 3D Icon Tiles */}
-            {(() => {
+            {!isEduSlotUpload && (() => {
               const selectPreset = (id: string) => {
                 if (id === "education" && onOpenEducationFlow && !prefill?.courseId) {
                   onClose();
@@ -738,7 +745,7 @@ export function CertificateUploadModal({
             })()}
 
             {/* 3. Education Course & Slot Picker OR Simple Name */}
-            {selectedPresetId === "education" ? (
+            {!isEduSlotUpload && selectedPresetId === "education" ? (
               <div
                 className="rounded-2xl p-3.5 space-y-3"
                 style={{
@@ -947,6 +954,7 @@ export function CertificateUploadModal({
             </div>
 
             {/* Belongs to */}
+            {!isEduSlotUpload && (
             <div className="space-y-2">
               <div
                 className="text-[10.5px] font-bold uppercase tracking-wider"
@@ -998,6 +1006,7 @@ export function CertificateUploadModal({
                 })}
               </div>
             </div>
+            )}
 
             <div
               className="rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 text-[11px]"
