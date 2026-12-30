@@ -34,6 +34,8 @@ interface EducationPocketViewProps {
   onOpenDoc: (doc: VaultDocument) => void;
   onOpenCertUpload: (prefill: CertificateUploadPrefill) => void;
   onNotify: (msg: string) => void;
+  initialOpenAdd?: boolean;
+  onInitialOpenAddHandled?: () => void;
 }
 
 export function EducationPocketView({
@@ -43,6 +45,8 @@ export function EducationPocketView({
   onOpenDoc,
   onOpenCertUpload,
   onNotify,
+  initialOpenAdd = false,
+  onInitialOpenAddHandled,
 }: EducationPocketViewProps) {
   const [courses, setCourses] = useState<EducationCourse[]>(() =>
     loadEducationCourses()
@@ -50,15 +54,19 @@ export function EducationPocketView({
 
   useEffect(() => {
     const sync = () => setCourses(loadEducationCourses());
-    const onOpenAdd = () => setAddingCourse(true);
     window.addEventListener("docvault-courses-changed", sync);
-    window.addEventListener("docvault-open-add-qualification", onOpenAdd);
     return () => {
       window.removeEventListener("docvault-courses-changed", sync);
-      window.removeEventListener("docvault-open-add-qualification", onOpenAdd);
     };
   }, []);
-  const [addingCourse, setAddingCourse] = useState(false);
+  const [addingCourse, setAddingCourse] = useState(initialOpenAdd);
+
+  useEffect(() => {
+    if (initialOpenAdd) {
+      setAddingCourse(true);
+      onInitialOpenAddHandled?.();
+    }
+  }, [initialOpenAdd, onInitialOpenAddHandled]);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [newLevel, setNewLevel] = useState<EducationLevel>("degree");
   const [newName, setNewName] = useState("");
