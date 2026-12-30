@@ -961,6 +961,106 @@ export function VaultCategoriesView({
               onOpenCertUpload={(prefill) => onOpenCertUpload?.(prefill)}
               onNotify={(msg) => onNotify?.(msg)}
             />
+          ) : selectedBucket.id === "certificates" && filteredDocs.length > 0 ? (
+            (() => {
+              const groups: Array<{ title: string; docs: VaultDocument[] }> = [
+                { title: "Personal Records", docs: [] },
+                { title: "Medical Records", docs: [] },
+                { title: "Work & Passes", docs: [] },
+                { title: "Property", docs: [] },
+                { title: "Photos & Other Documents", docs: [] },
+              ];
+              for (const doc of filteredDocs) {
+                const text = `${doc.title} ${doc.badge} ${doc.certCategory || ""}`.toLowerCase();
+                if (doc.certCategory === "personal" || /birth|marriage|wedding/.test(text)) {
+                  groups[0].docs.push(doc);
+                } else if (doc.certCategory === "medical" || /medical|health|vaccine|report|hospital/.test(text)) {
+                  groups[1].docs.push(doc);
+                } else if (doc.certCategory === "employment" || /\bep\b|work\s*pass|visa|offer|salary|employment|experience/.test(text)) {
+                  groups[2].docs.push(doc);
+                } else if (doc.certCategory === "property" || /property|deed|land|house|lease|rent/.test(text)) {
+                  groups[3].docs.push(doc);
+                } else {
+                  groups[4].docs.push(doc);
+                }
+              }
+              const activeGroups = groups.filter((g) => g.docs.length > 0);
+              return (
+                <div className="space-y-4">
+                  {activeGroups.map((group) => (
+                    <div key={group.title} className="space-y-1.5">
+                      <div
+                        className="text-[10.5px] font-bold uppercase tracking-wider px-1"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        {group.title}
+                      </div>
+                      <div
+                        className="rounded-[22px] overflow-hidden"
+                        style={{
+                          backgroundColor: "var(--bg-card)",
+                          border: "1px solid var(--border-subtle)",
+                          boxShadow: "0 14px 28px -8px rgba(20, 18, 16, 0.14)",
+                        }}
+                      >
+                        {group.docs.map((doc, idx) => {
+                          const vis = getCertificateVisual(doc);
+                          const ownerName =
+                            effectiveProfileId === "all"
+                              ? profiles.find((p) => p.id === doc.profileId)?.name
+                              : undefined;
+                          const fileLabel = doc.hasPdfAttachment ? "PDF" : "Photo";
+                          return (
+                            <button
+                              key={doc.id}
+                              type="button"
+                              onClick={() => onOpenDoc(doc)}
+                              className="tap-press w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                              style={
+                                idx < group.docs.length - 1
+                                  ? { borderBottom: "1px solid var(--border-subtle)" }
+                                  : undefined
+                              }
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span
+                                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[10px] font-extrabold text-white shrink-0 shadow-sm"
+                                  style={{
+                                    background:
+                                      vis?.thumbBg ||
+                                      "linear-gradient(135deg, #64748B, #334155)",
+                                  }}
+                                >
+                                  {vis?.code || (doc.hasPdfAttachment ? "PDF" : "DOC")}
+                                </span>
+                                <div className="min-w-0">
+                                  <div
+                                    className="text-sm font-bold truncate"
+                                    style={{ color: "var(--text-primary)" }}
+                                  >
+                                    {doc.title}
+                                  </div>
+                                  <div
+                                    className="text-[11px] font-medium truncate mt-0.5"
+                                    style={{ color: "var(--text-secondary)" }}
+                                  >
+                                    {ownerName ? `${fileLabel} • ${ownerName}` : fileLabel}
+                                  </div>
+                                </div>
+                              </div>
+                              <ChevronRight
+                                className="w-4 h-4 shrink-0 opacity-70"
+                                style={{ color: "var(--text-secondary)" }}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()
           ) : filteredDocs.length === 0 ? (
             <div
               className="rounded-[22px] overflow-hidden p-6 text-center space-y-3"
