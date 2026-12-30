@@ -46,6 +46,7 @@ interface CertificateUploadModalProps {
     pdfBlob?: Blob | null
   ) => Promise<void>;
   onCoursesChanged?: (courses: EducationCourse[]) => void;
+  onOpenEducationFlow?: () => void;
 }
 
 const CERT_PRESETS: Array<{
@@ -99,6 +100,7 @@ export function CertificateUploadModal({
   onClose,
   onSave,
   onCoursesChanged,
+  onOpenEducationFlow,
 }: CertificateUploadModalProps) {
   const orderedProfiles = useMemo(() => {
     const isSelf = (p: FamilyProfile) =>
@@ -543,6 +545,11 @@ export function CertificateUploadModal({
             {/* 2. Grouped 3D Icon Tiles */}
             {(() => {
               const selectPreset = (id: string) => {
+                if (id === "education" && onOpenEducationFlow && !prefill?.courseId) {
+                  onClose();
+                  onOpenEducationFlow();
+                  return;
+                }
                 const p = CERT_PRESETS.find((x) => x.id === id);
                 if (!p) return;
                 setSelectedPresetId(p.id);
@@ -594,7 +601,7 @@ export function CertificateUploadModal({
               const otherTiles = [
                 {
                   id: "education",
-                  label: "Education / Marks",
+                  label: "Education ›",
                   grad: "linear-gradient(135deg, #6366F1, #4338CA)",
                   svg: (
                     <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
