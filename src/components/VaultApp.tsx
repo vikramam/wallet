@@ -140,6 +140,7 @@ export function VaultApp() {
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [certModalOpen, setCertModalOpen] = useState(false);
+  const [pendingEducationOpen, setPendingEducationOpen] = useState(false);
   const [certPrefill, setCertPrefill] =
     useState<CertificateUploadPrefill | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<VaultDocument | null>(null);
@@ -1411,6 +1412,8 @@ export function VaultApp() {
           }}
           onNotify={notify}
           onRegisterBackHandler={registerVaultBackHandler}
+          initialOpenEducation={pendingEducationOpen}
+          onEducationOpened={() => setPendingEducationOpen(false)}
         />
       ) : activeTab === "profile" ? (
         /* SCREEN 3: PROFILE & FAMILY */
@@ -1647,10 +1650,10 @@ export function VaultApp() {
             notify(`Saved ${doc.title} locally`);
           }}
           onOpenEducationFlow={() => {
+            setPendingEducationOpen(true);
             setActiveTab("vault");
-            setTimeout(() => {
-              window.dispatchEvent(new Event("docvault-open-education"));
-            }, 90);
+            setCertModalOpen(false);
+            setCertPrefill(null);
           }}
         />
       )}

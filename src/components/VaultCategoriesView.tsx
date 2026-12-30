@@ -228,6 +228,8 @@ interface VaultCategoriesViewProps {
   onOpenCertUpload?: (prefill?: CertificateUploadPrefill) => void;
   onNotify?: (msg: string) => void;
   onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
+  initialOpenEducation?: boolean;
+  onEducationOpened?: () => void;
 }
 
 interface CategoryBucket {
@@ -340,6 +342,8 @@ export function VaultCategoriesView({
   onOpenCertUpload,
   onNotify,
   onRegisterBackHandler,
+  initialOpenEducation = false,
+  onEducationOpened,
 }: VaultCategoriesViewProps) {
   const defaultMineId = useMemo(
     () =>
@@ -354,8 +358,9 @@ export function VaultCategoriesView({
   const [showAllTable, setShowAllTable] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
-    null
+    initialOpenEducation ? "education" : null
   );
+  const [openAddQualOnce, setOpenAddQualOnce] = useState(initialOpenEducation);
   const [copiedDocId, setCopiedDocId] = useState<string | null>(null);
   const [collapsedVehicleIds, setCollapsedVehicleIds] = useState<
     Record<string, boolean>
@@ -370,17 +375,14 @@ export function VaultCategoriesView({
   }, [selectedCategoryId, vaultProfileId, showAllTable]);
 
   useEffect(() => {
-    const onOpenEdu = () => {
+    if (initialOpenEducation) {
       setShowAllTable(false);
       setSearchQuery("");
       setSelectedCategoryId("education");
-      setTimeout(() => {
-        window.dispatchEvent(new Event("docvault-open-add-qualification"));
-      }, 90);
-    };
-    window.addEventListener("docvault-open-education", onOpenEdu);
-    return () => window.removeEventListener("docvault-open-education", onOpenEdu);
-  }, []);
+      setOpenAddQualOnce(true);
+      onEducationOpened?.();
+    }
+  }, [initialOpenEducation, onEducationOpened]);
 
   useEffect(() => {
     if (!onRegisterBackHandler) return;
@@ -953,6 +955,8 @@ export function VaultCategoriesView({
               vaultKey={vaultKey}
               profileId={effectiveProfileId}
               documents={profileFilteredDocs}
+              initialOpenAdd={openAddQualOnce}
+              onInitialOpenAddHandled={() => setOpenAddQualOnce(false)}
               onOpenDoc={onOpenDoc}
               onOpenCertUpload={(prefill) => onOpenCertUpload?.(prefill)}
               onNotify={(msg) => onNotify?.(msg)}
