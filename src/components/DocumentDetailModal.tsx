@@ -1598,28 +1598,32 @@ export function DocumentDetailModal({
                     >
                       Extracted Details
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setRevealed((r) => !r)}
-                      className="tap-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
-                      style={{
-                        backgroundColor: "var(--bg-thumb)",
-                        color: "var(--text-primary)",
-                        border: "1px solid var(--border-subtle)",
-                      }}
-                    >
-                      {revealed ? (
-                        <>
-                          <EyeOff className="w-3 h-3" />
-                          <span>Hide</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="w-3 h-3" />
-                          <span>Show</span>
-                        </>
-                      )}
-                    </button>
+                    {doc.category !== "certificate" &&
+                      doc.category !== "education" &&
+                      (doc.type !== "other" || doc.fields.some((f) => f.sensitive)) && (
+                      <button
+                        type="button"
+                        onClick={() => setRevealed((r) => !r)}
+                        className="tap-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition"
+                        style={{
+                          backgroundColor: "var(--bg-thumb)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        {revealed ? (
+                          <>
+                            <EyeOff className="w-3 h-3" />
+                            <span>Hide</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-3 h-3" />
+                            <span>Show</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   <div className="space-y-2">
