@@ -48,8 +48,13 @@ export function EducationPocketView({
 
   useEffect(() => {
     const sync = () => setCourses(loadEducationCourses());
+    const onOpenAdd = () => setAddingCourse(true);
     window.addEventListener("docvault-courses-changed", sync);
-    return () => window.removeEventListener("docvault-courses-changed", sync);
+    window.addEventListener("docvault-open-add-qualification", onOpenAdd);
+    return () => {
+      window.removeEventListener("docvault-courses-changed", sync);
+      window.removeEventListener("docvault-open-add-qualification", onOpenAdd);
+    };
   }, []);
   const [addingCourse, setAddingCourse] = useState(false);
   const [newLevel, setNewLevel] = useState<EducationLevel>("degree");

@@ -1546,6 +1546,12 @@ export function VaultApp() {
             await refreshVault(vaultKey);
             notify(`Saved ${doc.title} locally`);
           }}
+          onOpenEducationFlow={() => {
+            setActiveTab("vault");
+            setTimeout(() => {
+              window.dispatchEvent(new Event("docvault-open-education"));
+            }, 90);
+          }}
         />
       )}
 

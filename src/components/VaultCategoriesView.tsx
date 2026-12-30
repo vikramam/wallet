@@ -368,6 +368,19 @@ export function VaultCategoriesView({
   }, [selectedCategoryId, vaultProfileId, showAllTable]);
 
   useEffect(() => {
+    const onOpenEdu = () => {
+      setShowAllTable(false);
+      setSearchQuery("");
+      setSelectedCategoryId("education");
+      setTimeout(() => {
+        window.dispatchEvent(new Event("docvault-open-add-qualification"));
+      }, 90);
+    };
+    window.addEventListener("docvault-open-education", onOpenEdu);
+    return () => window.removeEventListener("docvault-open-education", onOpenEdu);
+  }, []);
+
+  useEffect(() => {
     if (!onRegisterBackHandler) return;
     onRegisterBackHandler(() => {
       if (showAllTable || selectedCategoryId || searchQuery.trim()) {
