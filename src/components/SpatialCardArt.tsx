@@ -119,6 +119,136 @@ export function isVoterIdDoc(
   return doc.type === "other" && /^[A-Z]{3}\d{7}$/i.test(cleanNum);
 }
 
+export interface CertificateVisualTheme {
+  heroBg: string;
+  heroColor: string;
+  heroBorder: string;
+  badgeBg: string;
+  badgeColor: string;
+  badgeLabel: string;
+  thumbBg: string;
+  thumbColor: string;
+  code: string;
+  subLabel: string;
+}
+
+export function getCertificateVisual(
+  doc: Pick<VaultDocument, "category" | "certCategory" | "title" | "badge" | "hasPdfAttachment">
+): CertificateVisualTheme | null {
+  if (doc.category !== "certificate" && doc.category !== "education") return null;
+  const text = `${doc.title} ${doc.badge} ${doc.certCategory || ""}`.toLowerCase();
+  if (/birth/.test(text)) {
+    return {
+      heroBg: "linear-gradient(135deg, #FFF7ED 0%, #FED7AA 100%)",
+      heroColor: "#7C2D12",
+      heroBorder: "rgba(234, 88, 12, 0.28)",
+      badgeBg: "rgba(124, 45, 18, 0.14)",
+      badgeColor: "#7C2D12",
+      badgeLabel: "Birth Cert",
+      thumbBg: "linear-gradient(135deg, #F97316, #EA580C)",
+      thumbColor: "#FFFFFF",
+      code: "BC",
+      subLabel: "Personal Record",
+    };
+  }
+  if (/marriage|wedding/.test(text)) {
+    return {
+      heroBg: "linear-gradient(135deg, #FDF2F8 0%, #FBCFE8 100%)",
+      heroColor: "#831843",
+      heroBorder: "rgba(219, 39, 119, 0.25)",
+      badgeBg: "rgba(131, 24, 67, 0.14)",
+      badgeColor: "#831843",
+      badgeLabel: "Marriage",
+      thumbBg: "linear-gradient(135deg, #EC4899, #BE185D)",
+      thumbColor: "#FFFFFF",
+      code: "MC",
+      subLabel: "Personal Record",
+    };
+  }
+  if (doc.certCategory === "medical" || /medical|health|vaccine|report|hospital/.test(text)) {
+    return {
+      heroBg: "linear-gradient(135deg, #F0FDFA 0%, #99F6E4 100%)",
+      heroColor: "#134E4A",
+      heroBorder: "rgba(13, 148, 136, 0.25)",
+      badgeBg: "rgba(19, 78, 74, 0.14)",
+      badgeColor: "#134E4A",
+      badgeLabel: "Medical",
+      thumbBg: "linear-gradient(135deg, #14B8A6, #0F766E)",
+      thumbColor: "#FFFFFF",
+      code: "MED",
+      subLabel: "Medical Record",
+    };
+  }
+  if (doc.category === "education" || doc.certCategory === "education" || /sem|degree|diploma|mark|sslc|puc|bsc|bca|mca|msc/.test(text)) {
+    return {
+      heroBg: "linear-gradient(135deg, #EEF2FF 0%, #C7D2FE 100%)",
+      heroColor: "#312E81",
+      heroBorder: "rgba(79, 70, 229, 0.25)",
+      badgeBg: "rgba(49, 46, 129, 0.14)",
+      badgeColor: "#312E81",
+      badgeLabel: "Education",
+      thumbBg: "linear-gradient(135deg, #6366F1, #4338CA)",
+      thumbColor: "#FFFFFF",
+      code: "EDU",
+      subLabel: "Education Record",
+    };
+  }
+  if (doc.certCategory === "property" || /property|deed|land|house|lease|rent/.test(text)) {
+    return {
+      heroBg: "linear-gradient(135deg, #ECFDF5 0%, #A7F3D0 100%)",
+      heroColor: "#064E3B",
+      heroBorder: "rgba(5, 150, 105, 0.25)",
+      badgeBg: "rgba(6, 78, 59, 0.14)",
+      badgeColor: "#064E3B",
+      badgeLabel: "Property",
+      thumbBg: "linear-gradient(135deg, #10B981, #047857)",
+      thumbColor: "#FFFFFF",
+      code: "PROP",
+      subLabel: "Property Record",
+    };
+  }
+  if (doc.certCategory === "employment" || /\bep\b|work\s*pass|visa|offer|salary|employment|experience/.test(text)) {
+    return {
+      heroBg: "linear-gradient(135deg, #EFF6FF 0%, #BFDBFE 100%)",
+      heroColor: "#1E3A8A",
+      heroBorder: "rgba(37, 99, 235, 0.25)",
+      badgeBg: "rgba(30, 58, 138, 0.14)",
+      badgeColor: "#1E3A8A",
+      badgeLabel: /\bep\b|pass|visa/.test(text) ? "Pass" : "Work",
+      thumbBg: "linear-gradient(135deg, #0EA5E9, #0369A1)",
+      thumbColor: "#FFFFFF",
+      code: /\bep\b/.test(text) ? "EP" : "WK",
+      subLabel: "Work Record",
+    };
+  }
+  if (/photo|size|headshot|portrait/.test(text)) {
+    return {
+      heroBg: "linear-gradient(135deg, #F5F3FF 0%, #DDD6FE 100%)",
+      heroColor: "#4C1D95",
+      heroBorder: "rgba(124, 58, 237, 0.25)",
+      badgeBg: "rgba(76, 29, 149, 0.14)",
+      badgeColor: "#4C1D95",
+      badgeLabel: "Photo",
+      thumbBg: "linear-gradient(135deg, #8B5CF6, #6D28D9)",
+      thumbColor: "#FFFFFF",
+      code: "IMG",
+      subLabel: "Saved Photo",
+    };
+  }
+  return {
+    heroBg: "linear-gradient(135deg, #F1F5F9 0%, #E0E7FF 100%)",
+    heroColor: "#1E293B",
+    heroBorder: "rgba(71, 85, 105, 0.25)",
+    badgeBg: "rgba(30, 41, 59, 0.14)",
+    badgeColor: "#1E293B",
+    badgeLabel: doc.hasPdfAttachment ? "PDF" : "Document",
+    thumbBg: "linear-gradient(135deg, #64748B, #334155)",
+    thumbColor: "#FFFFFF",
+    code: doc.hasPdfAttachment ? "PDF" : "DOC",
+    subLabel: "Saved Document",
+  };
+}
+
 export function isPucDoc(
   doc: Pick<VaultDocument, "type" | "category" | "badge" | "title">
 ): boolean {
@@ -310,17 +440,32 @@ export function SpatialCardArt({
       ? detectInsuranceTheme(insInsurer, doc.title)
       : null;
 
-  const effectiveBg = bankTheme ? bankTheme.bg : insTheme ? insTheme.bg : bg;
-  const effectiveColor = bankTheme ? bankTheme.color : insTheme ? "#FFFFFF" : color;
+  const certTheme = getCertificateVisual(doc);
+  const effectiveBg = bankTheme
+    ? bankTheme.bg
+    : insTheme
+      ? insTheme.bg
+      : certTheme
+        ? certTheme.heroBg
+        : bg;
+  const effectiveColor = bankTheme
+    ? bankTheme.color
+    : insTheme
+      ? "#FFFFFF"
+      : certTheme
+        ? certTheme.heroColor
+        : color;
   const borderColor = bankTheme
     ? bankTheme.borderColor
-    : doc.type === "aadhaar"
-    ? "rgba(245, 158, 11, 0.35)"
-    : doc.type === "pan"
-    ? "rgba(14, 116, 144, 0.3)"
-    : doc.type === "dl"
-    ? "rgba(180, 83, 9, 0.35)"
-    : "rgba(255, 255, 255, 0.16)";
+    : certTheme
+      ? certTheme.heroBorder
+      : doc.type === "aadhaar"
+        ? "rgba(245, 158, 11, 0.35)"
+        : doc.type === "pan"
+          ? "rgba(14, 116, 144, 0.3)"
+          : doc.type === "dl"
+            ? "rgba(180, 83, 9, 0.35)"
+            : "rgba(255, 255, 255, 0.16)";
 
   const formattedBankNumber =
     doc.type === "bank" && revealed
@@ -388,6 +533,8 @@ export function SpatialCardArt({
           style={
             bankTheme
               ? { backgroundColor: bankTheme.badgeBg, color: bankTheme.badgeColor }
+              : certTheme
+              ? { backgroundColor: certTheme.badgeBg, color: certTheme.badgeColor }
               : isVoter
               ? { backgroundColor: "rgba(13, 148, 136, 0.14)", color: "#0F766E" }
               : doc.type === "aadhaar"
@@ -401,6 +548,8 @@ export function SpatialCardArt({
         >
           {bankTheme
             ? bankAccType
+            : certTheme
+            ? certTheme.badgeLabel
             : doc.type === "passport"
             ? passportBadge
             : doc.type === "insurance"
@@ -1147,12 +1296,23 @@ export function SpatialCardArt({
       })()}
 
       {!isVoter && !isPuc && doc.type === "other" && (
-        <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
-          <div className="text-xs opacity-75">{doc.holderName}</div>
-          <div className="font-mono text-sm font-bold tracking-wider">
-            {displayNumber}
+        certTheme ? (
+          <div className="relative z-10 flex-1 flex flex-col justify-end pt-2">
+            <div className="text-lg font-extrabold tracking-tight leading-tight truncate">
+              {doc.holderName || doc.title}
+            </div>
+            <div className="text-xs font-semibold opacity-75 mt-0.5">
+              {certTheme.subLabel} • {doc.hasPdfAttachment ? "PDF Saved" : "Photo Saved"}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="relative z-10 flex-1 flex flex-col justify-between pt-2">
+            <div className="text-xs opacity-75">{doc.holderName}</div>
+            <div className="font-mono text-sm font-bold tracking-wider">
+              {displayNumber}
+            </div>
+          </div>
+        )
       )}
     </div>
   );
