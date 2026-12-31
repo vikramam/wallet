@@ -8,6 +8,7 @@ import {
   Cloud,
   Compass,
   Download,
+  ExternalLink,
   FileOutput,
   Fingerprint,
   Lock,
@@ -1236,6 +1237,18 @@ export function SettingsView({
                     DocVault contains no advertising SDKs, behavioral analytics, or data brokers.
                   </p>
                 </div>
+                <a
+                  href="/privacy"
+                  className="w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 text-xs font-semibold transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open Full Privacy Policy
+                </a>
               </div>
             ) : (
               <div className="space-y-2.5 text-xs leading-relaxed">
