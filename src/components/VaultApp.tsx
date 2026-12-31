@@ -78,11 +78,6 @@ import { DocumentDetailModal } from "@/components/DocumentDetailModal";
 import { ProfileView } from "@/components/ProfileView";
 import { SettingsView } from "@/components/SettingsView";
 import { SpotlightTour, TOUR_SEEN_KEY } from "@/components/SpotlightTour";
-import {
-  AppUpdateSheet,
-  type AvailableApkUpdate,
-  checkForApkUpdate,
-} from "@/components/AppUpdateSheet";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -243,16 +238,6 @@ export function VaultApp() {
 
   const autoSyncBusyRef = useRef(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const [apkUpdate, setApkUpdate] = useState<AvailableApkUpdate | null>(null);
-
-  // Check for newer GitHub Release APK once on launch (only when online on Android)
-  useEffect(() => {
-    void checkForApkUpdate(false)
-      .then((res) => {
-        if (res.update) setApkUpdate(res.update);
-      })
-      .catch(() => {});
-  }, []);
 
   // Show first-time 5-step Spotlight Tour once after unlocking, or when replayed from Settings
   useEffect(() => {
@@ -1731,8 +1716,6 @@ export function VaultApp() {
         }}
         onClose={() => setTourOpen(false)}
       />
-
-      <AppUpdateSheet update={apkUpdate} onLater={() => setApkUpdate(null)} />
 
       {/* Toast */}
       {toast && (
