@@ -3,7 +3,13 @@
 import { useMemo, useState } from "react";
 import type { FamilyProfile, VaultDocument } from "@/types/vault";
 import { parseExpiryDate } from "@/lib/expiry-date";
-import { findLinkedInsuranceForRc, findLinkedPucForRc } from "@/lib/vault-db";
+import {
+  findLinkedInsuranceForRc,
+  findLinkedPucForRc,
+  findLinkedRcForPuc,
+  getDocVehicleNumber,
+  normalizeVehicleReg,
+} from "@/lib/vault-db";
 
 interface VaultOverviewProps {
   documents: VaultDocument[];
@@ -46,6 +52,47 @@ function isPuc(doc: VaultDocument): boolean {
     doc.category === "vehicle" &&
     (doc.badge?.toUpperCase() === "PUC" || /\bPUC\b/i.test(doc.title))
   );
+}
+
+function getVehicleLabel(rc: VaultDocument): string {
+  const cleanedTitle = (rc.title || "").replace(/\s+RC$/i, "").trim();
+  if (cleanedTitle && !/^vehicle$/i.test(cleanedTitle)) {
+    return cleanedTitle;
+  }
+  const model = rc.fields
+    .find((f) => /model/i.test(f.key) || /model/i.test(f.label))
+    ?.value?.trim();
+  if (model) return model;
+  return rc.primaryNumber?.trim() || "";
+}
+
+function getAttentionDisplayTitle(
+  doc: VaultDocument,
+  allDocs: VaultDocument[]
+): string {
+  if (isPuc(doc)) {
+    const rc = findLinkedRcForPuc(doc, allDocs);
+    const label = rc ? getVehicleLabel(rc) : getDocVehicleNumber(doc);
+    if (label && !doc.title.toLowerCase().includes(label.toLowerCase())) {
+      return `${label} PUC`;
+    }
+    return doc.title;
+  }
+  if (doc.type === "insurance") {
+    const rcs = allDocs.filter((d) => d.type === "rc");
+    const insNorm = normalizeVehicleReg(getDocVehicleNumber(doc));
+    const rc =
+      rcs.find((r) => doc.linkedDocId === r.id || r.linkedDocId === doc.id) ||
+      (insNorm
+        ? rcs.find((r) => normalizeVehicleReg(r.primaryNumber) === insNorm)
+        : undefined);
+    const label = rc ? getVehicleLabel(rc) : getDocVehicleNumber(doc);
+    if (label && !doc.title.toLowerCase().includes(label.toLowerCase())) {
+      return `${label} Insurance`;
+    }
+    return doc.title;
+  }
+  return doc.title;
 }
 
 function getAttentionGroup(doc: VaultDocument): AttentionGroupKey {
@@ -667,7 +714,7 @@ export function VaultOverview({
                               className="font-bold"
                               style={{ color: "var(--text-primary)" }}
                             >
-                              {item.doc.title}
+                              {getAttentionDisplayTitle(item.doc, documents)}
                             </strong>{" "}
                             {item.isExpired ? "" : "is expiring"}
                           </div>
