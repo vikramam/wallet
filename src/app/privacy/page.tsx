@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "December 31, 2026";
-const CONTACT_EMAIL = "vikramam@users.noreply.github.com";
+const CONTACT_EMAIL = "vikramam.1993@gmail.com";
 
 export default function PrivacyPolicyPage() {
   return (
