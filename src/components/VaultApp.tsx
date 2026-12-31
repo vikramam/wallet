@@ -97,6 +97,8 @@ export function VaultApp() {
   const [initialized, setInitialized] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [bioPromptOpen, setBioPromptOpen] = useState(false);
+  const [bioPromptBusy, setBioPromptBusy] = useState(false);
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -455,6 +457,9 @@ export function VaultApp() {
     setVaultKey(key);
     await refreshVault(key);
     notify("Encrypted local vault created");
+    if (biometricSupported) {
+      setBioPromptOpen(true);
+    }
   }
 
   async function handleUnlockVault(passphrase: string) {
@@ -1599,7 +1604,7 @@ export function VaultApp() {
       )}
 
       <OverviewBriefingOverlay
-        open={overviewOpen}
+        open={overviewOpen && !bioPromptOpen}
         theme={theme}
         primaryOwnerName={primaryOwnerName}
         documents={documents}
@@ -1622,7 +1627,7 @@ export function VaultApp() {
       />
 
       <SpotlightTour
-        open={tourOpen && !overviewOpen}
+        open={tourOpen && !overviewOpen && !bioPromptOpen}
         onStepTarget={(target) => {
           if (target === "capsule" || target === "fab") setActiveTab("home");
           else if (target === "vault") setActiveTab("vault");
@@ -1641,6 +1646,80 @@ export function VaultApp() {
         >
           New update ready — Tap to refresh
         </button>
+      )}
+
+      {/* First-time Biometric Setup Prompt */}
+      {bioPromptOpen && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 modal-backdrop-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bio-prompt-title"
+        >
+          <div
+            className="w-full max-w-sm rounded-[28px] p-6 space-y-4 shadow-2xl text-center modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#326AFD]/15 text-[#326AFD] flex items-center justify-center">
+              <Fingerprint className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 id="bio-prompt-title" className="text-lg font-bold">
+                Enable Fingerprint / Face ID?
+              </h3>
+              <p
+                className="text-xs leading-relaxed"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Unlock your encrypted vault instantly without typing your PIN every time. You can change this anytime in Settings.
+              </p>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                disabled={bioPromptBusy}
+                onClick={async () => {
+                  if (!vaultKey) {
+                    setBioPromptOpen(false);
+                    return;
+                  }
+                  setBioPromptBusy(true);
+                  try {
+                    await handleToggleBiometrics(true);
+                    setBioPromptOpen(false);
+                  } catch (err) {
+                    notify(
+                      err instanceof Error
+                        ? err.message
+                        : "Could not enable biometrics right now"
+                    );
+                  } finally {
+                    setBioPromptBusy(false);
+                  }
+                }}
+                className="tap-press w-full py-3 rounded-full bg-[#326AFD] text-white text-sm font-bold disabled:opacity-60"
+              >
+                {bioPromptBusy ? "Waiting for sensor..." : "Enable Biometric Unlock"}
+              </button>
+              <button
+                type="button"
+                disabled={bioPromptBusy}
+                onClick={() => setBioPromptOpen(false)}
+                className="tap-press w-full py-2.5 rounded-full text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Toast */}
