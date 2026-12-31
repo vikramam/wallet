@@ -66,8 +66,26 @@ html[data-theme="dark"],
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    overscroll-behavior: none;
+    overscroll-behavior-y: auto;
+    overscroll-behavior-x: none;
+    -webkit-overflow-scrolling: touch;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Hide thin scrollbars globally while preserving smooth scrolling */
+  html,
+  body,
+  * {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   input,
