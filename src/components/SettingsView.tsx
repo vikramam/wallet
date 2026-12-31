@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import {
+  Bug,
   ChevronRight,
   Clock,
   Cloud,
@@ -11,9 +12,11 @@ import {
   ExternalLink,
   FileOutput,
   Fingerprint,
+  Lightbulb,
   Lock,
   LogIn,
   LogOut,
+  MessageSquarePlus,
   Moon,
   Scale,
   Shield,
@@ -148,6 +151,7 @@ export function SettingsView({
 
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
   const [legalSheet, setLegalSheet] = useState<"privacy" | "disclaimer" | null>(null);
+  const [feedbackSheetOpen, setFeedbackSheetOpen] = useState(false);
   const [driveVaultPass, setDriveVaultPass] = useState("");
   const [needsLegacyDrivePin, setNeedsLegacyDrivePin] = useState(false);
   const [driveAutoSync, setDriveAutoSync] = useState<boolean>(() => {
@@ -1071,6 +1075,7 @@ export function SettingsView({
             type="button"
             onClick={() => window.dispatchEvent(new Event("docvault-replay-tour"))}
             className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-[#326AFD] flex items-center justify-center shrink-0">
@@ -1083,6 +1088,32 @@ export function SettingsView({
                   style={{ color: "var(--text-secondary)" }}
                 >
                   Replay the 5-step feature tour
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+
+          {/* Feedback & Support */}
+          <button
+            type="button"
+            onClick={() => setFeedbackSheetOpen(true)}
+            className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-violet-500/15 text-[#8B5CF6] flex items-center justify-center shrink-0">
+                <MessageSquarePlus className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Feedback &amp; Support</div>
+                <div
+                  className="text-[11px] leading-snug"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Report a bug or request a feature
                 </div>
               </div>
             </div>
@@ -1166,6 +1197,112 @@ export function SettingsView({
         <p>DocVault • AES-256-GCM • On-Device OCR</p>
         <p>© 2026 DocVault (Vikram Mulgund). All rights reserved.</p>
       </div>
+
+      {/* Feedback & Support Sheet */}
+      {feedbackSheetOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setFeedbackSheetOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+        >
+          <div
+            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 space-y-3 shadow-2xl modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold">Feedback &amp; Support</h3>
+                <p
+                  className="text-[11px]"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  No tracking · opens your email app directly
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeedbackSheetOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "var(--bg-card)" }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className="rounded-[20px] overflow-hidden"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <a
+                href={`mailto:vikramam.1993@gmail.com?subject=${encodeURIComponent(
+                  "DocVault Bug Report"
+                )}&body=${encodeURIComponent(
+                  "Platform: Web PWA\nDevice / OS:\n\nWhat happened:\n\nSteps to reproduce:\n1. \n2. \n"
+                )}`}
+                onClick={() => setFeedbackSheetOpen(false)}
+                className="tap-press w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                style={{ borderBottom: "1px solid var(--border-subtle)" }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-[#F43F5E] flex items-center justify-center shrink-0">
+                    <Bug className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Report a Bug</div>
+                    <div
+                      className="text-[11px]"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Send details of an issue you ran into
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: "var(--text-secondary)" }}
+                />
+              </a>
+
+              <a
+                href={`mailto:vikramam.1993@gmail.com?subject=${encodeURIComponent(
+                  "DocVault Feature Request"
+                )}&body=${encodeURIComponent(
+                  "Platform: Web PWA\n\nFeature idea:\n\nWhy this would help:\n"
+                )}`}
+                onClick={() => setFeedbackSheetOpen(false)}
+                className="tap-press w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-[#F59E0B] flex items-center justify-center shrink-0">
+                    <Lightbulb className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Request a Feature</div>
+                    <div
+                      className="text-[11px]"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Suggest a new card, scan, or workflow
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: "var(--text-secondary)" }}
+                />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Legal & Privacy Sheet */}
       {legalSheet && (
