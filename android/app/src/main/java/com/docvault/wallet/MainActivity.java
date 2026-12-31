@@ -1,5 +1,6 @@
 package com.docvault.wallet;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -19,6 +20,13 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginHandle;
+import com.google.android.play.core.appupdate.AppUpdateManager;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.appupdate.AppUpdateOptions;
+import com.google.android.play.core.install.InstallStateUpdatedListener;
+import com.google.android.play.core.install.model.AppUpdateType;
+import com.google.android.play.core.install.model.InstallStatus;
+import com.google.android.play.core.install.model.UpdateAvailability;
 
 import ee.forgr.capacitor.social.login.GoogleProvider;
 import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
@@ -27,6 +35,50 @@ import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
     private static volatile String pendingShortcutAction = null;
     private static volatile String[] pendingSharedFile = null; // [cachePath, mimeType, fileName]
+    private static final int REQUEST_CODE_FLEXIBLE_UPDATE = 9421;
+    private AppUpdateManager appUpdateManager;
+    private boolean updateRestartPromptShown = false;
+
+    private final InstallStateUpdatedListener installStateListener = state -> {
+        if (state.installStatus() == InstallStatus.DOWNLOADED) {
+            promptRestartToUpdate();
+        }
+    };
+
+    private void checkForPlayStoreUpdate() {
+        try {
+            appUpdateManager = AppUpdateManagerFactory.create(this);
+            appUpdateManager.registerListener(installStateListener);
+            appUpdateManager.getAppUpdateInfo().addOnSuccessListener(info -> {
+                if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                    promptRestartToUpdate();
+                } else if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+                        && info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)) {
+                    try {
+                        appUpdateManager.startUpdateFlowForResult(
+                            info,
+                            this,
+                            AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
+                            REQUEST_CODE_FLEXIBLE_UPDATE
+                        );
+                    } catch (Exception ignored) {}
+                }
+            }).addOnFailureListener(ignored -> {});
+        } catch (Exception ignored) {}
+    }
+
+    private void promptRestartToUpdate() {
+        if (updateRestartPromptShown || isFinishing() || isDestroyed()) return;
+        updateRestartPromptShown = true;
+        runOnUiThread(() -> new AlertDialog.Builder(this)
+            .setTitle("Update ready")
+            .setMessage("A new version of DocVault has been downloaded. Restart now to install it.")
+            .setPositiveButton("Restart", (d, w) -> {
+                if (appUpdateManager != null) appUpdateManager.completeUpdate();
+            })
+            .setNegativeButton("Later", (d, w) -> updateRestartPromptShown = false)
+            .show());
+    }
 
     public static String consumePendingShortcut() {
         String action = pendingShortcutAction;
@@ -94,6 +146,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         // Enable FLAG_SECURE by default to protect IDs from screenshots/recents previews
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         captureIncomingIntent(getIntent());
+        checkForPlayStoreUpdate();
 
         // Ensure Android 15+ edge-to-edge system bars, cutouts, and IME keyboard never overlap the WebView
         View contentView = findViewById(android.R.id.content);
@@ -131,6 +184,26 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
             }
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (appUpdateManager != null) {
+            appUpdateManager.getAppUpdateInfo().addOnSuccessListener(info -> {
+                if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                    promptRestartToUpdate();
+                }
+            }).addOnFailureListener(ignored -> {});
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        if (appUpdateManager != null) {
+            appUpdateManager.unregisterListener(installStateListener);
+        }
+        super.onDestroy();
     }
 
     @Override
