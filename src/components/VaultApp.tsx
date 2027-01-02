@@ -63,6 +63,11 @@ import { DocumentDetailModal } from "@/components/DocumentDetailModal";
 import { ProfileView } from "@/components/ProfileView";
 import { SettingsView } from "@/components/SettingsView";
 import { SpotlightTour, TOUR_SEEN_KEY } from "@/components/SpotlightTour";
+import {
+  WHATS_NEW_SEEN_KEY,
+  WHATS_NEW_VERSION,
+  WhatsNewSheet,
+} from "@/components/WhatsNewSheet";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -99,6 +104,7 @@ export function VaultApp() {
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [bioPromptOpen, setBioPromptOpen] = useState(false);
   const [bioPromptBusy, setBioPromptBusy] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -247,6 +253,9 @@ export function VaultApp() {
         setTourOpen(true);
       }, 450);
       return () => clearTimeout(t);
+    }
+    if (localStorage.getItem(WHATS_NEW_SEEN_KEY) !== WHATS_NEW_VERSION) {
+      setWhatsNewOpen(true);
     }
   }, [vaultKey]);
 
@@ -453,6 +462,9 @@ export function VaultApp() {
 
   async function handleCreateVault(passphrase: string, ownerName: string) {
     const key = await initializeVault(passphrase, ownerName);
+    try {
+      localStorage.setItem(WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION);
+    } catch {}
     setInitialized(true);
     setVaultKey(key);
     await refreshVault(key);
@@ -1635,6 +1647,22 @@ export function VaultApp() {
           else if (target === "settings") setActiveTab("settings");
         }}
         onClose={() => setTourOpen(false)}
+      />
+
+      <WhatsNewSheet
+        open={
+          Boolean(vaultKey) &&
+          whatsNewOpen &&
+          !overviewOpen &&
+          !bioPromptOpen &&
+          !tourOpen
+        }
+        onDismiss={() => {
+          try {
+            localStorage.setItem(WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION);
+          } catch {}
+          setWhatsNewOpen(false);
+        }}
       />
 
       {/* PWA Update Available Banner */}
