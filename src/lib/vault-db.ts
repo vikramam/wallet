@@ -207,7 +207,12 @@ export async function loadVaultData(key: CryptoKey): Promise<{
     rawDocs.map((r) => decryptJson<VaultDocument>(key, r.payload))
   );
 
-  profiles.sort((a, b) => a.createdAt - b.createdAt);
+  profiles.sort((a, b) => {
+    const aSelf = a.relation === "Self" || a.id === "self" || a.id === "profile-self" ? 0 : 1;
+    const bSelf = b.relation === "Self" || b.id === "self" || b.id === "profile-self" ? 0 : 1;
+    if (aSelf !== bSelf) return aSelf - bSelf;
+    return a.createdAt - b.createdAt;
+  });
   documents.sort((a, b) => a.orderIndex - b.orderIndex || b.updatedAt - a.updatedAt);
 
   return { profiles, documents };
