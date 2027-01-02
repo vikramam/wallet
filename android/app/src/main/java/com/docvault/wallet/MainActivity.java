@@ -110,20 +110,28 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         if (uri != null) {
             String mime = intent.getType();
             if (mime == null) mime = getContentResolver().getType(uri);
-            if (mime != null && (mime.equals("application/pdf") || mime.startsWith("image/"))) {
-                String fileName = "shared_doc";
-                try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-                    if (cursor != null && cursor.moveToFirst()) {
-                        int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                        if (idx >= 0) {
-                            String n = cursor.getString(idx);
-                            if (n != null && !n.isEmpty()) fileName = n;
-                        }
+            String fileName = "shared_doc";
+            try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (idx >= 0) {
+                        String n = cursor.getString(idx);
+                        if (n != null && !n.isEmpty()) fileName = n;
                     }
-                } catch (Exception ignored) {}
+                }
+            } catch (Exception ignored) {}
+            String lowerName = fileName.toLowerCase();
+            String uriPath = uri.getPath() != null ? uri.getPath().toLowerCase() : "";
+            boolean isDocvault = lowerName.endsWith(".docvault")
+                || uriPath.endsWith(".docvault")
+                || "application/vnd.docvault".equals(mime)
+                || "application/octet-stream".equals(mime);
+            boolean isPdfOrImage = mime != null && (mime.equals("application/pdf") || mime.startsWith("image/"));
+            if (isDocvault || isPdfOrImage) {
                 try (InputStream is = getContentResolver().openInputStream(uri)) {
                     if (is != null) {
-                        String ext = mime.contains("pdf") ? ".pdf" : ".jpg";
+                        String outMime = isDocvault ? "application/octet-stream" : mime;
+                        String ext = isDocvault ? ".docvault" : (mime.contains("pdf") ? ".pdf" : ".jpg");
                         File outFile = new File(getCacheDir(), "shared_import_" + System.currentTimeMillis() + ext);
                         try (FileOutputStream fos = new FileOutputStream(outFile)) {
                             byte[] buf = new byte[8192];
@@ -132,7 +140,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                                 fos.write(buf, 0, len);
                             }
                         }
-                        pendingSharedFile = new String[]{ outFile.getAbsolutePath(), mime, fileName };
+                        pendingSharedFile = new String[]{ outFile.getAbsolutePath(), outMime, fileName };
                     }
                 } catch (Exception ignored) {}
             }

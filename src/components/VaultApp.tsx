@@ -58,10 +58,12 @@ import {
   findLinkedRcForInsurance,
   findLinkedRcForPuc,
   hasBiometricUnlock,
+  importEncryptedBundle,
   initializeVault,
   isVaultInitialized,
   loadDocumentImage,
   loadVaultData,
+  previewEncryptedBundle,
   restoreVaultFromDriveEnvelope,
   saveDocument,
   saveProfile,
@@ -114,6 +116,15 @@ export function VaultApp() {
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [bioPromptOpen, setBioPromptOpen] = useState(false);
   const [bioPromptBusy, setBioPromptBusy] = useState(false);
+  const [sharedImportBytes, setSharedImportBytes] = useState<Uint8Array | null>(null);
+  const [sharedImportName, setSharedImportName] = useState("");
+  const [sharedImportPass, setSharedImportPass] = useState("");
+  const [sharedImportErr, setSharedImportErr] = useState("");
+  const [sharedImportBusy, setSharedImportBusy] = useState(false);
+  const [sharedImportMode, setSharedImportMode] = useState<"merge" | "replace">("merge");
+  const [sharedImportPreview, setSharedImportPreview] = useState<Awaited<
+    ReturnType<typeof previewEncryptedBundle>
+  > | null>(null);
   const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null);
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -407,6 +418,19 @@ export function VaultApp() {
         const name =
           res.fileName ||
           (mime.includes("pdf") ? "shared-policy.pdf" : "shared-document.jpg");
+        const isDocvaultFile =
+          name.toLowerCase().endsWith(".docvault") ||
+          mime === "application/octet-stream" ||
+          mime === "application/vnd.docvault";
+        if (isDocvaultFile) {
+          setSharedImportBytes(bytes);
+          setSharedImportName(name);
+          setSharedImportPass("");
+          setSharedImportErr("");
+          setSharedImportMode("merge");
+          setSharedImportPreview(null);
+          return;
+        }
         const file = new File([bytes], name, { type: mime });
         setPendingSharedScanFile(file);
         setScannerOpen(true);
@@ -1689,7 +1713,7 @@ export function VaultApp() {
       )}
 
       <OverviewBriefingOverlay
-        open={overviewOpen && !bioPromptOpen}
+        open={overviewOpen && !bioPromptOpen && !sharedImportBytes}
         theme={theme}
         primaryOwnerName={primaryOwnerName}
         documents={documents}
@@ -1712,7 +1736,7 @@ export function VaultApp() {
       />
 
       <SpotlightTour
-        open={tourOpen && !overviewOpen && !bioPromptOpen}
+        open={tourOpen && !overviewOpen && !bioPromptOpen && !sharedImportBytes}
         onStepTarget={(target) => {
           if (target === "capsule" || target === "fab") setActiveTab("home");
           else if (target === "vault") setActiveTab("vault");
@@ -1792,6 +1816,235 @@ export function VaultApp() {
                 Not now
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Direct .docvault Share/Open Import Sheet */}
+      {sharedImportBytes && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !sharedImportBusy) {
+              setSharedImportBytes(null);
+              setSharedImportPreview(null);
+            }
+          }}
+          className="fixed inset-0 z-[82] bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 modal-backdrop-in"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-md rounded-[28px] p-5 space-y-4 shadow-2xl modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold">Import Shared Vault</h3>
+                <p
+                  className="text-xs truncate"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {sharedImportName || "backup.docvault"}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={sharedImportBusy}
+                onClick={() => {
+                  setSharedImportBytes(null);
+                  setSharedImportPreview(null);
+                }}
+                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                style={{ backgroundColor: "var(--bg-card)" }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!sharedImportPreview ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!sharedImportPass.trim()) {
+                    setSharedImportErr("Enter the backup passcode.");
+                    return;
+                  }
+                  setSharedImportBusy(true);
+                  setSharedImportErr("");
+                  try {
+                    const preview = await previewEncryptedBundle(
+                      sharedImportBytes,
+                      sharedImportPass.trim()
+                    );
+                    setSharedImportPreview(preview);
+                  } catch (err) {
+                    setSharedImportErr(
+                      err instanceof Error
+                        ? err.message
+                        : "Incorrect passcode or invalid .docvault file."
+                    );
+                  } finally {
+                    setSharedImportBusy(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <p
+                  className="text-xs leading-relaxed"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Enter the passcode used when this <code>.docvault</code> file
+                  was exported to preview and import its documents.
+                </p>
+                <input
+                  type="password"
+                  value={sharedImportPass}
+                  onChange={(e) => setSharedImportPass(e.target.value)}
+                  placeholder="Backup passcode"
+                  autoFocus
+                  className="w-full px-3.5 py-2.5 rounded-xl text-sm font-medium focus:outline-none"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                />
+                {sharedImportErr && (
+                  <p className="text-xs font-medium text-[#EF4444]">
+                    {sharedImportErr}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={sharedImportBusy}
+                  className="tap-press w-full py-3 rounded-full bg-[#326AFD] text-white text-sm font-bold disabled:opacity-60"
+                >
+                  {sharedImportBusy ? "Checking backup..." : "Preview Backup"}
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-3">
+                <div
+                  className="rounded-2xl p-3.5 space-y-2 text-xs"
+                  style={{
+                    backgroundColor: "var(--bg-card)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  <div className="font-bold text-sm">
+                    {sharedImportPreview.payload.documents.length} documents ·{" "}
+                    {sharedImportPreview.imageCount} photos/PDFs
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {sharedImportPreview.payload.profiles.map((m) => {
+                      const count = sharedImportPreview.payload.documents.filter(
+                        (d) => d.profileId === m.id
+                      ).length;
+                      return (
+                        <span
+                          key={m.id}
+                          className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                          style={{
+                            backgroundColor: "var(--bg-thumb)",
+                            color: "var(--text-primary)",
+                          }}
+                        >
+                          {m.name} ({count})
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSharedImportMode("merge")}
+                    className={`py-2.5 rounded-xl text-xs font-bold border ${
+                      sharedImportMode === "merge"
+                        ? "bg-[#326AFD] text-white border-[#326AFD]"
+                        : ""
+                    }`}
+                    style={
+                      sharedImportMode === "merge"
+                        ? undefined
+                        : {
+                            backgroundColor: "var(--bg-card)",
+                            borderColor: "var(--border-subtle)",
+                          }
+                    }
+                  >
+                    Merge with Vault
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSharedImportMode("replace")}
+                    className={`py-2.5 rounded-xl text-xs font-bold border ${
+                      sharedImportMode === "replace"
+                        ? "bg-[#EF4444] text-white border-[#EF4444]"
+                        : ""
+                    }`}
+                    style={
+                      sharedImportMode === "replace"
+                        ? undefined
+                        : {
+                            backgroundColor: "var(--bg-card)",
+                            borderColor: "var(--border-subtle)",
+                          }
+                    }
+                  >
+                    Replace All
+                  </button>
+                </div>
+
+                {sharedImportErr && (
+                  <p className="text-xs font-medium text-[#EF4444]">
+                    {sharedImportErr}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={sharedImportBusy}
+                  onClick={async () => {
+                    if (!vaultKey) return;
+                    setSharedImportBusy(true);
+                    setSharedImportErr("");
+                    try {
+                      const imported = await importEncryptedBundle(
+                        vaultKey,
+                        sharedImportPreview.payload,
+                        { replaceAll: sharedImportMode === "replace" }
+                      );
+                      await refreshVault(vaultKey);
+                      setSharedImportBytes(null);
+                      setSharedImportPreview(null);
+                      setOverviewOpen(false);
+                      notify(
+                        `Imported ${imported.importedDocs} document${
+                          imported.importedDocs === 1 ? "" : "s"
+                        }`
+                      );
+                    } catch (err) {
+                      setSharedImportErr(
+                        err instanceof Error
+                          ? err.message
+                          : "Could not import backup."
+                      );
+                    } finally {
+                      setSharedImportBusy(false);
+                    }
+                  }}
+                  className="tap-press w-full py-3 rounded-full bg-[#10B981] text-white text-sm font-bold disabled:opacity-60"
+                >
+                  {sharedImportBusy ? "Importing..." : "Import Documents"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
