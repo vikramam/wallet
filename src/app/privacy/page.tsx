@@ -158,15 +158,15 @@ export default function PrivacyPolicyPage() {
             you choose to connect your Google account, DocVault requests the
             narrow{" "}
             <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10">
-              drive.file
+              drive.appdata
             </code>{" "}
             scope to create and restore encrypted{" "}
             <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10">
               .docvault
             </code>{" "}
-            backup files inside your own personal Google Drive. DocVault cannot
-            read your other Drive files and never copies your backup to any
-            developer server.
+            backup files inside a hidden app-data folder in your own personal
+            Google Drive. DocVault cannot read your other Drive files and never
+            copies your backup to any developer server.
           </p>
         </section>
 
