@@ -134,7 +134,10 @@ export function ScannerModal({
   }, [profiles]);
 
   const [typeSwitcherOpen, setTypeSwitcherOpen] = useState(false);
-  const [profileId, setProfileId] = useState<string>(defaultProfileId);
+  const [profileId, setProfileId] = useState<string>("");
+  const [belongsToError, setBelongsToError] = useState(false);
+  const [belongsToShake, setBelongsToShake] = useState(false);
+  const belongsToRef = useRef<HTMLDivElement | null>(null);
 
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
   const [originalFrontBlob, setOriginalFrontBlob] = useState<Blob | null>(null);
@@ -563,6 +566,17 @@ export function ScannerModal({
   async function handleSaveDocument(e: React.FormEvent) {
     e.preventDefault();
     if (!draft) return;
+
+    if (!profileId) {
+      setBelongsToError(true);
+      setBelongsToShake(false);
+      belongsToRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      setTimeout(() => setBelongsToShake(true), 160);
+      return;
+    }
 
     const allowWithoutFrontImage =
       draft.type === "bank" ||
@@ -1618,14 +1632,46 @@ export function ScannerModal({
                 </div>
 
                 {/* Profile Assign */}
-                <div className="space-y-2">
-                  <label
-                    className="text-[11px] font-bold uppercase tracking-wider block"
-                    style={{ color: "var(--text-secondary)" }}
+                <div
+                  ref={belongsToRef}
+                  className="space-y-2 rounded-2xl p-2.5 -mx-2.5 transition-all duration-200"
+                  style={
+                    belongsToError
+                      ? {
+                          backgroundColor: "rgba(244, 63, 94, 0.09)",
+                          border: "1.5px solid rgba(244, 63, 94, 0.7)",
+                          boxShadow: "0 0 0 4px rgba(244, 63, 94, 0.14)",
+                        }
+                      : {
+                          border: "1.5px solid transparent",
+                        }
+                  }
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      className="text-[11px] font-bold uppercase tracking-wider block"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Belongs to <span className="text-rose-400">*</span>
+                    </label>
+                    <span
+                      className="text-[10px] font-semibold"
+                      style={{
+                        color: profileId
+                          ? "#10B981"
+                          : belongsToError
+                          ? "#FB7185"
+                          : "var(--text-secondary)",
+                      }}
+                    >
+                      {profileId ? "Selected" : "Required"}
+                    </span>
+                  </div>
+                  <div
+                    className={`flex flex-wrap items-center gap-2 pb-1 ${
+                      belongsToShake ? "belongs-shake" : ""
+                    }`}
                   >
-                    Belongs to
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2 pb-1">
                     {orderedProfiles.map((p, idx) => {
                       const active = profileId === p.id;
                       const fallbackColors = [
@@ -1641,7 +1687,11 @@ export function ScannerModal({
                         <button
                           key={p.id}
                           type="button"
-                          onClick={() => setProfileId(p.id)}
+                          onClick={() => {
+                            setProfileId(p.id);
+                            setBelongsToError(false);
+                            setBelongsToShake(false);
+                          }}
                           className="tap-press inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition"
                           style={
                             active
@@ -1668,6 +1718,12 @@ export function ScannerModal({
                       );
                     })}
                   </div>
+                  {belongsToError && (
+                    <p className="text-xs font-semibold text-rose-400 flex items-center gap-1.5">
+                      <span>⚠</span>
+                      <span>Please select who this document belongs to</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Front + Back Thumbnail Chips */}
