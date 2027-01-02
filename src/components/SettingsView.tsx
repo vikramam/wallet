@@ -8,6 +8,7 @@ import {
   Clock,
   Cloud,
   Compass,
+  Copy,
   Download,
   ExternalLink,
   FileOutput,
@@ -19,6 +20,7 @@ import {
   MessageSquarePlus,
   Moon,
   Scale,
+  Share2,
   Shield,
   Sun,
   Upload,
@@ -152,6 +154,13 @@ export function SettingsView({
   const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
   const [legalSheet, setLegalSheet] = useState<"privacy" | "disclaimer" | null>(null);
   const [feedbackSheetOpen, setFeedbackSheetOpen] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
+
+  const shareAppUrl =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "https://play.google.com/store/apps/details?id=com.docvault.wallet";
+  const shareAppMessage = `Check out DocVault — a free, 100% on-device encrypted ID & document wallet (zero servers, zero ads). Store Aadhaar, PAN, Passport, RC, Insurance & Certificates safely offline! 🔒\n\n${shareAppUrl}`;
   const [driveVaultPass, setDriveVaultPass] = useState("");
   const [needsLegacyDrivePin, setNeedsLegacyDrivePin] = useState(false);
   const [driveAutoSync, setDriveAutoSync] = useState<boolean>(() => {
@@ -1097,6 +1106,33 @@ export function SettingsView({
             />
           </button>
 
+          {/* Share with Friends */}
+          <button
+            type="button"
+            onClick={() => setShareSheetOpen(true)}
+            className="tap-press w-full px-4 py-3 flex items-center justify-between text-left"
+            style={{ borderBottom: "1px solid var(--border-subtle)" }}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-[#10B981] flex items-center justify-center shrink-0">
+                <Share2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Share with Friends</div>
+                <div
+                  className="text-[11px] leading-snug"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Invite family &amp; friends to DocVault
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 shrink-0"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
+
           {/* Feedback & Support */}
           <button
             type="button"
@@ -1197,6 +1233,116 @@ export function SettingsView({
         <p>DocVault • AES-256-GCM • On-Device OCR</p>
         <p>© 2026 DocVault (Vikram Mulgund). All rights reserved.</p>
       </div>
+
+      {/* Share with Friends Sheet */}
+      {shareSheetOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShareSheetOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-in"
+        >
+          <div
+            className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 space-y-3.5 shadow-2xl modal-sheet-in"
+            style={{
+              backgroundColor: "var(--bg-sheet)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold">Share DocVault</h3>
+                <p
+                  className="text-[11px]"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Help friends keep their IDs private &amp; offline
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareSheetOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "var(--bg-card)" }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className="rounded-2xl p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-all"
+              style={{
+                backgroundColor: "var(--bg-card)",
+                color: "var(--text-secondary)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              {shareAppMessage}
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if (
+                      typeof navigator !== "undefined" &&
+                      navigator.share
+                    ) {
+                      await navigator.share({
+                        title: "DocVault — Private ID & Document Wallet",
+                        text: shareAppMessage,
+                      });
+                    } else if (
+                      typeof navigator !== "undefined" &&
+                      navigator.clipboard
+                    ) {
+                      await navigator.clipboard.writeText(shareAppMessage);
+                      onNotify("Invite link copied!");
+                    }
+                    setShareSheetOpen(false);
+                  } catch {
+                    // User cancelled share sheet
+                  }
+                }}
+                className="tap-press w-full py-3 rounded-full bg-[#326AFD] text-white text-sm font-bold flex items-center justify-center gap-2"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share App Link</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if (
+                      typeof navigator !== "undefined" &&
+                      navigator.clipboard
+                    ) {
+                      await navigator.clipboard.writeText(shareAppMessage);
+                      onNotify("Invite link copied!");
+                    }
+                  } catch {
+                    onNotify("Could not copy link");
+                  } finally {
+                    setShareSheetOpen(false);
+                  }
+                }}
+                className="tap-press w-full py-2.5 rounded-full text-xs font-semibold flex items-center justify-center gap-2"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Invite Link</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Feedback & Support Sheet */}
       {feedbackSheetOpen && (
